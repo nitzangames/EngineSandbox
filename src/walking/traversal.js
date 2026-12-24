@@ -92,7 +92,7 @@ function landingClear(w, speed, step, surfaces, parts) {
 }
 
 export function land(w, fall, speed, surfaces, parts,
-  rollRequested = false, runOut = false) {
+  rollRequested = false, runOut = false, impactSpeed = fall) {
   // A normal jump already has its own captured compression. Compare actual
   // impact speed to that jump so a missed roof also works after a wall kick.
   let kind = 0;
@@ -100,7 +100,9 @@ export function land(w, fall, speed, surfaces, parts,
   const hard = fall > 8.15;
   const autoRoll = !w.narrow && runningRoll(w, fall*fall, speed, runOut);
   if (hard && !autoRoll) kind = HARD;
-  else if (w.narrow && fall > 1.6) kind = PRECISION;
+  // Even a level leap needs a two-foot stop on a short target. Only
+  // the severity of the drop discounts the upward impulse at takeoff.
+  else if (w.narrow && impactSpeed > 1.6) kind = PRECISION;
   else if (fall > 4.5) {
     // A roll commits the body to the whole rotation. When only the first
     // stride fits, keep the runner in control for a fresh jump at the lip.

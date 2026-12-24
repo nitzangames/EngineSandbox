@@ -129,7 +129,7 @@ Run `node --test tests/doors.test.js` for movement, clearance, hand contact, ray
 
 [Aerobatics](http://127.0.0.1:5190/?start=aerobatics) puts you in the Gull 172 at 150 m with full power and level wings. Press **R** to try again from that position. The small blue and brown instrument shows the horizon as seen from the cockpit, even when the chase camera is looking straight up.
 
-In free fall, the runner brings their legs underneath them between 36 and 21 metres above the ground. This changes the pose only. Open the parachute well before then for a safe landing.
+In free fall, the runner spreads their arms, banks gently and flexes each leg to stay level. Between 36 and 21 metres above the ground they bring their legs underneath them. These movements change the pose only. Open the parachute well before then for a safe landing.
 
 Press **E** or select **Jump out** in flight to leave either aircraft. The pilot keeps the aircraft's momentum, and the camera follows the pilot into free fall. The empty airplane noses down. An abandoned helicopter loses rotor speed, banks and falls. Both break into solid pieces on impact.
 
@@ -523,5 +523,7 @@ npm run preview
 Open [the preview](http://127.0.0.1:5190/). To host the production build, serve the contents of `dist/` at the web root so the absolute asset paths resolve.
 
 With either server running, use `npm run test:browser` to check traversal, doors, shots, camera clearance, driving, exits, car jumps and all three flight drills in Chrome. Inspect the screenshots in `artifacts/playtest/`, `artifacts/doors/`, `artifacts/studio-cars/` and `artifacts/flight/`.
+
+Run `node tools/pose-review.mjs` with Chrome and FFmpeg installed to record `artifacts/walking/poses/review.mp4`. The recording shows the standing weight shift and glances, a [high drop](http://127.0.0.1:5190/?start=hard), a [trampoline jump](http://127.0.0.1:5190/?start=trampolines), a [precision landing](http://127.0.0.1:5190/?start=precision) and an [aircraft bailout](http://127.0.0.1:5190/?start=aerobatics) through parachute deployment.
 
 See [source credits and licenses](THIRD_PARTY.md) and the [sandbox integration guide](.agents/skills/engine-sandbox/SKILL.md).

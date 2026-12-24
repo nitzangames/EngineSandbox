@@ -13,7 +13,7 @@ import { JUMP_END, JUMP_LAND, JUMP_LOAD } from '../src/walking/jump.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { AnimationMixer, AnimationClip, Line3, Vector3 } from 'three';
+import { AnimationMixer, AnimationClip, Line3, Quaternion, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createWalker, interpolateWalker, stepWalker, STEP, STRIDE, WALK_CONTACT, JOG_SPEED, RUN_SPEED, JOG_STRIDE, JOG_CONTACT, RUN_STRIDE, RUN_CONTACT } from '../src/walking/controller.js';
 import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
@@ -509,7 +509,9 @@ test('both rigs lead with the free knee, land on it, and fit both shoes to a pre
     }
     assert.deepEqual(sides, new Set([1, -1]));
     actor.releaseContacts();
-    const w = Object.assign(createWalker(Math.PI), { x: drills.precision.x, z: drills.precision.z, groundY: drills.precision.y });
+    // Use the studio's running jump, which discounts launch speed when
+    // classifying drops but still needs a two-foot landing on this block.
+    const w = Object.assign(createWalker(Math.PI), { x: drills.precision.x, z: drills.precision.z, groundY: drills.precision.y, forwardMantle: 1 });
     let pressed = false, count = 0, predicted = 0, maxGap = 0;
     const anchors = [new Vector3(), new Vector3()];
     for (let i = 0; i < 160 && count < 17; i++) {
@@ -539,6 +541,62 @@ test('both rigs lead with the free knee, land on it, and fit both shoes to a pre
     assert.equal(count, 17);
     assert.ok(maxGap < .008);
     t.diagnostic(mesh.name + ' precision landing, peak sole gap ' + (maxGap * 1000).toFixed(1) + ' mm');
+  }
+});
+
+test('both rigs swing once and open their arms through a precision stop or a linked jump', async t => {
+  const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
+  const clips = await Promise.all(['walk','jog','run','jump','leap'].map(n => loadGLB(n + '.glb')));
+  const dummy = await loadGLB('practice-dummy.glb');
+  const hero = createWalkerPose(studio.scene, studio.animations, clips.flatMap(c => c.animations));
+  const guest = createDummyPose(dummy.scene, dummy.animations);
+  const { x, y, z } = drills.precision;
+  for (const actor of [hero, guest]) {
+    const wrists = (actor === hero ? ['hand_L','hand_R'] : ['LeftHand','RightHand']).map(n => actor.model.getObjectByName(n));
+    const last = wrists.map(() => new Vector3()), point = new Vector3(), shoulder = new Vector3();
+    const launches = new Set();
+    let peak = 0;
+    // Vary the run-up to change the pushing foot without moving the target.
+    for (const [linked, fps] of [[false, 120], [true, 120], [true, 30]]) {
+      actor.releaseContacts();
+      const w = Object.assign(createWalker(Math.PI), { x, groundY: y, z: linked ? z - 1 : z, forwardMantle: 1 });
+      const prev = createWalker(), view = createWalker();
+      let pressed = false, queued = false, contact = -1, drove = false;
+      for (let tick = 0; tick < 150; tick++) {
+        const push = !pressed && w.z <= -1.77;
+        const link = linked && !queued && w.verticalVelocity < 0;
+        pressed ||= push;
+        queued ||= link;
+        Object.assign(prev, w);
+        stepWalker(w, 0, linked || contact < 0 ? -1 : 0, STEP, 'run', push || link, Math.PI, false,
+          practiceParts, practiceSurfaces, false, false, false, 'adventure');
+        if (contact < 0 && w.impact === PRECISION) contact = tick;
+        // At 30 fps the queued jump can consume the landing between draws.
+        if (fps === 30 && tick % 2) continue;
+        for (const alpha of fps === 30 ? [1] : [.5, 1]) {
+          interpolateWalker(prev, w, alpha, view);
+          actor.pose(view, 1 / fps, practiceSurfaces);
+          for (const [i, hand] of wrists.entries()) {
+            // Subtract the shoulder so sprint speed and the landing dip don't count as arm swing.
+            hand.getWorldPosition(point).sub(hand.parent.parent.getWorldPosition(shoulder));
+            if (view.y > 0 || contact >= 0) peak = Math.max(peak, point.distanceTo(last[i]) * fps);
+            if (contact < 0 && view.y > 0 && Math.abs(view.verticalVelocity) < .15 && view.jumpTime > JUMP_LOAD) {
+              launches.add(view.launchFoot);
+              assert.ok(-point.z * (i ? -1 : 1) * view.launchFoot > .17, 'Arm should lead opposite the raised knee');
+              drove = true;
+            }
+            if (tick === contact) assert.ok(Math.abs(point.x) > .30, 'Open both arms before touching the block');
+            last[i].copy(point);
+          }
+        }
+        if (contact >= 0 && tick - contact >= 17) break;
+      }
+      assert.ok(drove && contact >= 0);
+      assert.equal(w.y > 0, linked);
+    }
+    assert.deepEqual(launches, new Set([1, -1]));
+    assert.ok(peak < 6, 'Wrist snapped during the jump or recovery at ' + peak + ' m/s');
+    t.diagnostic((actor === hero ? 'Runner' : 'Dummy') + ' peak wrist speed relative to shoulder ' + peak.toFixed(2) + ' m/s');
   }
 });
 
@@ -771,18 +829,35 @@ test('idle elbow motion stays continuous between ticks and through both ends of 
     const elbows = names.map(name => actor.model.getObjectByName(name));
     const idle = createWalker(Math.PI), display = { ...idle };
     const last = elbows.map(() => new Vector3()), point = new Vector3();
+    const head = actor.model.getObjectByName(actor === hero ? 'head' : 'Head');
+    const facing = new Quaternion(), start = new Quaternion();
+    const toes = actor.feet.map(() => new Vector3());
+    let glance = 0, minX = Infinity, maxX = -Infinity;
     for (let frame = 0; frame < 600; frame++) {
       // Sample a spread of render fractions over a full idle loop and its seam.
       interpolateWalker(idle, idle, frame / 600, display);
       assert.equal(display.vaultTime, VAULT_END);
       assert.equal(display.jumpTime, JUMP_END);
       actor.pose(display, STEP);
+      head.getWorldQuaternion(facing);
+      if (!frame) start.copy(facing);
+      glance = Math.max(glance, start.angleTo(facing));
+      const x = actor.feet[0].hip.parent.getWorldPosition(point).x;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      for (const [i, foot] of actor.feet.entries()) {
+        foot.toe.getWorldPosition(point);
+        if (!frame) toes[i].copy(point);
+        assert.ok(point.distanceTo(toes[i]) < .001, 'Standing weight transfer moved a planted toe');
+      }
       for (const [i, elbow] of elbows.entries()) {
         elbow.getWorldPosition(point);
         if (frame > 0) assert.ok(point.distanceTo(last[i]) < 0.001, elbow.name + ' popped at idle');
         last[i].copy(point);
       }
     }
+    assert.ok(glance > .25 && glance < .65, 'Look aside without turning the whole body');
+    assert.ok(maxX - minX > .045 && maxX - minX < .09, 'Shift between the supporting legs');
     // Only the action clock changes. A vanishing arm weight must leave the
     // sampled elbow in place at both reach and release.
     for (const time of [0, 0.001, VAULT_END - 0.001]) {
@@ -791,6 +866,64 @@ test('idle elbow motion stays continuous between ticks and through both ends of 
       for (const [i, elbow] of elbows.entries())
         assert.ok(elbow.getWorldPosition(point).distanceTo(last[i]) < 0.001, elbow.name + ' snapped at the vault boundary');
     }
+  }
+});
+
+test('both rigs stay active through a held jump, free fall and canopy glide', async () => {
+  const studio = await loadWalkerRig({path:'public/characters/'+runnerFile, withMesh:true});
+  const clips = await Promise.all(['walk','jog','run','jump','leap'].map(n => loadGLB(n+'.glb')));
+  const npc = await loadGLB('practice-dummy.glb');
+  const hero = createWalkerPose(studio.scene, studio.animations, clips.flatMap(c => c.animations));
+  const guest = createDummyPose(npc.scene, npc.animations);
+  for (const actor of [hero, guest]) {
+    const hand = actor.model.getObjectByName(actor === hero ? 'hand_L' : 'LeftHand');
+    const ankle = actor.feet[0].ankle;
+    const point = new Vector3(), wrist = new Vector3(), shoe = new Vector3();
+    for (const mode of ['jump', 'dive', 'glide']) {
+      // Freeze even the altitude and the last airborne sample. Motion
+      // must survive the end of the take without relying on root travel.
+      const w = Object.assign(createWalker(0), {y:64, jumpTime:JUMP_LAND-.001, fall:18, verticalVelocity:-18});
+      if (mode === 'jump') Object.assign(w, {launchFoot:1, leap:1, airSpeed:5, airZ:1, speed:5, vz:5});
+      actor.releaseContacts();
+      let arm = 0, leg = 0;
+      for (let i=0;i<150;i++) {
+        actor.pose(w, STEP);
+        if (mode !== 'jump') actor.poseFreeFall(w, Number(mode === 'glide'), 0);
+        if (!i) {
+          hand.getWorldPosition(wrist);
+          ankle.getWorldPosition(shoe);
+        }
+        arm = Math.max(arm, hand.getWorldPosition(point).distanceTo(wrist));
+        leg = Math.max(leg, ankle.getWorldPosition(point).distanceTo(shoe));
+        assert.equal(actor.model.position.y,w.y);
+      }
+      assert.ok(leg > .08, mode+' held a static heel');
+      if (mode !== 'glide') assert.ok(arm > .095, mode+' held a static arm');
+      else assert.ok(arm < .09, 'Keep the steering toggles steady under canopy');
+    }
+
+    // Run the actual high drop, including the frames between the last
+    // supported step and the first in flight, and the reverse at impact.
+    const {x,y,z} = drills.hard;
+    const w = Object.assign(createWalker(Math.PI), {x,z,groundY:y,forwardMantle:1});
+    const prev = createWalker(), view = createWalker();
+    actor.releaseContacts();
+    for (let tick=0;tick<210 && !w.impact;tick++) {
+      Object.assign(prev, w);
+      stepWalker(w,0,-1,STEP,'jog',false,Math.PI,false,practiceParts,practiceSurfaces,false,false,false,'adventure');
+      for (let frame=0;frame<3;frame++) {
+        interpolateWalker(prev,w,frame/3,view);
+        actor.pose(view,STEP/3,practiceSurfaces);
+        const height = view.groundY + view.y;
+        hand.getWorldPosition(point).y -= height;
+        if (view.y) assert.ok(wrist.distanceTo(point) < .07, 'Wrist popped at the lip or before landing');
+        wrist.copy(point);
+        ankle.getWorldPosition(point).y -= height;
+        if (view.y) assert.ok(shoe.distanceTo(point) < .07, 'Shoe dropped into the gap');
+        shoe.copy(point);
+      }
+    }
+    assert.ok(w.impact && !w.y);
   }
 });
 

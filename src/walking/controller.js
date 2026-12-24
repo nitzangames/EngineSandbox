@@ -199,6 +199,9 @@ export function interpolateWalker(previous, current, alpha, display) {
   }
   display.moveSign = current.moveSign;
   display.impact = current.impact;
+  // Descent speed is cleared on impact. Keep the brace through the last
+  // airborne render fraction instead of blending back into a running step.
+  if (previous.y > 0 && !current.y && display.y > 0) display.fall = previous.fall;
   display.narrow = current.narrow;
   display.barFlight = current.barFlight;
   display.reachBarY = current.reachBarY;
@@ -1119,7 +1122,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
       nextSpeed *= scale;
     } else {
       w.speed = nextSpeed;
-      land(w,dropSpeed,nextSpeed,surfaces,course,rollRequested,runOut);
+      land(w,dropSpeed,nextSpeed,surfaces,course,rollRequested,runOut,impactSpeed);
       if (w.combatMoves && w.impact && dropSpeed>4.5) {
         // A tap just before landing normally rolls. If the timber leaves
         // no runway, keep the tap for the same recovery as a grounded press.
