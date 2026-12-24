@@ -921,12 +921,16 @@ function createGroundedPose(model, mixer,
       foot.ankle.getWorldPosition(foot.target);
       const { x, z } = foot.target;
       if (!airborne) {
+        // A heel can already be over level ground while the hips are still
+        // on the slope. Remove the body's pitch even beyond the ramp.
+        let incline = 0;
         for (const p of surfaces) {
           if (p.kind !== 'ramp' || Math.abs(x - p.x) > p.w/2 || z < p.back || z > p.front) continue;
-          const weight = THREE.MathUtils.smoothstep(Math.min(z - p.back, p.front - z), 0, 0.16);
+          const weight = THREE.MathUtils.smoothstep(Math.min(z - p.back, p.front - z), 0, .16 + .32*slide);
           const angle = Math.atan2(p.backY - p.frontY, p.front - p.back);
-          tipAround(foot.ankle, across, angle * weight - pitch);
+          incline = angle * weight;
         }
+        if (incline !== pitch) tipAround(foot.ankle, across, incline - pitch);
       }
       const gap = airSoles[i]?.(surfaces, 0.10 * (1 - foot.influence) * Math.min(1, state.weight * 2), bound ? Infinity : ceiling, bound ? 0.32 : 0) ?? 0;
       // A shoe beyond the lip must not drag the hips down to a lower
@@ -1115,7 +1119,9 @@ function createGroundedPose(model, mixer,
     const flying = state.y > 0 && state.vaultTime === VAULT_END;
     // A grip and its pull-up already share one set of locked contacts.
     // Crossfading twice drags the wrists off the lip as the pelvis rises.
-    const linked = ((lastAction === UP || lastAction === CLIMB) && wallPull) || state.action === LEDGE_JUMP || lastAction === LEDGE_JUMP ||
+    // Passage poses already release by distance into the live stride.
+    // Holding their final pose again freezes the first running contact.
+    const linked = lastAction === PASSAGE || ((lastAction === UP || lastAction === CLIMB) && wallPull) || state.action === LEDGE_JUMP || lastAction === LEDGE_JUMP ||
       (lastAction === UP && state.wallRise && state.action === REACH) ||
       ((lastAction === REACH || lastAction === HANG) && state.vaultTime < VAULT_END);
     if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action ||
