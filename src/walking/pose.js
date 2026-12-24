@@ -490,7 +490,7 @@ function createGroundedPose(model, mixer,
   // Move the hips between the sampled ankle targets. The spine compensates
   // for the transfer, while the ribs and loose hands follow the breath.
   function stand(w, weight) {
-    const t = poseTime, ease = THREE.MathUtils.smootherstep;
+    const t = poseTime + (w.idleOffset ?? 0), ease = THREE.MathUtils.smootherstep;
     const breath = Math.sin(1.83*t + .24*Math.sin(1.1*t));
     const shift = Math.sin(.81*t + .32*Math.sin(.63*t));
     const settle = shift * weight;
@@ -526,14 +526,15 @@ function createGroundedPose(model, mixer,
     model.position.set(state.x, 0, state.z);
     model.rotation.set(0, state.yaw, 0);
     poseTime += dt;
+    const idleTime = poseTime + (state.idleOffset ?? 0);
     if (blink !== undefined && face?.morphTargetInfluences) {
       // Short close, slower opening. Advance on the pose clock, including slow motion.
-      const time = poseTime % 11.3;
+      const time = idleTime % 11.3;
       const t = time - (time < 4 ? 2.15 : time < 8 ? 5.31 : 9.82);
       face.morphTargetInfluences[blink] = THREE.MathUtils.smoothstep(t, 0, .073)
         * (1 - THREE.MathUtils.smoothstep(t, .092, .205));
     }
-    idle.time = poseTime % idle.getClip().duration;
+    idle.time = idleTime % idle.getClip().duration;
     let phase = state.phase % 1;
     const bound = state.vaultStyle === SPRINT_HURDLE && state.vaultOnto === STEP_VAULT && state.y > 0;
     const progress = state.vaultTime / VAULT_END;

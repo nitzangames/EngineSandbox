@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { level,towerX,stairWidth,parked } from './block.js';
 import { go,roads,signals } from './traffic.js';
+import { forwardGait } from './gait.js';
 import { createWalker } from './controller.js';
 import { RADIUS } from './course.js';
 import { JUMP_FLIGHT, JUMP_LOAD } from './jump.js';
@@ -276,7 +277,9 @@ export function pedestrianView(scene,p,actors){
         c.setXYZ(k,tint.r,tint.g,tint.b);
     }
     scene.add(a.model);
-    return createWalker(0);
+    const w=createWalker(0);
+    w.idleOffset=i*2.37;
+    return w;
   });
   const lerp=T.MathUtils.lerp;
   return (a,dt,eye)=>{
@@ -292,8 +295,9 @@ export function pedestrianView(scene,p,actors){
       w.yaw=lerp(p.oldYaw[i],p.yaw[i],a);w.phase=lerp(p.oldPhase[i],p.phase[i],a);
       w.vx=w.speed*Math.sin(w.yaw);w.vz=w.speed*Math.cos(w.yaw);
       w.weight=T.MathUtils.smoothstep(w.speed,0,1.1);
-      w.run=T.MathUtils.smoothstep(w.speed,2.75,4.15);
-      w.jog=T.MathUtils.smoothstep(w.speed,1.32,2.75)-w.run;
+      w.lookYaw=lerp(p.oldGaze[i],p.gaze[i],a);
+      w.curveLean=lerp(p.oldBank[i],p.bank[i],a);
+      forwardGait(w,w.speed);
       actors[i].pose(w,dt,p.b.surfaces);
     }
   };
