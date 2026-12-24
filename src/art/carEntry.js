@@ -16,7 +16,7 @@ function hingeAngle(t){
 // Sample in the car frame once when the drill loads. Each frame stores
 // the root and local bone rotations. Entry and exit share the same contacts.
 export function createEntryRig(source,bodies){
-  const {model,hips,spine,chest,neck,limbs,joints,rest,pos,aim,bend,solve,stride,store,read}=createEntrySkeleton(source);
+  const {model,hips,spine,chest,neck,limbs,joints,rest,pos,aim,bend,solve,reach:grasp,stride,store,read}=createEntrySkeleton(source);
   function pose(body,s,t,roll=0){
     const f=doorFit[body],spec=carTypes[body],half=spec.width/2;
     const ramp=(a,b)=>smoothstep(t,a,b);
@@ -48,6 +48,8 @@ export function createEntryRig(source,bodies){
     const lean=roll?.185+.88*smoothstep(roll,.36,.72)-.28*smoothstep(roll,.78,1):
       .42*reach+.13*back+.95*tuck+.185*enter+.47*shift;
     bend(spine,lean*.68);bend(chest,lean*.32);bend(neck,-lean*.44+.17*tuck);
+    // Lead the reach with the eyes, then look into the cabin before turning.
+    neck.rotateY(s*(.14*reach-.23*back+.24*shift));
     // Lean back toward the door while pulling the inner grip. Keep the
     // wrist and armrest on the same circular path as the hinge.
     const pullLean=ramp(.53,.65)*(1-ramp(.71,.86));
@@ -101,11 +103,15 @@ export function createEntryRig(source,bodies){
         const plant=vec(s*(half+releaseGap+.44),outer?.15:.29,releaseZ+(outer?.03:-.43));
         hand.lerp(plant,smoothstep(roll,outer?.56:.68,1));
       }
-      const pole=vec(sign*.49,-1,.48+settle*1.25).applyAxisAngle(vec(0,1,0),yaw+s*Math.PI);
-      solve(l.shoulder,l.elbow,l.hand,hand,pole);
       const fingers=vec(-s,-.68,0).lerp(vec(0,.18,-1),turn);
-      aim(l.hand,l.finger,fingers);
+      const latch=outer ? ramp(.045,.14)*(1-ramp(.23,.34)) : 0;
+      const pull=outer ? ramp(.48,.62)*(1-ramp(.72,.84)) : 0;
+      const steer=crossing ? (outer?ramp(1.20,1.36):ramp(1.12,1.24)) : ramp(outer?.86:.73,outer?1:.94);
+      const grip=(.51*latch+.47*pull+.75*steer)*(1-dive);
+      grasp(l,hand,fingers,grip,ramp(0,.12));
     }
+    const start=ramp(0,.085);
+    if(start<1)for(let j=1;j<joints.length;j++)joints[j].quaternion.slerp(rest[j],1-start);
   }
 
   function bake(body,side,roll=false){

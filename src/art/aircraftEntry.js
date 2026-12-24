@@ -17,9 +17,8 @@ export function positionDoor(door,e,side,open){
 }
 
 export function createPilotRig(source){
-  const {model,hips,spine,chest,neck,limbs,joints,rest,pos,aim,bend,solve,stride,store,read}=createEntrySkeleton(source);
+  const {model,hips,spine,chest,neck,limbs,joints,rest,pos,aim,bend,solve,reach:grasp,stride,store,read}=createEntrySkeleton(source);
   model.name='Pilot';
-  const up=vec(0,1,0);
   function pose(i,s,t){
     const a=aircraft[i],e=a.entry,plane=i===PLANE;
     const ramp=(start,end)=>smoothstep(t,start,end);
@@ -41,6 +40,7 @@ export function createPilotRig(source){
 
     const fold=.38*reach+.13*back+(plane?.85:.66)*duck+.12*turn;
     bend(spine,.65*fold);bend(chest,.35*fold);bend(neck,-.58*fold);
+    neck.rotateY(s*(.17*reach-.21*step*(1-turn)+.15*close));
     const axis=vec(0,0,1).applyQuaternion(spine.parent.getWorldQuaternion(new Quaternion()).invert());
     if(plane)spine.quaternion.premultiply(new Quaternion().setFromAxisAngle(axis,-s*.38*close));
     for(const l of limbs){
@@ -85,9 +85,11 @@ export function createPilotRig(source){
         hand.lerp(brace,ramp(.17,.338));
         hand.lerp(controls,ramp(.435,.649));
       }
-      const elbow=vec(side*.54,-1,.64).applyAxisAngle(up,yaw+s*Math.PI);
-      solve(l.shoulder,l.elbow,l.hand,hand,elbow);
-      aim(l.hand,l.finger,vec(-s,-.38,0).lerp(vec(0,.1,-1),turn));
+      const fingers=vec(-s,-.38,0).lerp(vec(0,.1,-1),turn);
+      const latchGrip=outer?ramp(.08,.15)*(1-ramp(.24,.33)):0;
+      const grab=outer&&plane?close:0;
+      const hold=outer&&plane?ramp(.88,.98):ramp(.55,.72);
+      grasp(l,hand,fingers,.53*latchGrip+.45*grab+.67*hold,ramp(0,.12));
     }
     const start=ramp(0,.1);
     if(start<1)for(let j=1;j<joints.length;j++)joints[j].quaternion.slerp(rest[j],1-start);
