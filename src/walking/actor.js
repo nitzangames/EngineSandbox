@@ -1,0 +1,90 @@
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mannequin } from '../art/mannequin.js';
+import { finishRunner } from './runnerMaterial.js';
+import { runners } from './runner.js';
+import { createAnimaPose, createWalkerPose } from './pose.js';
+import { contactSamples } from './shoes.js';
+
+export async function loadWalker(runner) {
+  return (await loadWalkerCast(1, { runner }))[0];
+}
+
+function disposeSkin({ geometry, material }) {
+  geometry.dispose();
+  for (const texture of [material.map, material.normalMap, material.roughnessMap]) texture?.dispose();
+  material.dispose();
+}
+
+// Keep the live mixer, bones, attachments and IK state. The player, seat rigs
+// and ghost share geometry, but the ghost keeps its own translucent material.
+export function replaceRunnerSkin(roots, source, retainOld = false) {
+  const skins = roots.map(root => root.getObjectByName('casual-walker'));
+  const skin = source.getObjectByName('casual-walker');
+  const { geometry, material, skeleton } = skins[0];
+  if (skin?.morphTargetDictionary?.blink !== skins[0].morphTargetDictionary?.blink ||
+      skin.skeleton.bones.length !== skeleton.bones.length ||
+      skeleton.bones.some((bone, i) => skin.skeleton.bones[i].name !== bone.name ||
+        !skin.skeleton.boneInverses[i].equals(skeleton.boneInverses[i]))) {
+    throw new Error('Incompatible runner rig');
+  }
+  source.updateMatrixWorld(true);
+  contactSamples(skin);
+  for (const target of skins) {
+    target.geometry = skin.geometry;
+    if (target.material === material) target.material = skin.material;
+    target.boundingBox = target.boundingSphere = null;
+  }
+  if (!retainOld) disposeSkin({ geometry, material });
+}
+
+export function runnerSwitcher(roots, hasTraffic = false) {
+  // Ambient drivers still wear the initial shared material after a swap.
+  let retainOld = hasTraffic;
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  return async (runner, signal) => {
+    const { scene } = await loader.loadAsync(import.meta.env.BASE_URL + 'characters/' + runner.id + '.glb');
+    if (signal.aborted) return disposeSkin(scene.getObjectByName('casual-walker'));
+    finishRunner(scene);
+    replaceRunnerSkin(roots, scene, retainOld);
+    retainOld = false;
+  };
+}
+
+// Clone before posing so each actor starts with an independent rest skeleton.
+// The replay ghost shares the runner's mesh. Only NPCs use the practice skin.
+export function createWalkerModels(player, count, { mannequinNPCs = false } = {}) {
+  player.getObjectByName('casual-walker').castShadow = true;
+  const models = [player];
+  if (count > 1) {
+    const extra = clone(player);
+    if (mannequinNPCs) mannequin(extra);
+    models.push(extra);
+    while (models.length < count) models.push(clone(extra));
+  }
+  return models;
+}
+
+export async function loadWalkerCast(count, { runner = runners[0], mannequinNPCs = false } = {}) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const assetPath = import.meta.env.BASE_URL + 'characters/';
+  const [gltf, ...motions] = await Promise.all([
+    loader.loadAsync(assetPath + runner.id + '.glb'),
+    loader.loadAsync(assetPath + 'walking-07-01.glb'),
+    loader.loadAsync(assetPath + 'jogging-35-17.glb'),
+    loader.loadAsync(assetPath + 'running-16-46.glb'), loader.loadAsync(assetPath + 'jump-16-03.glb'),
+    loader.loadAsync(assetPath + 'leap-127-25.glb'), loader.loadAsync(assetPath + 'strafe-left.glb'),
+    loader.loadAsync(assetPath + 'strafe-right.glb'), loader.loadAsync(assetPath + 'backpedal.glb')
+  ]);
+  finishRunner(gltf.scene);
+  const models = createWalkerModels(gltf.scene, count, { mannequinNPCs });
+  const captures = motions.flatMap(asset => asset.animations);
+  return models.map(root => createWalkerPose(root, gltf.animations, captures));
+}
+
+export async function loadAnimaWalker() {
+  const gltf = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'characters/anima-walker.glb');
+  mannequin(gltf.scene,true);
+  return createAnimaPose(gltf.scene, gltf.animations);
+}

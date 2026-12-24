@@ -1,0 +1,13 @@
+# Vehicle form references
+
+Downloaded 2026-12-08 for local proportion and construction studies. These photographs are copyrighted by their original owners; no license to redistribute them as runtime assets is claimed. They are **not bundled by the application**. All runtime vehicle meshes, materials, dimensions and hardpoint tables in `src/art/` were authored procedurally for EngineSandbox.
+
+| Local reference | Source / attribution | What was studied |
+|---|---|---|
+| `coupe-profile.webp` | [AutoNext Alpine A110 page](https://www.autonext.co/brands/alpine/alpine-a110), [source image](https://a.storyblok.com/f/286419086467324/2560x1440/86df21c372/alpine_a110_pure.webp). Manufacturer promotional photo, via AutoNext. | Smooth shoulder, narrow glazed greenhouse, arch-to-wheel spacing, small mirror and lamp framing. The Aster 64 is an original longer coupe with different stations and lamps. |
+| `civil-helicopter.jpg` | [TransGlobal Aviation 2019 Airbus H125 listing](https://www.transglobalaviation.ca/aircraft/8/906/Airbus_%28Eurocopter%29/2019_Airbus_H125/), [source image](https://www.transglobalaviation.ca/avimages/aircraftlarge/906_7579.jpg). Photograph credited to the listing's publisher; photographer not named. | Rounded cabin, windscreen/door joins, thin frames, raised skid contact, rotor mast and tapered tail. |
+| `high-wing.jpg` | [Wingman Academies C172 page](https://www.wingmanacademies.com/fleet/c172), [source image](https://static.wixstatic.com/media/ca9596_de69eb16735e4e1880118c199a4da267~mv2.jpg/v1/fill/w_640%2Ch_426%2Cal_c%2Cq_80%2Cusm_0.66_1.00_0.01%2Cenc_avif%2Cquality_auto/ca9596_de69eb16735e4e1880118c199a4da267~mv2.jpg). Photograph credited to Wingman Academies; photographer not named. | Rounded cowling, cabin section, high wing placement, spring gear, strut attachment and propeller clearance. |
+
+Scale cross-checks: [Airbus H125 technical information](https://www.airbus.com/en/products-services/helicopters/civil-helicopters/h125/h125-technical-information) and [Airbus ground rescue dimensional drawing](https://www.airbus.com/sites/g/files/jlcbta136/files/2025-01/master-ground-rescue-booklet-h125.pdf) report a 10.69 m main rotor and 10.93 m fuselage; the original Luma model intentionally uses a 10.20 m rotor and 9.97 m fuselage. [Textron Skyhawk product information](https://txtav.com/sitecore/content/cessnaweb/home/piston/cessna-skyhawk?sc_lang=en) reports 8.3 m length, 11.0 m span and 2.7 m height, used as a scale check for the original Gull model.
+
+No third-party vehicle mesh, texture, code model or brand logo was incorporated. The three procedural factories therefore add no third-party model license dependency. Existing repository and skill source licenses remain in their original locations.

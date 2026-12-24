@@ -1,0 +1,124 @@
+import {chromium} from '@playwright/test';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+const url=process.env.SANDBOX_URL||'http://127.0.0.1:5190/';
+const out='artifacts/doors';
+await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const p=await browser.newPage({viewport:{width:1280,height:800}});
+const k=p.keyboard,errors=[];
+p.on('pageerror',e=>errors.push(e.message));
+p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+await p.addInitScript(()=>{
+  const pad={id:'Xbox Wireless Controller',index:0,connected:true,mapping:'standard',
+    axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+  let active=false;
+  window.useDoor=down=>{active=true;pad.buttons[2].pressed=down;};
+  Object.defineProperty(navigator,'getGamepads',{value:()=>active?[pad]:[]});
+});
+const until=(fn,arg)=>p.waitForFunction(fn,arg,{timeout:12000});
+const snap=name=>p.screenshot({path:out+'/'+name+'.jpg',quality:92});
+try{
+  await p.goto(url+'?start=doors');
+  await until(()=>window.__walking);
+  const read=()=>p.evaluate(()=>window.__walking.sample());
+  await p.waitForTimeout(550);
+  await snap('studio-approach');
+  await k.down('w');await until(()=>window.__walking.sample().z< -3.7);await k.up('w');
+  await p.waitForTimeout(160);
+  assert.ok((await read()).z> -3.8);
+  await snap('studio-closed');
+  await k.press('e');await until(()=>window.__walking.sample().doors[0]===1);
+  assert.equal((await read()).doorDirection[0],-1);
+  await snap('swing-in');
+  await k.down('w');await until(()=>window.__walking.sample().z< -5.27);await k.up('w');
+  await until(()=>window.__walking.sample().speed<.001);
+  await k.press('e');await until(()=>window.__walking.sample().doors[0]===0);
+  async function turnAround(x,dx){
+    await p.mouse.move(x,400);
+    await p.mouse.down();
+    await p.mouse.move(x+dx,400,{steps:12});
+    await p.mouse.up();
+  }
+  await turnAround(420,393);
+  await until(()=>Math.cos(window.__walking.sample().viewAngle)<-.999);
+  await snap('swing-interior');
+  await k.press('e');await until(()=>window.__walking.sample().doors[0]>.3);
+  await snap('swing-moving');
+  await until(()=>window.__walking.sample().doors[0]===1);
+  assert.equal((await read()).doorDirection[0],1);
+  await snap('swing-out');
+  await k.down('w');await until(()=>window.__walking.sample().z> -2.95);await k.up('w');
+  await until(()=>window.__walking.sample().speed<.001);
+  await k.press('e');await until(()=>window.__walking.sample().doors[0]===0);
+  await turnAround(813,-393);
+  await until(()=>Math.cos(window.__walking.sample().viewAngle)>.999);
+  await k.press('e');await until(()=>window.__walking.sample().doors[0]===1);
+  await k.down('w');await until(()=>window.__walking.sample().z< -9);await k.up('w');
+  await snap('swing-room');
+  console.log('PASS Same doors pushed in and out with keyboard and mouse');
+  await k.down('w');await until(()=>window.__walking.sample().z< -12.55);await k.up('w');
+  await p.locator('#drive').click();await until(()=>window.__walking.sample().doors[1]===1);
+  await k.down('w');await until(()=>window.__walking.sample().z< -15);await k.up('w');
+  await k.press('Backspace');await until(()=>window.__walking.sample().z===0);
+  assert.deepEqual((await read()).doors,[0,0,0,0,0,0]);
+  await k.down('d');await until(()=>window.__walking.sample().x>13.68);await k.up('d');
+  await p.waitForTimeout(400);await snap('slide-approach');
+  await k.down('w');await until(()=>window.__walking.sample().z< -2.55);await k.up('w');
+  await p.evaluate(()=>window.useDoor(true));await until(()=>window.__walking.sample().doors[2]===1);
+  await p.evaluate(()=>window.useDoor(false));
+  await snap('slide-open');
+  await k.down('w');await until(()=>window.__walking.sample().z< -11);await k.up('w');
+  await snap('slide-room');
+  console.log('PASS Studio keyboard, button, reset and gamepad slider entrance');
+  // Keep the movement keys down throughout. The player should step off
+  // a blocked threshold, operate the door and pick the held pace back up.
+  await p.goto(url+'?start=doors&door=single');
+  await until(()=>window.__walking);
+  await snap('single-approach');
+  await k.down('Alt');await k.down('w');
+  await until(()=>window.__walking.sample().z< -3.7);
+  const blocked=await read();
+  assert.equal(blocked.doors[4],0);
+  await k.press('e');
+  await until(()=>window.__walking.sample().doorAction.weight>.85);
+  const reach=await read();
+  assert.ok(reach.z>blocked.z+.12);
+  await snap('single-walk-push');
+  await until(()=>window.__walking.sample().z< -4.34);
+  assert.ok((await read()).speed>1);
+  assert.ok((await read()).cameraDistance>3);
+  await k.press('e');
+  await until(()=>window.__walking.sample().doorAction.stage==='reach');
+  assert.ok((await read()).z< -5.55);
+  await snap('single-step-back');
+  await until(()=>window.__walking.sample().doors[4]===0);
+  await k.up('w');await k.up('Alt');
+  await turnAround(420,393);
+  await until(()=>Math.cos(window.__walking.sample().viewAngle)<-.999);
+  await k.down('Shift');await k.down('w');
+  await k.press('e');
+  await until(()=>window.__walking.sample().doors[4]===1);
+  assert.equal((await read()).doorDirection[4],1);
+  await until(()=>window.__walking.sample().z> -1.8);
+  assert.ok((await read()).speed>3);
+  await k.up('w');await k.up('Shift');
+  await k.press('Backspace');await until(()=>window.__walking.sample().z===0);
+  await k.down('Shift');await k.down('w');
+  await until(()=>window.__walking.sample().z< -2.28);
+  assert.ok((await read()).speed>3);
+  await k.press('e');
+  await until(()=>window.__walking.sample().doorAction.weight>.9);
+  await snap('single-run-push');
+  await until(()=>window.__walking.sample().z< -6.5);
+  assert.ok((await read()).speed>3);
+  assert.ok((await read()).cameraDistance>3);
+  await k.up('w');await k.up('Shift');
+  console.log('PASS Single door, automatic retreat, held walk and sprint in both directions');
+  assert.deepEqual(errors,[]);
+}catch(e){
+  console.log(errors,await p.evaluate(()=>{
+    if(window.__walking){const s=window.__walking.sample();return {x:s.x,z:s.z,doors:s.doors};}
+  }));
+  await snap('failure');throw e;
+}finally{await browser.close();}

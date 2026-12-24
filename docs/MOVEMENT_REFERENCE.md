@@ -1,0 +1,104 @@
+# Movement checklist and implementation notes
+
+## Try the running mantle
+
+[Armed](http://127.0.0.1:5190/walking/?start=tall-platform&gear=1) · [Unarmed](http://127.0.0.1:5190/walking/?start=tall-platform) · [Before and after at half speed](../artifacts/parkour/running-mantle.mp4)
+
+Hold **Shift + W**, tap **Space once** at the floor stripe, and keep both movement keys down. On a pad, push forward, click the left stick and tap **A / ×** once. Keep the stick forward. The character reaches for the 1.75 m lip, brings a knee up and runs out of the pull-up. Keep going and tap Jump at the next two stripes to cross the gaps. In Shooter the pull-up finishes automatically. In the [Adventure drill](http://127.0.0.1:5190/?start=hang), release movement and Jump before hand contact to hang. Jump from a hang to pull up, or drop with C.
+
+The distinction is visible in this [recording of Fortnite's Mantle Activation menu](https://www.youtube.com/watch?v=f2CB3xxrJls&t=21s). **Hold Forward** and **Hold Jump** are separate options there. Adventure accepts either input for a normal ledge catch. A jump from a handhold or a lateral wall transfer still uses held Jump to choose a pull-up. The Rooftops time trial keeps its original controls for replay compatibility.
+
+## Jumping into a grab
+
+[Watch the Walking Studio comparison](../artifacts/parkour/jump-reach.mp4) · [Try the deck jumps](http://127.0.0.1:5190/walking/?start=platforms&gear=1)
+
+In Epic’s [Boosted Jump clip](https://dev.epicgames.com/documentation/en-us/fortnite/player-movements-in-fortnite-creative#boosted-jump), one hand rises as the other swings back, then the arms trade places in flight. In the [Mantling clip](https://dev.epicgames.com/documentation/en-us/fortnite/player-movements-in-fortnite-creative#mantling), watch the second approach around six seconds. The runner carries a weapon close, then brings both hands to the edge.
+
+Walking Studio uses the launch foot to choose the leading arm and vertical speed to time the exchange. The hands lift together on a standing jump. While a weapon is drawn, both wrists follow the same moving grip. Near a deck the character brings the lead shoe back and reaches toward the lip. When the controller accepts the climb, each wrist travels from its last displayed position to the fixed handhold. These animation choices leave jump range and grab eligibility unchanged.
+
+## What Epic publishes
+
+- [Player Movements in Fortnite Creative](https://dev.epicgames.com/documentation/en-us/fortnite/player-movements-in-fortnite-creative) describes the actions and when they activate. [Chapter 6 movement notes](https://www.fortnite.com/news/fight-as-a-ronin-in-fortnite-battle-royale-chapter-6-season-1-hunters?lang=en-US) link sprinting, ledge jumps, landing rolls and wall moves.
+- [Player Movement device settings](https://dev.epicgames.com/documentation/en-us/fortnite/using-player-movement-devices) list the tuning controls. [Character prefab mechanics](https://dev.epicgames.com/documentation/fortnite/modify-character-prefab-mechanics-in-fortnite) break them down by component, including jump chains, ground and air motion, sprint energy, automatic hurdles, mantle height and water exits. This is a useful design checklist. The available settings vary across islands, modes and seasons.
+- Epic's [Battle Royale animation presentation](https://www.youtube.com/watch?v=u9Z8CK561_Y&t=1576s) covers motion matching, [movement and the collision capsule](https://www.youtube.com/watch?v=u9Z8CK561_Y&t=1666s) and [upper-body layers](https://www.youtube.com/watch?v=u9Z8CK561_Y&t=2212s). Epic also describes [shipping motion matching in Chapter 5](https://www.unrealengine.com/blog/all-the-big-news-from-the-state-of-unreal-at-gdc-24).
+- For implementation detail, open the [Unreal Game Animation Sample](https://dev.epicgames.com/documentation/unreal-engine/game-animation-sample-project-in-unreal-engine) and look for **JustTraversed**, pose history and trajectory. The sample uses the end of a moving traversal to guide selection of the next locomotion pose. It is an inspectable example. Epic's Fortnite settings and talks do not supply the complete Battle Royale controller, animation database or exact timings.
+
+## Movement inventory
+
+This covers core player movement and common traversal devices. It excludes temporary items, weapons with special mobility, vehicles and individual island abilities. The last column describes **Walking Studio**. “Weapon drills” includes a holstered kit. Rooftops has separate rules.
+
+| Movement | Trigger or behavior to check | Current sandbox coverage |
+| --- | --- | --- |
+| Walk, jog, sprint | Vary input strength, start, stop, turn, change speed | Available with keyboard and stick. Sprint has no energy cost or recovery. |
+| Strafe, backpedal, aim | Keep facing the camera heading while changing direction | Available with a weapon or manual strafe. Test hip fire, aim and pivots. |
+| Crouch and stand | Crouch at low speed, stand when clear | Available with headroom checks. |
+| Slide and slide jump | Crouch at speed, jump to leave a slide | Available with clearance checks. Downhill acceleration and extended slope slides are missing. |
+| Slide kick | Slide into a player and push them away | Missing player knockback from sliding. |
+| Shoulder bash | Sprint into an eligible closed door | Missing door interaction. |
+| Ground jump, sprint jump, air steering | Tap Jump while standing or moving and steer in flight | Available. Takeoff and air timing differ between unarmed and weapon drills. |
+| Repeated jumps | Change height and range with jump timing | Linked jumps are available. No fatigue curve for rapid repeated jumps. |
+| [Boosted ledge jump](https://www.youtube.com/watch?v=0EgSMl0wa_o&t=40s) | Jump near a drop at sprint speed | Available in weapon drills. A flat floor gives a normal jump. |
+| Hurdle and vault | Clear a low obstacle without breaking stride | Manual by default. Games can enable automatic sprint vaults and running steps on designated obstacles. |
+| [Running mantle](https://www.youtube.com/watch?v=0EgSMl0wa_o&t=78s) | Jump toward a ledge, keep moving into it and continue across the top | Available armed and unarmed. A held Jump also works. |
+| Gap catch and pull-up | Reach a higher far edge on the descent | Available on reachable, clear decks. Only Adventure lets you release both inputs to hang. |
+| [Wall scramble](https://www.youtube.com/watch?v=0EgSMl0wa_o&t=53s) | Jump into a tall face and continue over the top | Available in Adventure. The unarmed wall drill can also engage from a run. |
+| Wall kick | Jump off a wall during contact | Available during Adventure wall movement. Check the direction of the push and the second landing. |
+| [Roll landing](https://www.youtube.com/watch?v=0EgSMl0wa_o&t=74s) | Hold Jump in the fall or tap just before touchdown while moving | Weapon drills also roll automatically after a high sprint jump onto clear ground. No stamina restoration. |
+| Swim, sprint swim, dive and water exit | Enter water, change stroke and mantle out | Missing. |
+| Skydive and glide | Steer a fall, deploy a glider, land | Missing. Aircraft have separate flight controls. |
+| [Grind rail](https://dev.epicgames.com/documentation/fortnite/using-grind-rail-devices-in-fortnite-creative) | Attach, ride and jump off | Missing. The existing rails are vault obstacles. |
+| [Zipline](https://dev.epicgames.com/documentation/fortnite/using-zipline-devices-in-fortnite-creative?lang=en-US) and [ascender](https://dev.epicgames.com/documentation/en-us/fortnite/using-ascender-devices-in-fortnite-creative) | Attach, travel along a cable and dismount | Missing. |
+| [Downed movement](https://www.fortnite.com/news/fortnite-battle-royale-chapter-seven-pacific-break-v39-00-update-notes?lang=en-US) | Crawl, sprint, roll or tumble while downed, depending on mode | Missing. Combat rounds use their own defeat and restart rules. |
+
+Both profiles support balance beams. Adventure adds lowering, shimmying, corner transfers, bar swings and sustained wall runs.
+
+## How the running mantle works here
+
+1. **Remember the press and the direction separately.** A tap requests one takeoff. The fixed-step controller keeps sampling world-space movement even after Jump comes up. A press never repeats just because a button remains down.
+2. **Check the actual surface.** [The ledge probe](../src/walking/vault.js) checks the reachable face, contact point, depth, approach and space to stand. The painted line teaches timing and has no collision or trigger. A blocked top must stay blocked.
+3. **Choose at hand contact.** [The controller](../src/walking/controller.js) projects input onto the inward face normal. Shooter finishes the mantle and uses movement input to set the exit speed. In Adventure, holding into the ledge or holding Jump continues a normal climb. With both released, a tall catch becomes a hang. An existing hang requires a fresh press.
+4. **Plan the first running step.** The old climb capped the exit at 1.65 m/s. The moving version tracks requested pace through the pull and fixes the exit velocity before the last segment of the curve. A sprint ends at 5.7 m/s, a jog at 2.75 m/s. These are sandbox values. The body slows while taking weight on the hands.
+5. **Match the pose to motion.** [The climb pose](../src/walking/vaultPose.js) staggers the reach, folds the lead knee and releases the hands as the hips pass the edge. The outgoing gait targets a left-foot contact. [Pose blending](../src/walking/pose.js) reads interpolated state. This project uses procedural poses and contact targets.
+
+## Linking the moves
+
+[Deck jumps](http://127.0.0.1:5190/walking/?start=platforms&gear=1) · [Compare the running landing and shoulder roll](../artifacts/parkour/platform-landing.mp4)
+
+On the first deck, turn toward the open floor beside the timber. Hold **Shift + W**, tap **Space**, and keep running. The runner bends one knee and steps through the landing when the path is clear. Hold **Space** through touchdown or tap again just before landing to request a roll. The roll needs more room than a running step. A high fall, a narrow target or an obstacle in the way can still force a stop.
+
+[High drop](http://127.0.0.1:5190/walking/?start=hard&gear=1) · [Compare the two landings from the same inputs](../artifacts/parkour/high-drop-replay.mp4)
+
+On the 4.15 m roof, sprint toward the edge, tap Jump once and keep moving forward. On clear, level ground the runner tucks the weapon away, rolls and returns to a sprint. The studio allows this automatic roll from drops of about 2.1 to 4.5 m. Walking off the high roof still triggers a hard landing.
+
+[Running recovery into a corner climb](../artifacts/parkour/landing-to-climb.mp4)
+
+Aim diagonally toward the 2.69 m Wall climb platform. If a full roll would hit the wall and there’s room for a step, the runner bends one knee and keeps moving. Release Jump if you were holding it. Tap **Space** or **A / ×** again after touchdown to jump into the wall. Keep moving toward the face to climb, then steer along the top. A slight corner miss can still catch if the shoulder reaches the wall and both hands fit. The comparison uses a saved approach with an added jump after landing and a turn on top.
+
+To capture a problem in the local development build, press **P** in Walking Studio. **K** saves the last 10 seconds and keeps recording. The recorder also saves 1.25 seconds after a landing. **P** again saves and stops. **Replay** opens the recorded player movement in a new tab where you can pause it or switch to Side view. The files in `artifacts/walking/movements/` contain gameplay inputs, movement, weapon state and pose samples. They contain no screen video or audio.
+
+[Momentum run](http://127.0.0.1:5190/walking/?start=momentum) · [Full run and side-by-side landing comparison](../artifacts/parkour/movement-flow.mp4) · [Revised shoulder roll](../artifacts/parkour/shoulder-roll.mp4)
+
+Keep **Shift + W** held from start to finish. Tap **Space** on gold to jump and climb. Tap **C** on blue to slide. On the next gold stripe tap **Space** to jump and land running, or hold it through touchdown to roll. The [progress check](../src/walking/momentum.js) reads the walker after each fixed step and accepts either finish. It never triggers a move.
+
+In the studio, press slide in the last 0.18 seconds of a running mantle or up to 0.15 seconds before a sprint landing. The first supported step can start the slide. Braking, losing the predicted landing or pressing Jump cancels the request. A running landing can also go straight into another jump.
+
+In weapon drills, including while holstered, a Jump tap from the first frame of a moving slide can wait up to 0.14 seconds for headroom. The runner draws the leading foot back, pushes off the rear leg over 0.16 seconds and carries speed into the air. A slide jump gets one push even at a ledge. On a roll request the character lowers the weapon and starts folding into the landing. The ground check still decides whether a roll is safe.
+
+[Sprint vault](http://127.0.0.1:5190/walking/?start=vault&gear=1) · [Low hurdle](http://127.0.0.1:5190/walking/?start=hurdle) · [Watch both approaches](../artifacts/parkour/sprint-hurdles.mp4)
+
+Hold **Shift + W** and tap **Space** near the orange rail or at the stripe before the blue hurdle. On a controller, sprint with **L3** and tap **A / ×**.
+
+Enable **Controls → Auto hurdle** or open the [automatic drill](http://127.0.0.1:5190/walking/?start=hurdle&autoHurdle=1) to clear either obstacle by sprinting straight toward its centre. The runner plants a hand on the orange rail or lengthens a stride over the blue hurdle. Both carry the entry speed into the next stride. A jump or slide tap during the last 0.15 seconds queues the next move. Jogging, aiming, a sharp approach, a nearby post or an obstructed landing prevents automatic traversal.
+
+Slope slides and sprint recovery remain useful next additions because each affects the speed carried into the next move.
+
+With the dev server running, use these checks for the current routes.
+
+```sh
+node --test tests/momentum.test.js tests/rooftop-moves.test.js tests/walking.test.js
+node tools/combat-review.mjs mantle momentum moves landing recovery
+node tools/parkour-drills.mjs hang ledges vertical
+npm run test:browser
+```
+
+Check the first unsupported frame, hand contact, support on top and the first running step. For a sprint, require a single Jump press, no hanging frame, a full-speed exit and more than 1.1 m of travel over the next 12 frames at 60 Hz. Repeat with movement released, a ceiling over the landing and an unreachable lip.

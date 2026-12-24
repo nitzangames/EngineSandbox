@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Footwork review · Walking Studio</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ice:#a5bed2;--mint:#76ebce;--ink:#0a1928;--line:#2c445a}
+body{margin:0;background:#081421;color:#f0f6ff;font:15px/1.4 system-ui,sans-serif}
+main{max-width:1100px;padding:clamp(14px,3vw,36px);margin:auto}
+header,footer,nav,.controls,.row,figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:clamp(24px,4vw,36px);line-height:1.2;margin:4px 0;letter-spacing:-.04em}
+small,figure b{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.12em}
+small,a,.new b,.new output{color:var(--mint)}
+nav{border:1px solid var(--line);gap:4px;border-radius:10px;padding:4px}
+button,a{font:650 14px system-ui;cursor:pointer}
+button{border:0;color:inherit;background:#203851;padding:10px 15px;border-radius:6px}
+button:hover{filter:brightness(1.18)}
+nav button{background:transparent;color:var(--ice)}
+button[aria-pressed=true],#play{color:var(--ink);background:var(--mint)}
+section{margin:18px 0;background:#10243a;border-radius:14px;border:1px solid var(--line);overflow:hidden}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--line)}
+figure{margin:0;min-width:0;background:#10243a}
+canvas{display:block;width:100%;aspect-ratio:1.13;max-height:54vh;object-fit:contain;background:#06111e}
+figcaption{padding:12px 18px;color:var(--ice);font-variant-numeric:tabular-nums}
+output{font-weight:650;font-size:15px;color:#fff}
+.controls{padding:15px;border-top:1px solid var(--line)}
+#play{min-width:76px}
+#mark{color:#ffd378}
+input{min-width:50px;flex:1;accent-color:var(--mint);cursor:pointer}
+time{font:500 14px ui-monospace,monospace;text-align:right;min-width:70px}
+p{margin:0;max-width:68ch;color:#d4e1ec}
+footer{margin-top:22px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--ice)}
+a{text-decoration:none}a:hover{text-decoration:underline}
+@media(max-width:740px){
+ header,footer{flex-direction:column;align-items:stretch}nav button{flex:1}
+ .controls{flex-wrap:wrap;gap:6px;padding:9px}input{order:-1;min-width:100%}
+ button{padding:9px 11px}time{margin-left:auto}
+ figcaption{align-items:flex-start;flex-direction:column;padding:8px;gap:2px}
+ output{font-size:12px}.row{align-items:flex-start;flex-direction:column-reverse}
+ canvas{aspect-ratio:.87;object-fit:cover}
+}
+</style>
+<main>
+<header><div><small>Walking Studio &nbsp; / &nbsp; 60 fps</small><h1>Changing direction</h1></div>
+<nav aria-label="Move"><button id="aim">Rifle strafe</button><button id="sprint">Sprint turn</button></nav></header>
+<section>
+<div class="pair">
+<figure><canvas width="604" height="534" aria-label="Before the footwork change"></canvas><figcaption><b>Before</b><output></output></figcaption></figure>
+<figure class="new"><canvas width="604" height="534" aria-label="Updated footwork"></canvas><figcaption><b>Updated</b><output></output></figcaption></figure>
+</div>
+<div class="controls"><button id="play">Play</button><button id="prev" aria-label="Previous frame">◀</button><button id="next" aria-label="Next frame">▶</button>
+<input type="range" id="scrub" min="0" max="71" aria-label="Frame">
+<time></time><button id="rate">0.25×</button></div>
+</section>
+<div class="row"><p id="note"></p><button id="mark">Show reversal</button></div>
+<footer><span>Same D → A input in both recordings. Use the arrow keys to step one frame.</span><a href="/walking/?start=footwork&amp;gear=1">Try the footwork drill ↗</a></footer>
+</main>
+<script type="module">
+const el=id=>document.getElementById(id), time=document.querySelector('time');
+const labels=document.querySelectorAll('output'), contexts=Array.from(document.querySelectorAll('canvas'),c=>c.getContext('2d'));
+let playing=false, frame=0, rate=.25, origin=0, sprint=false, pair, reversal, request=0;
+function play(on){
+  playing=on;
+  el('play').textContent=on?'Pause':'Play';
+  origin=performance.now()-frame*1000/(60*rate);
+}
+function show(n){
+  if(!pair)return;
+  frame=Math.max(0,Math.min(71,n));
+  el('scrub').value=frame;
+  const ms=Math.round((frame-19)*1000/60);
+  time.textContent=(ms>0?'+':'')+ms+' ms';
+  pair.forEach(({images,data},i)=>{
+    const image=images[frame], sample=data[frame];
+    const paint=()=>{if(image===pair[i].images[frame])contexts[i].drawImage(image,178,5,604,534,0,0,604,534);};
+    if(image.complete && image.naturalWidth) paint();
+    else image.onload=paint;
+    labels[i].textContent=sprint?Math.round(Math.abs(sample.yaw-data[19].yaw)*180/Math.PI)+'° turned':
+      Math.round(sample.right*100)+'% right strafe';
+  });
+}
+async function choose(mode){
+  play(false);
+  const id=++request;
+  const clips=await Promise.all(['before','after'].map(async side=>{
+    const dir='/artifacts/parkour/combat/'+side+'/'+mode;
+    const data=await (await fetch(dir+'.json')).json();
+    const images=data.map(({frame})=>{const image=new Image(); image.src=dir+'-'+frame+'.jpg';return image});
+    return {images,data};
+  }));
+  if(id!==request)return;
+  pair=clips;
+  sprint=mode==='sprint';
+  el('sprint').setAttribute('aria-pressed',sprint);
+  el('aim').setAttribute('aria-pressed',!sprint);
+  reversal=pair[1].data.findIndex(s=>s.vx<0);
+  el('note').textContent=sprint?
+    'At the first step left, watch the outside shoe stay on the floor while the hips turn. The angle measures body rotation since the key change.':
+    'Watch the right foot as the runner pushes left. The percentage shows how much of the old rightward step remains in the animation.';
+  show(reversal);
+}
+el('sprint').onclick=()=>choose('sprint');
+el('aim').onclick=()=>choose('aim');
+el('play').onclick=()=>play(!playing);
+el('rate').onclick=()=>{rate=rate===.25?1:rate===1?.5:.25;el('rate').textContent=rate+'×';play(playing)};
+el('scrub').oninput=e=>{play(false);show(+e.target.value)};
+el('mark').onclick=()=>{play(false);show(reversal)};
+el('prev').onclick=()=>{play(false);show(frame-1)};
+el('next').onclick=()=>{play(false);show(frame+1)};
+window.onkeydown=e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();el(e.key==='ArrowLeft'?'prev':'next').click()}
+  else if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();play(!playing)}
+};
+function tick(now){
+  if(playing){const n=Math.floor(Math.max(0,now-origin)*60*rate/1000)%72;if(n!==frame)show(n)}
+  requestAnimationFrame(tick);
+}
+choose('aim');requestAnimationFrame(tick);
+</script>
+</html>

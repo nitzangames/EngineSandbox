@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#132c51"><link rel="icon" href="data:,">
+  <title>Walking studio · Engine Sandbox</title>
+  <link rel="stylesheet" href="/src/walking/studio.css">
+</head>
+<body>
+  <canvas id="studio" aria-label="Walking studio. W A S D move relative to the camera. Hold Q to strafe and backpedal. The arrow keys also move. Jog by default. Hold Shift to run or Alt (Option on Mac) to walk. Tap Left Ctrl or C to crouch and tap again to stand. Sprint or jump to stand when clear. Press C while running to slide. Press Space to jump, or vault at the orange rail or the side of the raised platform. At the tall timber beam, press Space to climb over or tap C to pass underneath. Run toward the tall green platform, tap Space at the yellow stripe and keep moving to climb. From that deck, run and press Space at each yellow line to jump to the next platform. Keep moving toward the far lip to catch it and climb. An early jump can catch a reachable rail, beam or ledge. At the blue hurdle, run and press Space at the painted line to jump over it. Press E to vault up the stairs or ramp. Press L to look around without dragging. Press Escape to release the mouse. Right-drag or hold Alt or Option while dragging to orbit. R restarts the drill. Scroll to zoom." tabindex="0"></canvas>
+  <header><section class="heading"><h1>Walking studio</h1>
+    <nav><select id="drill" aria-label="Practice drill"><option value="">Practice floor</option><option value="slide">Slide</option><option value="platforms">Deck jumps</option><option value="stairs">Stairs</option><option value="vault">Rail</option></select><button id="character" type="button" aria-haspopup="dialog" aria-controls="characters">Character</button><a data-keep-character id="free-roam" href="/?start=world">Free roam ↗</a><a data-keep-character href="/parkour/">Rooftops ↗</a></nav></section><div class="views" role="group" aria-label="Camera view">
+    <button id="follow" aria-pressed="true" title="Drag to steer the character">Follow</button><button id="orbit" aria-pressed="false" title="Drag to orbit the character freely">Orbit</button><button id="side" aria-pressed="false">Side</button>
+    <button id="mouse-look" aria-pressed="false" aria-keyshortcuts="L" title="Move the mouse to look around without dragging">Free look · L</button>
+  </div></header>
+  <div id="panels" hidden><span class="studio-label">Studio walker</span><span class="anima-label">Anima NPC</span></div>
+  <button id="yard-time" type="button" hidden title="Time the yard from the first stripe. Toggle with T" aria-pressed="false">Time trial</button>
+  <section id="flight-panel" hidden aria-label="Flight instruments">
+    <strong></strong><span><b></b> km/h</span><span><b></b> m</span><span><b></b> rings</span><span hidden><b></b>% power</span><span hidden><b></b> g</span>
+    <span hidden title="Vertical speed"><b></b> m/s</span>
+    <button id="hover-assist" hidden aria-pressed="true" title="Toggle hover assist (F)">Hover assist</button>
+    <canvas id="horizon" width="208" height="208" hidden aria-label="Aircraft pitch and bank"></canvas>
+  </section>
+  <div id="car-alert" hidden></div>
+  <div id="lesson" hidden></div>
+  <div id="status" role="status">Loading character…</div>
+  <footer><div class="guide" id="bindings" hidden><span><kbd>WASD</kbd> Move and turn</span><span class="unarmed-pad"><kbd>Q</kbd> Hold to strafe</span><span class="armed-pad"><kbd>Q</kbd> Hold to aim</span><span><kbd>Shift</kbd> Run</span><span><kbd>Alt / Option</kbd> Walk</span><span><kbd>Ctrl / C</kbd> Toggle crouch / slide</span><span><kbd>Space</kbd> Jump / vault · Keep moving into ledges to climb</span><span class="armed-pad"><kbd>Space</kbd> Sprint jump at edge · Hold or tap before landing to roll</span><span><kbd>E</kbd> Vault uphill</span><span data-adventure hidden><kbd>F</kbd> Lower · A/D to shimmy</span><span data-adventure hidden><kbd>A / D / S + Space</kbd> Jump from a ledge</span><span id="drill-reset"><kbd>R</kbd> Reset</span><span><kbd>L</kbd> Free look · <kbd>Esc</kbd> Release mouse</span><span>Drag to turn the camera</span><span id="orbit-help">Right-drag to orbit</span><span id="wheel-help">Scroll to zoom</span>
+    <div id="door-help" hidden><kbd>E / X / □</kbd> Open or close while walking or running · Step back is automatic · Backspace resets</div>
+    <div id="flight-help" hidden><kbd>E / X / □</kbd> Board, exit when stopped or jump out of either aircraft in flight · <kbd>Backspace</kbd> Reset
+      <p>Airplane · <kbd>W / S</kbd> Power up / down and brake · <kbd>A / D</kbd> Roll or steer on the ground · <kbd>Space / C</kbd> or <kbd>↓ / ↑</kbd> Pull up / push over · <kbd>Z / X</kbd> Rudder</p>
+      <p>Use the Aerobatics drill to start at 150 m. Hold Space for a loop. For a barrel roll pull up first, then add A or D as the nose rises. Ease off as the wings come level.</p>
+      <p>After jumping out, press <kbd>Space / A / ×</kbd> to open, close or reopen the parachute. <kbd>A / D</kbd> steer and <kbd>W / S</kbd> speed up or brake. Open early enough to slow down before landing.</p>
+      <p>Helicopter · <kbd>W / S</kbd> Pitch forward / back · <kbd>A / D</kbd> Turn · <kbd>Z / X</kbd> Bank left / right · <kbd>Space / C</kbd> Raise / lower lift</p>
+      <p><kbd>F</kbd> Toggle hover assist. In manual flight the helicopter keeps its tilt. Use opposite inputs to level out, or switch assist back on to brake and hover.</p>
+      Gamepad · Left stick for WASD · Right / left triggers for Space / C · D-pad left / right for rudder or bank · Click right stick for hover assist
+    </div>
+    <div id="car-help" hidden><kbd>E / X / □</kbd> Enter, exit or roll out · Hold beside a flipped car to right it before ignition · WASD or triggers and left stick to drive · Space / A / × brake · Shift / B / ○ handbrake · T sends the SUV across Motor park</div>
+    <button id="auto-hurdle" type="button" aria-pressed="false" title="Sprint over marked obstacles without pressing Jump">
+      <span><kbd data-pad="interact"></kbd>Auto hurdle</span><b aria-hidden="true">Off</b>
+    </button>
+    <div class="pad-bindings">
+      <strong>Gamepad controls</strong>
+      <span><kbd>Left stick</kbd> Move<span data-adventure hidden> / shimmy</span></span><span><kbd>Right stick</kbd> Look</span>
+      <span><kbd>Light tilt</kbd> Walk</span><span><kbd>Full tilt</kbd> Jog</span>
+      <span><kbd data-pad="run"></kbd> Toggle sprint<span class="armed-pad"> · Double-click to auto-run</span></span><span><kbd data-pad="strafe"></kbd><span class="unarmed-pad"> Hold to strafe</span><span class="armed-pad"> Hold to aim</span></span>
+      <span><kbd data-pad="jump"></kbd> Jump / vault</span><span>Keep the stick toward a ledge to climb</span><span class="armed-pad">Hold <kbd data-pad="jump"></kbd> or tap before landing to roll</span>
+      <span><kbd data-pad="crouch"></kbd> Crouch<span data-adventure hidden> / drop</span> · Slide at sprint speed</span>
+      <span data-adventure hidden><kbd data-pad="lower"></kbd> Lower to ledge</span><span class="unarmed-pad"><kbd data-pad="rightBumper"></kbd> Alternate jump</span><span class="armed-pad"><kbd data-pad="interact"></kbd> Interact / reload · Hold to collect</span>
+      <span data-adventure hidden><kbd>← / → / ↓ + <span data-pad="jump"></span></kbd> Ledge jump</span><span><kbd data-pad="retry"></kbd> Reset drill</span>
+      <span class="armed-pad"><kbd data-pad="leftBumper"></kbd> Previous weapon</span><span class="armed-pad"><kbd data-pad="rightBumper"></kbd> Next weapon</span>
+      <span><kbd class="unarmed-pad" data-pad="leftBumper"></kbd><kbd class="armed-pad">D-pad ↑</kbd> Hold to orbit</span><span><kbd data-pad="center"></kbd> Reset camera</span>
+      <span><kbd class="unarmed-pad">↑</kbd><kbd class="armed-pad">D-pad ←</kbd> Compare NPC</span><span><kbd>↓</kbd> Half speed</span>
+      <div class="choose-drill"><kbd>←</kbd> <b id="pad-drill"></b> <kbd>→</kbd></div>
+      <span><kbd data-pad="jump"></kbd> Select drill</span><span><kbd>↓</kbd> Character</span><span><kbd data-pad="lower"></kbd> Close</span>
+    </div></div>
+    <div class="playback"><button id="keys" aria-label="Controls" aria-expanded="false" aria-controls="bindings" title="Show controls. Press a gamepad button to switch input.">Controls</button><button id="walk" aria-pressed="false" title="Toggle between walking and jogging">Walk</button>
+    <button id="run" aria-pressed="false" title="Toggle between running and jogging">Run</button>
+    <button id="strafe" aria-pressed="false" title="Toggle strafe mode or hold Q to face the camera heading">Strafe</button>
+    <button id="crouch" aria-pressed="false" title="Toggle crouch or slide while running (Left Ctrl or C)">Crouch</button>
+    <button id="jump" title="Jump, vault or climb a ledge (Space)">Jump</button>
+    <button id="vault" hidden title="Vault to higher ground (E)">Vault</button>
+    <button id="handbrake" hidden title="Hold while steering to drift (Shift)">Handbrake</button>
+    <button id="bank-left" hidden>Bank left</button><button id="bank-right" hidden>Bank right</button>
+    <button id="traffic" hidden title="Send the parked SUV across the starting line (T)">Send SUV</button>
+    <button id="drive" hidden>Drive</button><button id="reset-cars" hidden>Reset</button>
+    <button id="lower" data-adventure hidden title="Lower over a lip (F)">Lower</button>
+    <button id="compare" aria-pressed="false">Compare NPC</button>
+    <button id="pace" aria-pressed="false" title="Toggle half-speed playback">½ speed</button></div>
+  </footer>
+  <div id="stick" aria-label="Drag to move"><i></i></div>
+  <script type="module" src="/src/walking/main.js"></script>
+</body>
+</html>

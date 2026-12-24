@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-coaster/
+artifacts/
+.DS_Store
+.world-check/
+
+# Local reference boards. Source credits stay in version control.
+/refs/**/*.jpg
+/refs/**/*.webp
+/refs/**/*.gif

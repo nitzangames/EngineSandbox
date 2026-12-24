@@ -1,0 +1,257 @@
+* { box-sizing:border-box }
+:root { --ink:#0e2344; --plate:#0b2040ed; --gold:#ffcb4b; --pad:clamp(16px,2.2vw,38px) }
+body { margin:0; color:white; background:#cce4ff; font:600 14px/1.4 "Helvetica Neue",Arial,sans-serif }
+[hidden] { display:none !important }
+#studio { position:fixed; inset:0; width:100%; height:100%; display:block; outline:none; touch-action:none; cursor:grab }
+#studio:active { cursor:grabbing }
+header,footer { position:fixed; left:var(--pad); right:var(--pad); display:flex; align-items:flex-start; justify-content:space-between; pointer-events:none }
+header { top:var(--pad) }
+footer { bottom:max(18px,env(safe-area-inset-bottom)); justify-content:flex-end }
+.heading,.views,.playback,#lesson,.guide {
+  background:var(--plate); box-shadow:0 4px 14px #10255228; border:1px solid #deefff36;
+  display:flex; align-items:center; border-radius:10px; pointer-events:auto;
+}
+.heading { padding:6px 14px; gap:17px }
+h1 { margin:0; font:italic 900 19px/1.2 "Arial Black",Arial,sans-serif; text-transform:uppercase; letter-spacing:-.7px }
+h1::before { content:"";display:inline-block; width:4px; height:15px; transform:skew(-20deg); margin-right:14px;
+  background:var(--gold); box-shadow:6px 0 var(--gold) }
+.heading nav { display:flex; gap:13px; align-items:center }
+.heading select { font:inherit; font-size:13px; color:white; padding:6px; background:#2c4a70; border:1px solid #a0c7ea60; border-radius:6px; cursor:pointer }
+.heading option { background:var(--ink) }
+.heading a { color:var(--gold); font-size:13px; text-decoration:none }
+@media(max-width:980px) { #free-roam {display:none} }
+.heading a:hover { text-decoration:underline }
+button { min-height:34px; padding:6px 14px; color:#e6f1ff; border:none; font:inherit; cursor:pointer; border-radius:6px; background:none;
+  transition:color .14s,background .14s; touch-action:manipulation; white-space:nowrap }
+.views,.playback { padding:4px; gap:2px }
+#mouse-look[aria-pressed=false] { color:var(--gold) }
+.gamepad #mouse-look { display:none }
+@media(pointer:coarse),(max-width:600px) { #mouse-look { display:none } }
+@media(min-width:601px) and (max-width:980px) { .views button { padding-inline:6px } }
+.playback { font-size:13px }
+.playback button { padding:5px 11px }
+@media(hover:hover) { button:hover { background:#335486 } }
+button.held,button[aria-pressed=true],button[aria-expanded=true],#lesson.release { background:var(--gold); color:var(--ink) }
+:focus-visible { outline:2px solid var(--gold); outline-offset:2px }
+#keys { color:#b4d8ff }
+#keys[aria-expanded=true] { color:var(--ink) }
+#keys::before { content:"?"; font-size:11px; padding:0 4px; margin-right:6px; border:1px solid; border-radius:4px }
+#compare { color:#b4d8ff }
+#compare[aria-pressed=true] { color:var(--ink) }
+.guide { position:absolute; right:0; bottom:54px; display:grid; grid-template-columns:repeat(2,auto); gap:10px 18px;
+  padding:16px; font-size:13px; max-width:90vw; max-height:70vh; overflow:auto; background:var(--ink) }
+#auto-hurdle { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; border:1px solid #a0c7ea60 }
+#auto-hurdle kbd { display:none; color:inherit; margin-right:9px }
+.gamepad #auto-hurdle kbd { display:inline }
+kbd { color:var(--gold); font:700 13px "Helvetica Neue",Arial,sans-serif; margin-right:3px }
+#lesson { position:fixed; bottom:max(18px,env(safe-area-inset-bottom)); left:var(--pad); max-width:min(34vw,430px);
+  padding:10px 15px; min-height:44px; font-size:13px; text-wrap:balance; border-left:4px solid var(--gold); pointer-events:none }
+#lesson.retry { pointer-events:auto; touch-action:manipulation }
+#status { position:fixed; top:48%; width:100%; text-align:center; color:var(--ink); pointer-events:none }
+#panels { position:fixed; inset:0; pointer-events:none }
+#panels::before { content:''; position:absolute; left:50%; top:0; bottom:0; border-left:1px solid #183a6380 }
+#panels span { position:absolute; top:88px; font-size:12px; padding:4px 9px; border-radius:5px; background:#102b4ccb }
+.studio-label { left:var(--pad) }
+.anima-label { left:calc(50% + var(--pad)) }
+#stick { display:none; position:fixed; bottom:42px; left:22px; width:94px; height:94px; border:2px solid #fff9; background:#132c586b; border-radius:50%; touch-action:none }
+#stick i { position:absolute; inset:30px; border-radius:50%; background:white; pointer-events:none }
+@media(max-width:1200px) {
+  #lesson { bottom:78px }
+  .playback button { padding-inline:8px }
+  .heading { gap:10px }
+  h1 { font-size:16px }
+}
+@media(max-width:810px) {
+  .heading { flex-direction:column; align-items:flex-start; padding:8px 10px; gap:5px }
+  h1 { font-size:15px }
+  h1::before { height:12px; margin-left:2px }
+  .heading nav { gap:8px }
+  .heading a,.heading select { font-size:11px }
+  .heading select { width:108px; padding:4px }
+  button,.playback button { font-size:12px; padding:5px 8px }
+  .playback { flex-wrap:wrap; justify-content:center }
+  #lesson { font-size:12px; padding:7px 9px; bottom:100px }
+  #panels span { top:95px }
+}
+@media(max-aspect-ratio:1/1) {
+  #panels::before { left:0; right:0; top:50%; bottom:auto; border-left:0; border-top:1px solid #183a6380 }
+  #panels .anima-label { left:var(--pad); top:calc(50% + 12px) }
+}
+@media(pointer:coarse) {
+  #stick { display:block }
+  #keys,.guide { display:none }
+  #lesson { left:auto; right:var(--pad); bottom:78px; max-width:35vw }
+}
+@media(max-width:600px) {
+  :root { --pad:10px }
+  .heading a { font-size:10px }
+  .heading select { width:92px }
+  footer { justify-content:center; bottom:max(10px,env(safe-area-inset-bottom)) }
+  #stick { bottom:calc(110px + env(safe-area-inset-bottom)); left:14px }
+  #lesson { left:auto; right:var(--pad); max-width:53vw; bottom:calc(108px + env(safe-area-inset-bottom)) }
+  .guide { bottom:91px; gap:7px 11px; font-size:11px }
+  .views button { font-size:11px; padding:5px 6px; min-height:29px }
+  .playback button { padding-inline:9px }
+}
+@media(max-width:345px) {
+  h1 { font-size:12px }
+  .heading a { font-size:9px }
+  .heading select { width:72px }
+  .heading { padding:6px }
+  .views button { padding-inline:4px }
+}
+@media(pointer:coarse) and (max-width:600px) {
+  .playback { display:grid; grid-template-columns:repeat(4,1fr); width:min(100%,420px) }
+  .playback button { padding-inline:2px }
+  #compare { font-size:11px; white-space:normal; line-height:1 }
+  .playback:has(#vault:not([hidden])) { grid-template-columns:repeat(5,1fr) }
+  .playback:has(#vault:not([hidden])) #compare { grid-column:span 2 }
+}
+
+#yard-time { position:fixed; top:calc(var(--pad) + 56px); right:var(--pad); padding:7px 12px; border-radius:7px;
+  font:700 12px/1.35 "Helvetica Neue",Arial,sans-serif; font-variant-numeric:tabular-nums; color:white; background:var(--plate) }
+#yard-time[aria-pressed=true] { border-left:4px solid var(--gold) }
+#yard-time.record { background:var(--gold); color:var(--ink) }
+@media(max-width:810px) { #yard-time { top:calc(var(--pad) + 48px); max-width:42vw; padding:5px 8px; font-size:11px; white-space:normal; text-wrap:balance } }
+
+.pad-bindings, .gamepad .guide > span, .gamepad #walk, .gamepad #stick { display:none }
+.gamepad .guide { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(450px,92vw) }
+.gamepad .pad-bindings { display:contents }
+.equipped .unarmed-pad, body:not(.equipped) .armed-pad { display:none }
+.pad-bindings strong,.choose-drill { grid-column:span 2; text-align:center; font-size:15px }
+.choose-drill { display:flex; justify-content:space-between; background:#233e66; padding:7px 12px; border-radius:6px }
+.gamepad #keys { display:inline-block }
+.gamepad #keys::before { content:attr(data-key) }
+@media(min-width:1050px) {
+  .gamepad .playback button[data-key]:not(#keys)::before {
+    content:attr(data-key); color:var(--gold); margin-right:5px; font-size:11px
+  }
+  .gamepad .playback button[data-key]:not(#keys):is(.held,[aria-pressed=true])::before { color:var(--ink) }
+  .gamepad #lesson {max-width:min(29vw,410px)}
+}
+@media(max-width:1250px) { .gamepad #lesson {bottom:87px} }
+@media(max-width:600px) { .gamepad #lesson {bottom:126px; max-width:90vw} }
+
+#movement-recorder {
+  position:fixed; z-index:8; top:calc(var(--pad) + 55px); right:var(--pad); display:flex;
+  align-items:center; gap:4px; padding:4px; background:var(--plate); color:#fff;
+  border:1px solid #deefff36; border-radius:10px; box-shadow:0 4px 14px #10255228;
+  font-size:13px; font-variant-numeric:tabular-nums;
+}
+#movement-recorder span { padding:0 10px }
+#movement-recorder.recording span::before { content:''; display:inline-block; width:9px; height:9px; margin-right:8px; border-radius:50%; background:#ff6866 }
+#movement-recorder a { color:var(--gold); text-decoration:none; padding:6px }
+#movement-recorder button { padding-inline:10px; background:#315075 }
+#movement-recorder button:hover { background:#45688e }
+body:has(#yard-time:not([hidden])) #movement-recorder { top:calc(var(--pad) + 165px) }
+@media(max-width:810px) {
+  #movement-recorder { font-size:11px; top:calc(var(--pad) + 94px); gap:2px; flex-wrap:wrap; max-width:calc(100% - 2*var(--pad)) }
+  #movement-recorder span, #movement-recorder button { font-size:inherit; padding-inline:6px }
+}
+
+#car-help,#door-help { grid-column:1/-1;max-width:420px }
+#drive { background:var(--gold);color:var(--ink) }
+#reset-cars { color:#b4d8ff }
+.driving :is(#gear,#panels,#walk,#run,#strafe,#crouch,#lower,#compare) { display:none !important }
+.driving #lesson { max-width:min(48vw,520px);font-variant-numeric:tabular-nums }
+@media(max-width:600px) {
+  .driving #lesson { max-width:55vw }
+}
+.boarding #jump { display:none }
+
+#car-alert { position:fixed; top:calc(var(--pad) + 65px); left:50%; transform:translateX(-50%);
+  padding:9px 18px; border-radius:7px; pointer-events:none; white-space:nowrap;
+  border-bottom:3px solid #ffb444; background:#931f10f5; color:white; box-shadow:0 4px 12px #18263933;
+  text-transform:uppercase; font:italic 900 clamp(13px,1.45vw,19px)/1.3 "Helvetica Neue",Arial,sans-serif;
+  font-variant-numeric:tabular-nums; letter-spacing:.025em }
+#car-alert.hit {background:#ffca49; color:#132944; border-color:#ee9221}
+@media(max-width:810px){ #car-alert {top:calc(var(--pad) + 96px)} }
+.knocked #gear {display:none !important}
+#traffic {color:var(--gold)}
+@media(min-width:981px) and (max-width:1460px) {
+  body:has(#reset-cars:not([hidden])) #gear .kit {top:calc(var(--pad) + 58px);bottom:auto}
+}
+@media(max-width:1460px) {
+  body:where(:has(#reset-cars:not([hidden]))):not(.driving) #lesson {bottom:80px;max-width:min(48vw,450px)}
+  body:not(.driving):has(#gear) #car-alert {top:calc(var(--pad) + 142px)}
+}
+@media(max-width:810px) {
+  body:where(:has(#reset-cars:not([hidden]))):not(.driving) #lesson {bottom:128px}
+  .driving #lesson {max-width:60vw;bottom:100px}
+}
+/* Leave a full thumb target above the three rows of car controls. */
+@media(pointer:coarse) and (max-width:600px) {
+  body:has(#reset-cars:not([hidden])):not(.driving) #stick {bottom:calc(137px + env(safe-area-inset-bottom))}
+  body:has(#reset-cars:not([hidden])) #gear .touch-kit {bottom:calc(151px + env(safe-area-inset-bottom))}
+  body.equipped:has(#reset-cars:not([hidden])):not(.driving) #lesson {
+    right:116px;max-width:calc(100vw - 231px);bottom:calc(140px + env(safe-area-inset-bottom));
+    padding:6px;font-size:11px
+  }
+  body.equipped:not(.driving):has(#reset-cars:not([hidden])) #car-alert {top:calc(var(--pad) + 190px)}
+}
+@media(pointer:coarse) and (min-width:601px) {
+  body.equipped:has(#reset-cars:not([hidden])):not(.driving) #lesson {right:calc(var(--pad) + 169px);max-width:min(35vw,390px)}
+}
+.at-door #gear #interact {display:none}
+.city.driving #duel {display:none}
+
+#flight-panel {
+  position:fixed; top:calc(var(--pad) + 58px); left:var(--pad); display:flex; align-items:center;
+  gap:14px; padding:9px 14px; background:var(--plate); border:1px solid #deefff36;
+  border-radius:9px; pointer-events:none; font-size:12px; color:#b4d8ff; font-variant-numeric:tabular-nums;
+}
+#flight-panel strong {color:var(--gold);text-transform:uppercase;letter-spacing:.05em}
+#flight-panel b {font-size:16px;color:white}
+#hover-assist {pointer-events:auto;font-size:12px;padding:4px 9px;min-height:28px;border:1px solid #a0c7ea60}
+#bank-left,#bank-right {touch-action:none}
+@media(pointer:coarse) {
+  #hover-assist {min-height:38px}
+  .flying .playback {flex-wrap:wrap}
+}
+#horizon {
+  position:absolute; top:calc(100% + 12px); left:0; width:clamp(68px,12vmin,104px);
+  border:4px solid var(--plate);border-radius:50%;box-shadow:0 2px 8px #132c5133;
+}
+#flight-help { grid-column:1/-1;max-width:420px }
+.flying .guide > span,.flying #auto-hurdle {display:none}
+.flying #handbrake,.flying #jump {touch-action:none}
+.flying #handbrake {color:#b4d8ff}
+.flying #jump {color:var(--gold)}
+@media(max-width:810px) {
+  #flight-panel { top:calc(var(--pad) + 72px);font-size:11px;padding:6px 10px;gap:10px }
+  #flight-panel b {font-size:14px}
+}
+@media(max-width:600px) {
+  .flying #lesson {bottom:112px}
+  .flying .playback {display:flex}
+  .flying .playback button {flex:1; min-height:44px}
+}
+#flight-panel {flex-wrap:wrap;max-width:calc(100vw - 2 * var(--pad));row-gap:2px}
+#flight-help p {margin:8px 0}
+:is(.bailout,.fatal-fall) :is(#gear,#walk,#run,#strafe,#crouch,#compare,#vault,#lower),
+.fatal-fall :is(#stick,#pace) {display:none !important}
+.bailout #jump,.fatal-fall #reset-cars {background:var(--gold);color:var(--ink);touch-action:none}
+.fatal-fall #car-alert {font-size:24px;letter-spacing:.06em;padding:12px 26px}
+@media(max-width:600px){
+  :is(.bailout,.fatal-fall) .playback {display:flex}
+  :is(.bailout,.fatal-fall) .playback button {flex:1;min-height:44px}
+  .bailout #jump {min-width:118px}
+}
+
+#world-map {position:fixed;right:var(--pad);top:calc(var(--pad) + 60px);display:grid;justify-items:center;
+  gap:5px;pointer-events:none;color:white;font-size:12px;font-variant-numeric:tabular-nums}
+#world-map canvas {width:clamp(112px,17vmin,164px);height:auto;box-sizing:border-box;border-radius:50%;
+  border:4px solid var(--plate);box-shadow:0 3px 12px #10274640}
+#world-map strong {background:var(--plate);padding:6px 10px;border-radius:7px}
+body:has(#bindings:not([hidden])) #world-map,.split #world-map {display:none}
+@media (max-width:810px),(max-height:520px) {
+  #world-map {top:calc(var(--pad) + 151px);font-size:10px}
+  #world-map canvas {width:88px;border-width:2px}
+  #world-map strong {padding:4px 6px}
+  body:not(.driving,.bailout,.fatal-fall):has(#mag:not([hidden])) #world-map {top:calc(var(--pad) + 195px)}
+  .driving #world-map {top:calc(var(--pad) + 68px)}
+  :is(.flying,.bailout) #world-map {top:calc(var(--pad) + 140px)}
+}
+@media (max-height:460px) {
+  #world-map {display:none}
+}

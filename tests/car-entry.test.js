@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { AnimationMixer, Vector3 } from 'three';
+import { loadWalkerRig } from '../tools/walker-glb.mjs';
+import { runners } from '../src/walking/runner.js';
+import { createEntryRig, openAngle } from '../src/art/carEntry.js';
+import { createCarModel } from '../src/art/carView.js';
+import { practiceCars, releaseGap, releaseZ, rolloutTicks } from '../src/walking/carPractice.js';
+import { carTypes, doorFit, doorTicks } from '../src/cars.js';
+
+test('both front doors carry glass and trim, swing out, and return to the same latch',()=>{
+  for(const v of practiceCars){
+    const car=createCarModel(v);
+    const {front,back,x}=doorFit[v.body];
+    for(const side of [-1,1]){
+      const door=car.userData.doors[side<0?0:1];
+      assert.ok(door.children[0].children.some(m=>m.material.transparent));
+      const latch=new Vector3(0,0,back-front);
+      for(const t of [0,.5,1]){
+        door.rotation.y=side*openAngle(t,side);
+        const p=door.localToWorld(latch.clone());
+        if(t===.5)assert.ok(p.x*side>x+1);
+        else assert.ok(Math.abs(p.x-side*x)<1e-5 && Math.abs(p.z-back)<1e-5);
+      }
+    }
+  }
+});
+
+for (const runner of runners) test(runner.name + ' — entry and exit maintain knee and elbow continuity and duck the skinned head below the roof',async()=>{
+  const {scene,animations}=await loadWalkerRig({path:'public/characters/'+runner.id+'.glb',withMesh:true});
+  const mixer=new AnimationMixer(scene);
+  mixer.clipAction(animations.find(a=>a.name==='idle')).play();mixer.update(0);
+  const rig=createEntryRig(scene,practiceCars.map(c=>c.body));
+  const mesh=rig.model.getObjectByName('casual-walker');
+  const p=new Vector3(),head=[];
+  for(let j=0;j<mesh.geometry.attributes.position.count;j+=12){
+    mesh.getVertexPosition(j,p);
+    if(p.y>1.55)head.push(j);
+  }
+  assert.ok(head.length>50);
+  const joints=['calf_R','calf_L','forearm_R','forearm_L'].map(name=>rig.model.getObjectByName(name));
+  const previous=joints.map(()=>new Vector3());
+  for(const {body,id} of practiceCars)for(const side of [-1,1]){
+    const front=body==='coupe'?-.28:body==='sprint'?-.46:-.63;
+    const width=body==='coupe'?.66:body==='sprint'?.74:.91;
+    const ticks=doorTicks(side);
+    for(let k=0;k<=ticks;k++){
+      rig.sample(id,side,k/ticks);
+      rig.model.updateMatrixWorld(true);
+      if(side>0 && k>=90){
+        assert.equal(openAngle(k/ticks,side),0);
+        rig.model.getObjectByName('hips').getWorldPosition(p);
+        if(k===90)assert.ok(p.x>.32);
+        if(k===113)assert.ok(Math.abs(p.x)<.02 && p.y>doorFit[body].seatY+.06);
+      }
+      joints.forEach((joint,i)=>{
+        joint.getWorldPosition(p);
+        if(k)assert.ok(previous[i].distanceTo(p)<.15,body+' '+joint.name+' at '+k);
+        previous[i].copy(p);
+      });
+      for(const j of head){
+        mesh.getVertexPosition(j,p);p.applyMatrix4(mesh.matrixWorld);
+        if(Math.abs(p.x)<width && p.z>front)
+          assert.ok(p.y<carTypes[body].roof-.025,body+' head at '+k);
+      }
+    }
+    rig.model.getObjectByName('hips').getWorldPosition(p);
+    assert.ok(Math.abs(p.x+doorFit[body].seatX)<.001);
+  }
+  for(const {body,id} of practiceCars)for(const angle of [.61,2.53]){
+    const spec=carTypes[body];
+    for(let k=0;k<=rolloutTicks;k++){
+      rig.sample(id,-1,k/rolloutTicks,true,angle);
+      rig.model.updateMatrixWorld(true);
+      for(const j of head){
+        mesh.getVertexPosition(j,p);p.applyMatrix4(mesh.matrixWorld);
+        if(Math.abs(p.x)<doorFit[body].x-.1 && p.z>spec.cabinStart)
+          assert.ok(p.y<spec.roof-.025,body+' head at moving exit '+k);
+      }
+    }
+    rig.model.getObjectByName('hips').getWorldPosition(p);
+    assert.ok(Math.abs(p.x+spec.width/2+releaseGap)<.001 && Math.abs(p.z-releaseZ)<.001);
+  }
+});

@@ -1,0 +1,113 @@
+#gear { pointer-events:none;position:fixed;inset:0;font-size:13px }
+#gear :where(.kit,#range-score,#interact,.touch-kit,#mag) { display:flex;align-items:center;position:absolute;background:var(--plate);
+  box-shadow:0 4px 14px #10255228;border-radius:9px;border:1px solid #deefff36;gap:4px;padding:4px }
+#gear .kit { top:calc(var(--pad) + 58px);left:var(--pad);pointer-events:auto }
+#gear button { font-size:13px; display:flex; align-items:center;gap:6px }
+#gear button:disabled { opacity:.52 }
+#gear .slot,#gear #store {flex-direction:column; justify-content:flex-end;position:relative;padding:5px 4px 6px;gap:1px;min-width:78px;
+ height:60px;background:#243e61;border-bottom:3px solid #0000;font-size:11px;font-weight:700}
+#gear .slot:hover,#gear #store:hover {background:#335888}
+#gear #store {min-width:50px;justify-content:center;gap:6px;background:transparent}
+#gear kbd {margin:0;color:#c4d9eb;font-size:11px}
+#gear .slot kbd {position:absolute;top:3px;left:4px}
+.gamepad #gear .slot kbd:not(:empty) {top:-5px;left:3px;padding:1px 4px;border-radius:4px;background:#e2f0ff;color:#122744;font-weight:900;line-height:13px}
+.gamepad #gear .slot canvas {margin-left:0}
+#gear .slot canvas {width:65px;height:26px;object-fit:contain; margin:3px 0 1px 8px}
+#gear .slot.selected {background:#345475;border-color:var(--accent);color:var(--accent)}
+#gear .slot.selected kbd {color:var(--accent)}
+#gear #range-score {right:var(--pad);top:calc(var(--pad) + 58px);padding:9px 13px;gap:12px}
+#range-score strong {font:italic 900 14px Arial;letter-spacing:.4px}
+#range-score span {font-size:14px;font-variant-numeric:tabular-nums;color:var(--gold)}
+#range-score b {padding-left:13px;border-left:1px solid #7594ae;font-size:17px;font-variant-numeric:tabular-nums}
+#gear #mag {bottom:84px;right:var(--pad);align-items:baseline;gap:7px;padding:7px 13px 10px;pointer-events:auto;overflow:hidden}
+#mag strong {font-style:italic; text-transform:uppercase; letter-spacing:.25px; font-weight:850;margin-right:6px}
+#mag span { font-size:26px; font-variant-numeric:tabular-nums;font-weight:900;line-height:1.2;color:var(--gold) }
+#mag small {color:#bfcedf;font-size:13px}
+#mag i {position:absolute;bottom:0;left:0;right:0;height:4px;background:var(--gold);transform-origin:left}
+#gear #interact { left:50%;transform:translateX(-50%);justify-content:center;padding:10px 18px;text-align:center;max-width:65vw;white-space:pre-wrap;
+  text-wrap:balance;bottom:94px;font-size:14px }
+#gear #interact.take {background:var(--gold);color:var(--ink);pointer-events:auto}
+#gear .touch-kit {display:none;right:var(--pad);bottom:135px;pointer-events:auto}
+.equipment-aim {position:absolute;inset:0;display:none;align-items:center;justify-content:center}
+#gear.sighted .equipment-aim {display:flex}
+#gear:not(.focused) #reticle::before {box-shadow:0 -15px var(--tone),0 15px var(--tone),-15px 0 var(--tone),15px 0 var(--tone)}
+#reticle { --tone:white;width:25px;height:25px;display:grid;place-items:center;filter:drop-shadow(0 1px 2px #172031)}
+#reticle::before {content:'';width:4px;height:4px;background:var(--tone);border-radius:50%;box-shadow:0 -11px var(--tone),0 11px var(--tone),-11px 0 var(--tone),11px 0 var(--tone)}
+#reticle.locked {--tone:#ffcb4b}
+#reticle.hit {--tone:#fff;transform:rotate(45deg) scale(1.45)}
+.split .equipment-aim {right:50%}
+.equipped #panels span {top:173px}
+.equipped #yard-time {top:calc(var(--pad) + 114px)}
+.gear-keys,.gear-pads {display:grid;grid-column:1/-1;gap:5px;border-top:1px solid #526585;padding-top:8px}
+.gamepad .gear-keys,body:not(.gamepad) .gear-pads {display:none}
+.gear-keys strong,.gear-pads {color:var(--gold)}
+.equipped footer:has(.guide:not([hidden])) {z-index:2}
+@media(max-aspect-ratio:1/1) { .split .equipment-aim { right:0;bottom:50% } }
+@media(pointer:coarse){
+  body:not(.gamepad) #gear.ready .touch-kit {display:flex}
+  .touch-kit button {min-height:46px;touch-action:none}
+  #gear #fire,#gear #lock.selected {color:var(--ink);background:var(--gold)}
+}
+@media(max-width:980px){
+  #gear #interact {max-width:48vw;font-size:12px}
+  #gear #mag {bottom:133px}
+}
+@media(pointer:coarse) and (min-width:811px) and (max-width:980px){
+  body:not(.gamepad) #gear #mag {top:calc(var(--pad) + 112px);bottom:auto}
+}
+@media(max-width:810px){
+  #gear .kit {top:calc(var(--pad) + 80px);gap:2px;max-width:calc(100% - 2*var(--pad));width:min(445px,100%)}
+  #gear .slot,#gear #store {min-width:0;flex:1;font-size:10px;height:52px;line-height:10px;gap:0;white-space:normal;padding:2px;justify-content:space-between}
+  #gear #store {flex:0 0 36px;justify-content:center;gap:4px}
+  #gear .slot canvas {width:100%;max-width:68px;height:23px;margin:1px 0}
+  #gear #range-score {top:calc(var(--pad) + 40px);gap:7px;padding:4px 8px}
+  #gear #range-score strong,#gear .kit kbd {display:none}
+  #gear #range-score b,#gear #range-score span {font-size:12px}
+  #gear #interact {bottom:225px;padding:9px;max-width:60vw}
+  #gear #mag {bottom:auto;top:calc(var(--pad) + 147px);padding:4px 9px 7px;gap:4px}
+  #mag strong {font-size:10px}
+  #mag span {font-size:18px}
+  #mag small {font-size:11px}
+  .equipped #panels span {top:202px}
+}
+@media(max-height:550px){
+  #gear #interact {bottom:82px;font-size:11px}
+  #gear #mag,body:not(.gamepad) #gear #mag {top:auto;bottom:80px}
+  #gear #mag strong {display:none}
+  #gear .kit {width:300px}
+  #gear .slot {flex:1;min-width:0;white-space:normal;font-size:9px;line-height:10px;height:49px;
+    gap:1px;padding:2px 0;justify-content:space-between}
+  #gear .slot canvas {width:100%;max-width:44px;height:21px;margin:0}
+  #gear #store {flex:0 0 34px;padding:0;font-size:10px;min-width:0;height:49px}
+  #gear #store kbd {display:none}
+  #gear .slot kbd {display:none}
+  .equipped #stick {bottom:85px}
+}
+
+@media(min-width:981px) and (min-height:600px){
+  #gear .kit {top:auto;bottom:81px}
+  #gear #interact {bottom:90px;left:calc(var(--pad) + 512px);transform:none;font-size:13px;max-width:calc(100vw - 815px);min-height:44px}
+  .equipped #panels span {top:100px}
+}
+@media(min-width:981px) and (max-width:1150px) and (min-height:600px){
+  #gear #interact {max-width:calc(100vw - 745px);font-size:12px;padding:6px;left:calc(var(--pad) + 484px)}
+}
+
+#gear #swap {display:none;position:absolute;right:var(--pad);bottom:144px;pointer-events:auto;
+  border-radius:8px;min-width:106px;justify-content:center;background:var(--plate);padding:9px 12px}
+#gear.focused #swap {display:flex}
+#gear #swap kbd {color:var(--gold)}
+@media(max-width:980px){#gear #swap{bottom:196px}}
+@media(pointer:coarse){
+  body:not(.gamepad) #gear #swap{bottom:198px;min-height:46px;min-width:92px}
+  body:not(.gamepad) #gear #swap kbd {display:none}
+  /* Reserve the right-hand column for ammo and the two fire controls. */
+  body.equipped:not(.gamepad) #lesson {
+    right:calc(var(--pad) + 145px);left:auto;max-width:min(28vw,340px);bottom:80px
+  }
+}
+@media(pointer:coarse) and (max-width:600px) and (orientation:portrait) {
+  body.equipped:not(.gamepad) #lesson {
+    right:var(--pad);max-width:45vw;bottom:calc(250px + env(safe-area-inset-bottom))
+  }
+}

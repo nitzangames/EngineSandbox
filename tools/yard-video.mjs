@@ -1,0 +1,159 @@
+// Offline, uncut canvas recording. Give the real render loop a fixed
+// timestamp so encoding a slow frame never delays a kick or skips a pose.
+// Only browser inputs drive the simulation. No pose or position injection.
+import { chromium } from '@playwright/test';
+import { mkdir, rename, rm } from 'node:fs/promises';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { rangeRun } from './range-video.mjs';
+import { rivalRun, squadRun, coverRun, cornerRun, blindRun, dashRun, cameraRun } from './rival-video.mjs';
+import { TURN_END } from '../src/walking/wallTurn.js';
+import { turnLips, kickStart, kickEnd, ascentLedges, yardX, yardFinish, yardLane, yardRails, yardGaps, yardLip, yardHeight } from '../src/parkour/layout.js';
+import { HANG, LEDGE_JUMP, WALL, SWING } from '../src/walking/traversal.js';
+
+const base=process.env.WALK_URL || 'http://127.0.0.1:5190/walking/';
+const out=process.env.SHOTS || 'artifacts/parkour';
+await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:'chrome',headless:true});
+async function record(name) {
+  const ledge = name === 'ledge', ascent = name === 'ascent', corner = name === 'corner';
+  const dir=name==='yard-swings' ? -1 : name==='yard-jumps' ? 1 : 0;
+  const p=await browser.newPage({viewport:{width:1280,height:720}});
+  const team=name==='squad';
+  const duel=team||name==='rival'||name==='cover-corners'||name==='blind'||name==='cover'||name==='dash'||name==='camera';
+  const gear=team ? squadRun(p) : name==='cover-corners' ? cornerRun(p) : name==='blind' ? blindRun(p) : name==='dash' ? dashRun(p) : name==='camera' ? cameraRun(p) : name==='cover' ? coverRun(p) : duel ? rivalRun(p) : name==='equipment' ? rangeRun(p) : undefined;
+  const errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',m=>{ if (m.type()==='error') errors.push(m.text()); });
+  await p.addInitScript(()=>{
+    // Keep live controller inputs out of the keyboard and mouse recording.
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[]});
+    let callbacks=new Map(), id=0, start=0, frame=0;
+    window.requestAnimationFrame=fn=>{callbacks.set(++id,fn); return id;};
+    window.cancelAnimationFrame=i=>callbacks.delete(i);
+    window.captureYard=save=>{
+      if (!start) start=performance.now();
+      const pending=callbacks;
+      callbacks=new Map();
+      const now=start+(frame++)*1000/60;
+      for(const fn of pending.values()) fn(now);
+      const image=save ? document.querySelector('#studio').toDataURL('image/jpeg',.94).split(',')[1] : '';
+      const {x,z,action,actionTime,turnTravel,swingAngle,swingRate,y,groundY,equipment,vaultTime,crouch,duel,cover,squad,viewAngle,viewPitch}=window.__walking.sample();
+      return {image,x,z,action,actionTime,turnTravel,swingAngle,swingRate,y,groundY,equipment,vaultTime,crouch,duel,cover,squad,viewAngle,viewPitch};
+    };
+  });
+  const video=out+'/'+name+'.part.mp4';
+  let encoder;
+  try {
+    await p.goto(base+'?start='+(team?'squad':duel?'rival':gear?'equipment':corner?'corner':ascent?'ascent':ledge?'hang':dir?'playground':'canyon')+'&trial=1');
+    await p.waitForFunction(()=>!!window.__walking,undefined,{polling:100,timeout:35000});
+    await p.evaluate(()=>{for(let i=0;i<18;i++)window.captureYard(false);});
+    encoder=spawn('ffmpeg',['-loglevel','error','-y','-f','image2pipe','-framerate','60','-vcodec','mjpeg','-i','-',
+      '-an','-c:v','libx264','-threads','3','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',video],
+      {stdio:['pipe','ignore','inherit']});
+    const closed=once(encoder,'close');
+    const key=p.keyboard, strafe=dir<0?'a':'d';
+    let moving=!dir, releasing=false, kicks=0, tap=0, slide=false, stop=0, done=false;
+    const marks=dir===-1?[yardLip-1.28]:dir===1?yardGaps.map(s=>s-1.18):yardRails.map(r=>-r.z-1.46);
+    let count=0;
+    for(;count<(gear ? 1900 : 1540);count++) {
+      if(!gear && count===29){if(!ledge) await key.down('Shift');if(dir) await key.down('q');await key.down(dir?strafe:'w');}
+      const w=await p.evaluate(canvas=>window.captureYard(canvas),!duel);
+      // The duel's score, warning and rematch are part of the DOM.
+      const frame=duel ? await p.screenshot({type:'jpeg',quality:94}) : Buffer.from(w.image,'base64');
+      if(!encoder.stdin.write(frame)) await once(encoder.stdin,'drain');
+      if(gear){
+        if(await gear(count,w)){done=true;break;}
+        continue;
+      }
+      if (ascent || corner) {
+        const kick = corner ? !kicks && w.turnTravel>TURN_END+(kickStart+kickEnd)*.5 :
+          kicks<2 && w.actionTime>.32;
+        if (w.action===WALL && kick) {
+          await key.press('Space');
+          kicks++;
+        }
+        if (w.action===HANG && moving) {
+          await key.up('w');
+          await key.up('Shift');
+          moving=false;
+        }
+        if (w.action===HANG && w.actionTime>.5 && tap<(corner?1:3)) {
+          await key.down(tap<2?'a':'s');
+          await key.down('Space');
+          releasing=true;
+          tap++;
+        }
+        if (w.action===LEDGE_JUMP && releasing) {
+          releasing=false;
+          await key.up(tap<3?'a':'s');
+          if (!corner && tap<3) await key.up('Space');
+        }
+        if (!stop && !w.y && w.groundY===(corner?turnLips[1]:ascentLedges[3]).frontY) {
+          await key.up('Space');
+          stop=count+56;
+        }
+        if (stop && count>=stop) { done=corner ? tap===1 && kicks===1 : tap===3 && kicks===2; break; }
+        if (count>860) break;
+        continue;
+      }
+      if (ledge) {
+        if (!tap && w.z < -2.57) { await key.press('Space'); await key.up('w'); tap++; }
+        if (tap === 1 && w.action === HANG && w.actionTime > .63) {
+          await key.down('d');
+          tap++;
+        }
+        if (tap === 2 && w.z < -4.85) {
+          assert.equal(w.action,HANG);
+          await key.up('d');
+          stop=count+26;
+          tap++;
+        }
+        if (tap === 3 && count === stop) { await key.press('Space'); tap++; }
+        if (tap === 4 && !w.action && !w.y && w.groundY > 1.76 && w.x < 33.1) {
+          stop=count+38;
+          tap++;
+        }
+        if (tap === 5 && count >= stop) { done=true; break; }
+        continue;
+      }
+      if(!moving && dir*(w.x-yardX)>=yardLane-.56) {
+        await key.up(strafe); await key.up('q'); await key.down('w'); moving=true;
+      }
+      if(w.action===WALL && kicks<2 && w.actionTime>(kicks ? .52 : .65)) {
+        if (kicks === 0) await key.press('Space');
+        else await key.down('Space');
+        kicks++;
+      }
+      if (kicks === 2 && -w.z >= 16) { await key.up('Space'); kicks++; }
+      if(dir===1 && !slide && -w.z>=25.15) { await key.press('c'); slide=true; }
+      if (-w.z>=marks[tap]) { await key.press('Space'); tap++; }
+      if (w.action===SWING && w.swingAngle>.38 && w.swingRate>0) await key.press('Space');
+      if (!stop && -w.z>yardFinish+.19 && !w.y && w.groundY===yardHeight) {
+        await key.up('w'); await key.up('Shift'); stop=count+54;
+      }
+      if (stop && count>=stop) { done=true; break; }
+      if (count%240===0) console.log(name,count,-w.z);
+      if (!w.groundY && !w.y && !w.action) break;
+    }
+    encoder.stdin.end();
+    assert.equal((await closed)[0],0);
+    assert.ok(done,'Incomplete course');
+    if (!gear && !ledge && !ascent && !corner) assert.match(await p.locator('#yard-time').innerText(),/New best/);
+    assert.deepEqual(errors,[]);
+    await rename(video,out+'/'+name+'.mp4');
+    console.log('PASS',name,count+1,'frames');
+  } finally {
+    if (encoder && encoder.exitCode===null) encoder.kill();
+    await rm(video,{force:true});
+    await p.close();
+  }
+}
+try {
+  const choices=process.argv.slice(2);
+  for(const name of choices.length ? choices : ['canyon','yard-swings','yard-jumps']){
+    assert.ok(['squad','rival','cover','cover-corners','blind','dash','camera','equipment','ledge','ascent','corner','canyon','yard-swings','yard-jumps'].includes(name));
+    await record(name);
+  }
+} finally { await browser.close(); }

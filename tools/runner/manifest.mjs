@@ -1,0 +1,25 @@
+// Expand the shared studio contract into one asset manifest per baked runner.
+import { readFile } from 'node:fs/promises';
+import { runners } from '../../src/walking/runner.js';
+
+const profile = JSON.parse(await readFile(new URL('./character.json', import.meta.url)));
+const measurements = JSON.parse(await readFile(new URL('./measurements.json', import.meta.url)));
+
+export function runnerManifest(id) {
+  const manifest = structuredClone(profile);
+  if (id === manifest.id) return manifest;
+  if (!runners.some(r => r.id === id)) throw new Error('Unknown runner: ' + id);
+  const { height, ...counts } = measurements[id];
+  manifest.id = id;
+  manifest.rig.actorHeightMeters = height;
+  Object.assign(manifest.measured, counts);
+  const { files, catalog, actions } = manifest;
+  files.mainModel = files.runtimeModel = 'public/characters/' + id + '.glb';
+  actions.find(a => a.id === 'idle').file = files.runtimeModel;
+  catalog.cardImage = files.catalogPng = 'public/characters/cards/' + id + '.png';
+  catalog.inspectorRoute += '&character=' + id;
+  manifest.verification.allActions = false;
+  return manifest;
+}
+
+if (import.meta.main) console.log(JSON.stringify(runnerManifest(process.argv[2]), null, 2));

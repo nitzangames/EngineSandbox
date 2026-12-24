@@ -1,0 +1,4 @@
+interface:
+  display_name: "Parkour Character Controller"
+  short_description: "Build and test third-person parkour movement"
+  default_prompt: "Use $parkour-character-controller to add and verify parkour movement in this game."

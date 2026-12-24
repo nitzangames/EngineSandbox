@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b292e"><link rel="icon" href="data:,">
+  <title>Breakwater · Engine Sandbox</title>
+  <link rel="stylesheet" href="/src/parkour/race.css">
+</head>
+<body>
+  <canvas id="run" tabindex="0" aria-label="Breakwater rooftop course. W A S D move, hold Q to strafe, Shift runs, Space jumps, Left Ctrl or C toggles crouch, slides at speed or drops from a hang. Wall runs and grips are automatic. On a bar, W and S swing and Space releases. Open controls with H."></canvas>
+  <header>
+    <div class="identity">
+      <svg viewBox="0 0 42 40" fill="currentColor" aria-hidden="true"><path d="M0 35 16 5h8L8 35zm13 0L29 5h8L21 35zm13 0 8-15h8l-8 15z"/></svg>
+      <div><strong>BREAKWATER</strong><small id="route">Main course</small></div>
+    </div>
+    <div class="clock"><strong id="timer">0:00.00</strong><small id="best">FIRST RUN</small></div>
+    <nav>
+      <button id="mode">Time trial</button>
+      <button id="controls" aria-expanded="false" aria-controls="menu">Controls <kbd>H</kbd></button>
+    </nav>
+  </header>
+  <aside id="score" hidden>
+    <div><i class="coin"></i><b id="tokens">0 / 8</b></div>
+    <div><small>Flow</small><b id="flow">0</b><em id="combo"></em></div>
+    <div id="pursuit" hidden><small>Drone</small><b id="lead"></b></div>
+  </aside>
+  <div id="medal" hidden></div>
+  <div id="next" hidden>
+    <small id="stage"></small><b id="cue"></b>
+    <div id="track"></div>
+  </div>
+  <footer>
+    <div id="keys"><kbd>WASD</kbd> Move <kbd>Q</kbd> Strafe <kbd>Shift</kbd> Run <kbd>Space</kbd> Jump <kbd>Ctrl / C</kbd> Crouch / slide <kbd>F</kbd> Lower</div>
+    <div id="pad-keys"><kbd>LS</kbd> Move <kbd data-pad="strafe"></kbd> Strafe <kbd data-pad="run"></kbd> Run <kbd data-pad="jump"></kbd> Jump <kbd data-pad="crouch"></kbd> Crouch / slide <kbd data-pad="lower"></kbd> Lower</div>
+    <div id="actions"><button id="retry">Checkpoint <kbd>R</kbd></button><button id="restart">New run <kbd>↵</kbd></button></div>
+  </footer>
+  <div id="touch"><button id="strafe" aria-pressed="false">Strafe</button><div id="pad"><i></i></div><div id="thumb">
+    <button id="sprint">Run</button><button id="crouch" aria-pressed="false" title="Toggle crouch, slide at speed or drop">Crouch</button>
+    <button id="jump">Jump</button><button id="lower">Lower</button>
+  </div></div>
+  <section id="menu" hidden>
+    <small>ENGINE SANDBOX &nbsp; / &nbsp; ROUTE DESK</small>
+    <h2>Controls</h2>
+    <dl class="pad-guide">
+      <dt>Left stick</dt><dd>Tilt to walk, push fully to jog</dd>
+      <dt>Right stick</dt><dd>Look · <span data-pad="center"></span> to center</dd>
+      <dt><span data-pad="run"></span> · <span data-pad="strafe"></span></dt><dd>Toggle sprint · Hold to strafe</dd>
+      <dt><span data-pad="jump"></span> or <span data-pad="rightBumper"></span></dt><dd>Jump, vault or kick. Hold to climb.</dd>
+      <dt data-pad="crouch"></dt><dd>Tap to crouch or drop · Tap at sprint speed to slide</dd>
+      <dt data-pad="lower"></dt><dd>Lower to a ledge · Stick to shimmy or aim a jump</dd>
+      <dt>Bar swing</dt><dd>Stick ↑ / ↓ · <span data-pad="jump"></span> to release</dd>
+      <dt data-pad="leftBumper"></dt><dd>Hold to orbit with the right stick</dd>
+      <dt data-pad="retry"></dt><dd>Checkpoint · Restart while paused</dd>
+      <dt>D-pad</dt><dd>Navigate · <span data-pad="jump"></span> select · <span data-pad="lower"></span> close</dd>
+    </dl>
+    <dl class="keyboard">
+      <dt>WASD · Drag</dt><dd>Move and turn · Look around</dd>
+      <dt>Q</dt><dd>Hold to strafe or backpedal</dd>
+      <dt>Shift · Alt</dt><dd>Run · Walk</dd>
+      <dt>Space</dt><dd>Jump, vault or kick off. Hold to climb a ledge.</dd>
+      <dt>Bar swing</dt><dd>W / S to swing · Space to release</dd>
+      <dt>Ctrl / C</dt><dd>Toggle crouch, slide at speed or drop</dd>
+      <dt>Automatic</dt><dd>Hold forward to climb over walls. Release to hang.</dd>
+      <dt>A / D · F</dt><dd>Shimmy · Lower over a lip. A/D/S + Space to leap.</dd>
+      <dt>R · Enter</dt><dd>Checkpoint (+2 s) · Restart</dd>
+      <dt>Right drag</dt><dd>Orbit without steering</dd>
+    </dl>
+    <dl class="fingers">
+      <dt>Stick · Drag</dt><dd>Move and turn · Look around</dd>
+      <dt>Strafe</dt><dd>Tap to face the camera heading</dd>
+      <dt>Run</dt><dd>Tap to sprint. Push forward to climb over walls. Release to hang.</dd>
+      <dt>Jump</dt><dd>Hold to climb a ledge. Tap to jump, vault or kick off.</dd>
+      <dt>Bar swing</dt><dd>Move the stick up and down. Tap Jump to release.</dd>
+      <dt>Crouch</dt><dd>Tap again to stand. Slide at speed or drop while hanging.</dd>
+      <dt>Lower</dt><dd>Hang from an edge. Steer to shimmy or aim a jump.</dd>
+      <dt>Checkpoint</dt><dd>Retry this section for +2 seconds</dd>
+    </dl>
+    <p>Follow the orange line. Take the left scaffold to bypass a gap. Collect the brass rings and chain moves to build flow.</p>
+    <div class="menuActions"><button id="character" type="button" aria-haspopup="dialog" aria-controls="characters">Character</button>
+      <button id="shuffle">Shuffle course</button><button id="ghost">Ghost on</button>
+      <a data-keep-character href="/parkour/">Original route</a><a data-keep-character href="/walking/?start=roll">Practice drills ↗</a>
+      <button id="sound">Sound off</button><button id="pad-mode">Drone chase</button><button id="watch" hidden>Watch best run</button></div>
+    <button id="resume">Resume</button>
+  </section>
+  <section id="result" hidden aria-live="polite"><small id="finish-label"></small><h2 id="finish-time"></h2>
+    <p id="summary"></p><small id="flow-best"></small>
+    <p class="pad-help">D-pad to navigate · <span data-pad="jump"></span> to select</p>
+    <div class="menuActions"><button id="again">Run again &nbsp; ↵</button><button id="new-route">New course</button>
+    <button id="replay" hidden>Watch best run</button></div>
+  </section>
+  <div id="loading">Loading the waterfront…</div>
+  <script type="module" src="/src/parkour/main.js"></script>
+</body>
+</html>
