@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walking Studio · Motion review</title>
+<style>
+:root{color-scheme:dark;--ink:#f6f8fa;--sub:#a2afc1;--line:#293342;--sky:#a2f0d4;--surface:#161e2b}
+*{box-sizing:border-box}
+body{background:#0d121b;margin:0;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);font-size:14px}
+main{width:min(96vw,1440px,max(880px,calc(177svh - 475px)));margin:0 auto;padding:22px 0}
+header,.line,.controls,.opts,footer{display:flex;align-items:center;gap:10px}
+header,footer{justify-content:space-between}
+h1{font-size:18px;margin:0;font-weight:750;letter-spacing:-.45px}
+h1:before{content:"";display:inline-block;background:var(--sky);box-shadow:7px 0 var(--sky);transform:skew(-21deg);height:14px;width:4px;margin-right:16px}
+#part,.count,#time,footer{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--sub)}
+#part{letter-spacing:1.7px;text-transform:uppercase;color:var(--sky)}
+.line{justify-content:space-between;margin:17px 0 12px}
+button,select{background:var(--surface);color:var(--ink);font-size:14px;border-radius:7px;padding:8px 12px;border:1px solid var(--line);cursor:pointer;font-weight:530;font-family:inherit}
+button:hover,select:hover{background:#27334a}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+button[aria-pressed=true],#play{background:var(--sky);border-color:var(--sky);color:#0d251d}
+#play{min-width:80px;font-weight:650}
+#scene{font-size:16px;font-weight:670;flex:1;min-width:0}
+#pick{width:min(46%,490px)}
+#angles{gap:4px}
+#angles button{font-size:13px}
+.frame{background:#141f2a;border-radius:10px;overflow:hidden;margin:0;cursor:pointer;position:relative;aspect-ratio:16/9}
+canvas{display:block;width:100%;height:100%}
+video{position:absolute;left:0;top:0;opacity:0;pointer-events:none;width:1px;height:1px}
+.controls{padding:12px 0}
+#time{min-width:70px;white-space:nowrap;text-align:center}
+#range{accent-color:var(--sky);flex:1;min-width:45px;cursor:pointer}
+#back,#step{font-size:15px}
+aside{border-top:1px solid var(--line);padding:14px 0;line-height:1.5;font-size:15px}
+#note{color:#dce6f3}
+#status{position:absolute;top:44%;left:0;right:0;text-align:center;pointer-events:none}
+footer{gap:12px;flex-wrap:wrap;line-height:1.6}
+@media(max-width:890px){.line{flex-wrap:wrap}#pick{width:100%}#angles{width:100%}#angles button{flex:1;padding:8px 4px}main{padding:14px 0}.controls{gap:5px}.controls>*{padding:7px}#part{font-size:10px}.count{display:none}#play{min-width:58px}aside{font-size:14px}footer{font-size:11px}}
+@media(max-width:570px){h1{font-size:16px}#part{letter-spacing:1px}.controls{flex-wrap:wrap}#range{flex-basis:100%;order:-1}#rate{margin-left:auto}#angles button{font-size:12px}#scene{font-size:14px}}
+</style>
+<main>
+<header><h1>Walking Studio</h1><span id="part">Motion review</span><span class="count" id="count"></span></header>
+<div class="line">
+<div class="opts" id="pick"><button id="previous" aria-label="Previous action">‹</button><select id="scene" aria-label="Choose action"></select><button id="next" aria-label="Next action">›</button></div>
+<div id="angles" class="opts" role="group" aria-label="Camera">
+<button data-cam="-1">All views</button><button data-cam="0">Follow</button><button data-cam="1">Front</button><button data-cam="2">Side</button><button data-cam="3">Above</button>
+</div>
+</div>
+<figure class="frame" id="display">
+<video muted playsinline loop preload="auto"></video>
+<canvas width="1920" height="1080" aria-label="Same inputs before and after animation polish"></canvas>
+<span id="status">Loading clip…</span>
+</figure>
+<div class="controls">
+<button id="play">Pause</button>
+<button id="back" title="Previous frame" aria-label="Previous frame">−1</button>
+<button id="step" title="Next frame" aria-label="Next frame">+1</button>
+<input type="range" min="0" max="0" value="0" id="range" aria-label="Frame">
+<span id="time">1 / 1</span>
+<select id="rate" aria-label="Playback speed"><option value=".25">¼ speed</option><option value=".5" selected>½ speed</option><option value="1">1× speed</option></select>
+</div>
+<aside id="note"></aside>
+<footer><span>Space to play or pause &nbsp;·&nbsp; ← → to step &nbsp;·&nbsp; ↑ ↓ to change action</span><span>60 Hz simulation &nbsp;·&nbsp; 30 fps capture &nbsp;·&nbsp; Breakwater</span></footer>
+</main>
+<script>
+const catalog=[
+['sprint','Sprint','Watch the bent elbow drive back and the heel rise behind the knee. The head follows a smaller arc than the shoulders.'],
+['walk','Walk','The wrist trails the arm swing. The heel rises as the body travels past the support foot.'],
+['jog','Jog','Compare the forearm at the front and back of the stride, then watch the arms settle at the stop.'],
+['strafe','Strafe and backpedal','The player changes sides and then backs up. Watch the leading knee and the open space between the shoes.'],
+['cut','Sprint reversal','Follow the planted foot through braking, the weight change and the first stride away.'],
+['crouch','Crouch and rise','The arms leave room for the knees to pass as the player crouches, steps forward and rises.'],
+['jump','Standing and running jumps','The arms gather on a standing jump. The opposite arm rises with the leading knee on a running leap.'],
+['slide','Flat slide','The shoulder lowers toward the trailing hand. Watch the fingertips skim the floor and lift away on recovery.'],
+['hard','Hard landing','Watch how the hips fold over the feet and bring both hands to the ground.'],
+['vault','Rail vault','Follow the supporting arm as it takes weight and the free arm swings through.'],
+['hang','Ledge catch and reversal','The follow view shows the ledge. The other views reveal the shoulders, wrists and legs behind it.'],
+['swing','Bar swing and release','Check both elbows through the catch. The hands stay on the bar as the body changes direction, and the arms carry through the release.'],
+['crawl','Crawl, pause and reverse','Watch the toes fold underneath as the knees take the load. The hand stays in place during the pause.'],
+['duck','Duck and reach overhead','The elbow clears the face on entry. Check the overhead palm at the pause and the wrist as the arm comes down.'],
+['downhill','Downhill reversal','Watch the steering hand and the first stride after the heel reaches the level floor.'],
+['carve','Braking at the ramp edge','The outside leg draws in before the shoe reaches the edge. Follow its pitch as the slope ends.'],
+['doors','Push and pull','The front view looks through the panel. Watch the fingers reach the push bar, follow it briefly and release.'],
+['reverse','Door reversal','The player changes direction halfway through a swing. Watch how the hands return to the moving panels.'],
+['rifle','Rifle draw and reload','Follow the support hand through the magazine change, shoulder switch and sprint.'],
+['cover','Cover and blind fire','From the side, watch when the support hand releases the grip as the firing arm lifts.'],
+['cars','Car entry and exit','The driver ducks under the roof, transfers between the seat and the door, and closes the fingers on the wheel.'],
+['airplane','Plane entry and exit','The inspection views isolate the same pilot to show the reach to the latch and the controls.'],
+['helicopter','Helicopter entry and exit','Watch the outer hand during the step up and the forearms as the pilot turns to the controls.'],
+['bailout','Free fall and parachute','Elbow flex and forearm roll respond separately as the body settles under the canopy.'],
+['idle','Idle and glance','Small changes in the fingers and elbows follow the breath and alternating load on each leg.']
+];
+const clips=catalog.filter(c=>/* selected clips */true);
+const byId=id=>document.getElementById(id), player=document.querySelector('video'), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const range=byId('range'),rate=byId('rate'),select=byId('scene'),play=byId('play'),info=byId('status');
+const cams=Array.from(document.querySelectorAll('button[data-cam]'));
+let camera=-1,index=0;
+for(const [id,name] of clips)select.add(new Option(name,id));
+function paint(){
+ if(player.readyState<2)return;
+ if(camera===-1)ctx.drawImage(player,0,0);
+ else for(let i=0;i<2;i++){
+   ctx.drawImage(player,480*camera,540*i,480,540,960*i,0,960,1080);
+   if(camera!==0){
+     ctx.fillStyle='#0d1825df';ctx.fillRect(960*i+22,22,145,55);
+     ctx.fillStyle='#fff';ctx.font='bold 26px system-ui';ctx.fillText(i?'AFTER':'BEFORE',960*i+40,59);
+   }
+ }
+ const frame=Math.min(+range.max,Math.floor(player.currentTime*30+.002));
+ range.value=frame;
+ byId('time').textContent=(frame+1)+' / '+(+range.max+1);
+}
+function loop(){if(!player.paused)paint();requestAnimationFrame(loop)}
+function choose(n){
+ index=(n+clips.length)%clips.length;
+ const [id,name,note]=clips[index];
+ select.value=id;
+ if(location.protocol!=='file:')history.replaceState(null,'','#'+id);
+ byId('count').textContent=String(index+1).padStart(2,'0')+' / '+clips.length;
+ byId('note').textContent=note;
+ info.textContent='Loading clip…';
+ player.src=id+'.mp4';
+ player.playbackRate=Number(rate.value);
+ player.play().catch(e=>{if(e.name==='NotAllowedError')play.textContent='Play'});
+}
+function view(i){camera=i;for(const b of cams)b.setAttribute('aria-pressed',String(+b.dataset.cam===camera));paint()}
+function seek(frame){player.pause();player.currentTime=(Math.max(0,Math.min(frame,+range.max))+.2)/30}
+function toggle(){if(player.paused)player.play();else player.pause()}
+player.onloadedmetadata=()=>{range.max=Math.round(30*player.duration)-1;player.playbackRate=Number(rate.value)};
+player.onloadeddata=()=>{info.textContent='';paint()};
+player.onseeked=paint;
+player.onpause=()=>{play.textContent='Play';paint()};
+player.onplay=()=>play.textContent='Pause';
+player.onerror=()=>info.textContent='Keep the MP4 files next to this page to play them.';
+select.onchange=()=>choose(select.selectedIndex);
+rate.onchange=()=>player.playbackRate=Number(rate.value);
+for(const b of cams)b.onclick=()=>view(+b.dataset.cam);
+byId('previous').onclick=()=>choose(index-1);byId('next').onclick=()=>choose(index+1);
+byId('display').onclick=play.onclick=toggle;
+byId('step').onclick=()=>seek(+range.value+1);byId('back').onclick=()=>seek(+range.value-1);
+range.oninput=()=>seek(+range.value);
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.key===' ')toggle();
+ else if(e.key==='ArrowRight')seek(+range.value+1);
+ else if(e.key==='ArrowLeft')seek(+range.value-1);
+ else if(e.key==='ArrowUp')choose(index-1);
+ else if(e.key==='ArrowDown')choose(index+1);
+ else return;
+ e.preventDefault();
+});
+view(innerWidth<600?2:-1);choose(Math.max(0,clips.findIndex(c=>c[0]===location.hash.slice(1))));loop();
+</script>
+</html>
