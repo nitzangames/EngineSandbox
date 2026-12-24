@@ -101,11 +101,15 @@ export function movement(name, joints) {
         else foot.z += travel;
         if (fast) {
           // Keep one shoe on the flight envelope while its partner folds up.
-          const recovery = sin(PI*clamp((u-.105)/.72))**2;
-          const extra = run ? .31 : .211;
-          foot.y += clearance + extra*recovery;
-          foot.z -= .145*recovery;
-          pitch = (run ? .86 : .73)*recovery;
+          // Roll off the toe as the back foot leaves the ground. Recover
+          // the heel behind the high knee, then lead the next plant with
+          // a small amount of dorsiflexion while the foot moves back.
+          const recovery = sin(PI*clamp(u/.758))**2;
+          const toeOff = sin(PI*clamp(u/.48))**2;
+          const land = sin(PI*clamp((u-.705)/.295))**2;
+          foot.y += clearance + (run ? .331 : .217)*recovery + .007*land;
+          foot.z -= (run ? .103 : .077)*recovery;
+          pitch = (run ? .84 : .63)*recovery + (run ? .32 : .24)*toeOff - .119*land;
         } else if (name === 'walk') {
           // Rock over the toe on departure. Leave room under the heel
           // for a small toe-up approach, flattening into the next plant.
