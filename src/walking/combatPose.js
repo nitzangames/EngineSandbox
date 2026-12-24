@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createArmHinge } from './armHinge.js';
 
 const ease=T.MathUtils.smootherstep;
 const pitch=new T.Vector3(1,0,0),up=new T.Vector3(0,1,0),roll=new T.Vector3(0,0,1);
@@ -48,9 +49,9 @@ export function createFallPose(model,mesh,pelvis,
   const hips=bind(pelvis),lumbar=bind(spine.parent),back=bind(spine),ribs=bind(chest);
   const throat=bind(neck),skull=bind(head);
   const limbs=legs.map((f,i)=>{
-    const upper=arms[i],lower=upper.children[0];
+    const upper=arms[i],lower=upper.children[0],hand=lower.children[0];
     return {thigh:bind(f.hip),shin:bind(f.knee),foot:bind(f.ankle),toe:bind(f.toe),
-      collar:bind(upper.parent),arm:bind(upper),forearm:bind(lower),wrist:bind(lower.children[0])};
+      collar:bind(upper.parent),arm:bind(upper),forearm:bind(lower),wrist:bind(hand),hand,hinge:createArmHinge(hand)};
   });
   return (w,r)=>{
     const t=r.fall;
@@ -91,6 +92,11 @@ export function createFallPose(model,mesh,pelvis,
       l.arm(angles[8]-.31*lay,armYaw,sign*(flare-.79)*(1-lay),blend);
       l.forearm(angles[9]-.50*lay+.31*ease(t,.43,.6)*(1-ease(t,.63,.81)),wristYaw,sign*(flare-.75)*(1-lay),blend);
       l.wrist(angles[9]-.40*lay+.34*ease(t,.43,.6)*(1-ease(t,.63,.81)),wristYaw,sign*(flare-.71)*(1-lay),blend);
+      // Keep the animated wrist location through the brace and bounce.
+      // Roll the shoulder and lower arm independently under the sleeve.
+      l.hand.getWorldQuaternion(q);
+      l.hinge.align();
+      l.hinge.turn(q,1);
     }
     // Center the pelvis independently of the incoming stride. The same
     // skinned hull as a parkour roll picks the support point at each angle.
