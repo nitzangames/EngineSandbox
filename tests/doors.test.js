@@ -289,3 +289,48 @@ test('both rigs reach the door with the correct hands, then release to the gait'
     }
   }
 });
+
+test('the skinned hand meets each push bar and clears the moving edge on release',async()=>{
+  const runner=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
+  const clip=await loadWalkerRig({path:'public/characters/walk.glb'});
+  const actor=createWalkerPose(runner.scene,runner.animations,clip.animations);
+  const mesh=actor.model.getObjectByName('studio-runner'),ids=[];
+  const {skinIndex}=mesh.geometry.attributes;
+  for(let i=0;i<skinIndex.count;i++){
+    const bone=mesh.skeleton.bones[skinIndex.getX(i)];
+    if(/^(hand|thumb|pinky|index|middle|ring)_/.test(bone.name))ids.push(i);
+  }
+  const point=new Vector3();
+  for(const shop of shops.slice(0,3))for(const side of [-1,1])for(const direction of [0,side,-side]){
+    if(shop.kind==='slide' && direction===-side)continue;
+    const d=createDoors([shop]),e=d.entries[0],parts=[...shopParts(shop),...d.panels],a=createDoorAction();
+    const w=Object.assign(createWalker(side>0?Math.PI:0),{x:e.x,z:e.z+side*.55});
+    if(direction){
+      d.target[0]=1;
+      for(let n=0;n<duration;n++)stepDoors(d,e.x,e.y,e.z-direction,STEP);
+    }
+    actor.releaseContacts();
+    useDoor(a,d,0,w);
+    let touched=false;
+    for(let n=0;n<150 && a.stage!=='idle';n++){
+      stepDoorAction(a,d,w,parts,[]);
+      actor.pose(w,STEP,[]);
+      actor.poseDoor(w,a,d,d.panels,1);
+      if(!a.weight)continue;
+      actor.model.updateMatrixWorld(true);
+      const gaps=new Float64Array(e.count).fill(Infinity);
+      for(const id of ids){
+        mesh.getVertexPosition(id,point).applyMatrix4(mesh.matrixWorld);
+        for(let j=0;j<e.count;j++){
+          const p=d.panels[e.first+j],c=p.orientation?.c??1,s=p.orientation?.s??0;
+          const dx=point.x-p.x,dz=point.z-p.z;
+          const clearance=Math.max(Math.abs(dx*c-dz*s)-p.w/2,Math.abs(dx*s+dz*c)-p.d/2);
+          gaps[j]=Math.min(gaps[j],clearance);
+        }
+      }
+      assert.ok(Math.min(...gaps)>-.009,shop.kind+' hand through panel at '+n);
+      if(Math.max(...gaps)<.012)touched=true;
+    }
+    if(!direction)assert.ok(touched,'missed the '+shop.kind+' push bar');
+  }
+});

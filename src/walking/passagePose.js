@@ -2,7 +2,6 @@ import { Quaternion, Vector3 } from 'three';
 import { clamp, smooth } from '../balance.js';
 import { SQUEEZE, SIDLE, CRAWL, DUCK, DESCENT } from './passages.js';
 import { contactSamples } from './shoes.js';
-import { passageHands } from './passageHands.js';
 
 const TAU=2*Math.PI;
 const phase=t=>t-Math.floor(t);
@@ -13,7 +12,7 @@ const swing=t=>clamp((t-.55)/.45,0,1);
 const lift=t=>Math.sin(Math.PI*swing(t))**2;
 const pulse=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
 
-export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aim,tip,placeFoot) {
+export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aim,tip,placeFoot,{place,pads}) {
   const point=new Vector3(), axis=new Vector3(), vertical=new Vector3(0,1,0);
   const normal=new Vector3(), fingers=new Vector3(), forward=new Vector3();
   const q=new Quaternion(), parent=new Quaternion(), local=new Quaternion();
@@ -28,7 +27,6 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
   const shoulders=hands.map(h=>h.parent.parent);
   pelvis.getWorldPosition(point);
   const relaxed=shoulders.map(j=>j.getWorldPosition(new Vector3()).sub(point));
-  const {place,pads}=passageHands(hands,vault,aim);
   let motion,breath,shift,glance;
 
   function shoe(i,yaw,pitch,weight,walk) {

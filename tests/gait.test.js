@@ -89,3 +89,50 @@ test('braking and changing sides on the downhill slide releases the ankle before
     assert.ok(peak<.36);
   }
 });
+
+test('a full-width braking carve keeps the outside knee and boot on the ramp',async t=>{
+  const c=passageCourse(),s=c.slide;
+  const surfaces=Object.assign([...c.surfaces,...c.parts.filter(supportsFeet).map(barTop)],{passages:c.stages});
+  const q=new Quaternion();
+  for(const actor of await actors())for(const side of [-1,1]){
+    actor.releaseContacts();
+    const w=Object.assign(createWalker(Math.PI,{profile:'explorer'}),{z:s.front+3.1,groundY:c.y,forwardMantle:1});
+    const joints=actor.feet.flatMap(f=>[f.knee,f.ankle]),last=joints.map(()=>new Quaternion());
+    let brake=-1,peak=0,carved=false;
+    for(let i=0;i<400;i++){
+      if(brake<0 && w.z<s.front-.3)brake=85;
+      const ix=w.z>=s.front+.3?0:side;
+      stepWalker(w,ix,brake>0?1:-1,STEP,'walk',false,Math.PI,false,c.parts,c.surfaces,false,false,false,'adventure');
+      if(brake>0)brake--;
+      actor.pose(w,STEP,surfaces);
+      if(w.passageBrake>.9 && Math.abs(w.x)>1.8)carved=true;
+      for(const [j,bone] of joints.entries()){
+        bone.getWorldQuaternion(q);
+        if(w.passageMix>.99)peak=Math.max(peak,q.angleTo(last[j]));
+        last[j].copy(q);
+      }
+      if(w.z<s.back-.5)break;
+    }
+    assert.ok(carved);
+    t.diagnostic('Peak knee or ankle turn '+(peak*180/Math.PI).toFixed(1)+'°');
+    assert.ok(peak<.25);
+  }
+});
+
+test('crouch, free fall, canopy opening and steering preserve both elbow hinges',async()=>{
+  for(const actor of await actors()){
+    const names=actor.model.getObjectByName('hips')?['hand_L','hand_R']:['LeftHand','RightHand'];
+    const arms=names.map(name=>createArmHinge(actor.model.getObjectByName(name)));
+    const w=createWalker(0);
+    for(let i=0;i<280;i++){
+      if(i<100)stepWalker(w,0,i>25?1:0,STEP,'walk',false,0,true);
+      if(i===100)Object.assign(w,createWalker(0),{y:64,fall:18,verticalVelocity:-18});
+      actor.pose(w,STEP);
+      if(i>=100)actor.poseFreeFall(w,Math.min(1,Math.max(0,(i-150)/50)),Math.sin(i*.062),Math.min(1,(i-100)/30));
+      for(const {upper,shaft,hinge,elbow} of arms){
+        const fore=shaft.clone().applyQuaternion(elbow.quaternion);
+        assert.ok(upper.clone().cross(fore).normalize().dot(hinge)>.995,'elbow slipped at frame '+i);
+      }
+    }
+  }
+});

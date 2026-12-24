@@ -1,3 +1,5 @@
+import { createArmHinge } from './armHinge.js';
+import { passageHands } from './passageHands.js';
 import { createPassagePose } from './passagePose.js';
 import { PASSAGE } from './passages.js';
 import { CLIMB } from './explorer.js';
@@ -196,7 +198,8 @@ function pivotFoot(foot, w, angle, lift, side) {
 export function placeFoot(foot, crouch = 0, facing = 0, slide = 0) {
   const target = foot.target;
   foot.ankle.getWorldPosition(ankle);
-  if (ankle.distanceToSquared(target) < 1e-10) return;
+  // The knee guide changes with the grade even when the sole is already in place.
+  if (!slide && ankle.distanceToSquared(target) < 1e-10) return;
   foot.hip.getWorldPosition(hip);
   foot.knee.getWorldPosition(knee);
   foot.ankle.getWorldQuaternion(sole);
@@ -324,6 +327,20 @@ function createGroundedPose(model, mixer,
   const hands = elbows.map(elbow => elbow.children[0]);
   const vault = createVaultPose(model, pelvis, spine, neck, upperArms, elbows, hands, legs, aimBone, tipAround,
     (i, yaw, weight) => placeFoot(legs[i], weight, yaw));
+  const arms=hands.map(createArmHinge);
+  const contacts=passageHands(hands,vault,aimBone);
+  const fingers=vault.palms.map((p,i)=>p.fingers.map(joint=>{
+    const name=joint.name;
+    const amount=name.startsWith('thumb') ? .31 : name.startsWith('index') ? .69 :
+      name.startsWith('middle') ? .85 : 1;
+    return {joint,curl:(i ? 1 : -1)*amount*(joint.parent===hands[i] ? .75 : 1.19)};
+  }));
+  function curlFingers(i,amount) {
+    for(const f of fingers[i])f.joint.rotateZ(f.curl*amount);
+  }
+  function flexElbow(i,amount) {
+    elbows[i].quaternion.premultiply(rotation.setFromAxisAngle(arms[i].hinge,amount));
+  }
   const carry = createCarryLayer(pelvis,spine,chest,neck,upperArms,hands,vault,tipAround,aimBone);
   const traversalPose = createParkourPose(model,pelvis,spine,chest,neck,head,upperArms,elbows,legs,tipAround,placeFoot,vault);
   const joints = [];
@@ -348,7 +365,7 @@ function createGroundedPose(model, mixer,
   const vertical = new THREE.Vector3(0,1,0);
   const slideRotation = new THREE.Quaternion();
   const flatShoes = legs.map(foot => model.getWorldQuaternion(parent).invert().multiply(foot.ankle.getWorldQuaternion(world)).clone());
-  const passagePose=createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aimBone,tipAround,placeFoot);
+  const passagePose=createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aimBone,tipAround,placeFoot,contacts);
   const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround);
 
   function plantCut(state) {
@@ -377,7 +394,7 @@ function createGroundedPose(model, mixer,
     return press;
   }
 
-  function slidePose(state, slide) {
+  function slidePose(state, slide, surfaces) {
     const { yaw } = state;
     const settle = 1 - state.slideRemaining / SLIDE_GLIDE;
     // Gather the leading heel and bring the chest over the loaded leg
@@ -401,7 +418,7 @@ function createGroundedPose(model, mixer,
     tipAround(hands[0], rightAxis, 0.53 * slide);
     tipAround(upperArms[1], slideForward, -0.42 * slide);
     tipAround(upperArms[1], rightAxis, -0.87 * slide);
-    tipAround(elbows[1], rightAxis, -0.74 * slide);
+    flexElbow(1,.74*slide);
     for (let i = 0; i < legs.length; i++) {
       const foot = legs[i], lead = i === 0;
       const reach = lead ? (foot.thigh + foot.shin) * 0.95 - 0.12 - .25*push : 0.18 - .2*push;
@@ -414,6 +431,12 @@ function createGroundedPose(model, mixer,
         const flex=Math.sin(state.actionTime*5.3+state.z*.33);
         slideAnkle.x+=(lead ? .08 : .065)*turn + (lead ? -.035 : .046)*brake;
         slideAnkle.z+=lead ? .048*brake : .035*turn+.03*flex-.075*brake;
+        // Gather the outside leg as the boot approaches the lip. Crossing
+        // the lateral edge for even one tick levels a loaded shoe in mid-carve.
+        const ramp=surfaces.passages[state.passage-1].floor;
+        const lateral=slideAnkle.x-ramp.x, start=ramp.w*.5-.31;
+        const over=Math.abs(lateral)-start;
+        if(over>0)slideAnkle.x=ramp.x+Math.sign(lateral)*(start+.135*Math.tanh(over/.135));
       }
       foot.target.lerp(slideAnkle, slide);
       // Rotate the sole in world space before solving the knee so the
@@ -478,7 +501,8 @@ function createGroundedPose(model, mixer,
       const swing = Math.sin(.81*t-.42)*side;
       tipAround(upperArms[i],strideAxis,(-.042*shift + side*(.052+.018*breath))*weight);
       tipAround(upperArms[i],rightAxis,(.035-.036*swing)*weight);
-      tipAround(elbows[i],rightAxis,(-.10+.069*swing-.05*breath)*weight);
+      flexElbow(i,(.10-.069*swing+.05*breath)*weight);
+      curlFingers(i,(.082+.031*swing+.019*breath)*weight);
       tipAround(hands[i],strideAxis,side*.10*Math.sin(1.95*t+.7*side)*weight);
     }
   }
@@ -581,8 +605,14 @@ function createGroundedPose(model, mixer,
       tipAround(neck, rightAxis, -0.37 * crouch);
       tipAround(head, rightAxis, -0.20 * crouch);
       // Keep the hands in front of the bent legs while preserving the arm swing.
-      for (const arm of upperArms) tipAround(arm, rightAxis, -0.30 * crouch);
-      for (const elbow of elbows) tipAround(elbow, rightAxis, -1.31 * crouch);
+      strideAxis.set(Math.sin(state.yaw),0,Math.cos(state.yaw));
+      for (let i=0;i<2;i++) {
+        const gather=Math.sin(2.18*poseTime+i*1.93);
+        tipAround(upperArms[i],rightAxis,-.42*crouch);
+        tipAround(upperArms[i],strideAxis,(i ? -1 : 1)*.217*crouch);
+        flexElbow(i,(1.37+.055*gather)*crouch);
+        curlFingers(i,(.11+.035*gather)*crouch);
+      }
     }
     if (state.lookYaw !== 0) {
       spine.rotateOnAxis(axis.set(0,1,0).applyQuaternion(spine.getWorldQuaternion(world).invert()), state.lookYaw * 0.23);
@@ -647,7 +677,7 @@ function createGroundedPose(model, mixer,
           const sign = i ? -1 : 1, foot = legs[i];
           tipAround(upperArms[i], strideAxis, (.25 * sign + .18 * side) * flex);
           tipAround(upperArms[i], rightAxis, -.22 * flex);
-          tipAround(elbows[i], rightAxis, -.32 * flex);
+          flexElbow(i,.32*flex);
           foot.ankle.getWorldPosition(foot.target)
             .addScaledVector(strideAxis, (-.08 + sign * .06) * flex)
             .addScaledVector(rightAxis, (.025 * sign - .046 * side) * flex);
@@ -745,7 +775,7 @@ function createGroundedPose(model, mixer,
       tipAround(spine,strideAxis,bank);
       tipAround(neck,strideAxis,-bank*.7);
     }
-    if (slide > 0) slidePose(state, slide);
+    if (slide > 0) slidePose(state, slide, surfaces);
     const groundedCarry = equipment && !slide && !jumping && vaultT === 1 && !state.action ? equipment : null;
     if (groundedCarry?.dash) coverPose.rush(state, groundedCarry, crouch);
     const cover = groundedCarry?.brace ? groundedCarry : null;
@@ -1010,7 +1040,7 @@ function createGroundedPose(model, mixer,
       const lead = Math.max(0, sign * lateral);
       tipAround(upperArms[i], strideAxis, sign * (.25 * tuck + .3 * Math.abs(lean) + .23 * collect) + lean);
       tipAround(upperArms[i], rightAxis, -.22 * tuck - .4 * collect + sign * lateral * tuck * .31);
-      tipAround(elbows[i], rightAxis, -.34 * tuck - .2 * collect);
+      flexElbow(i,.34*tuck+.2*collect);
       const receive = w.launchFoot ? Number(sign !== w.launchFoot) : 1;
       foot.ankle.getWorldPosition(foot.target)
         .addScaledVector(rightAxis, sign * (.035 + .14 * lead) * tuck + .135 * drift * reach * receive)
@@ -1050,6 +1080,7 @@ function createGroundedPose(model, mixer,
         to.addScaledVector(rightAxis, (i ? -1 : 1) * .38).addScaledVector(strideAxis, .23 - .48 * sweep);
         to.y -= .33;
         vault.reach(i, w.yaw, to, brace, -.4);
+        arms[i].align();
       }
     }
   }
@@ -1249,7 +1280,7 @@ function createGroundedPose(model, mixer,
   }
   // The normal gait owns the legs through the approach and retreat.
   // Match the hands to the same interpolated leaves seen by the camera.
-  const wrist=new THREE.Vector3();
+  const wrist=new THREE.Vector3(),doorNormal=new THREE.Vector3(),alongDoor=new THREE.Vector3();
   function poseDoor(w,a,doors,panels,alpha) {
     const weight=a.previous+(a.weight-a.previous)*alpha;
     if(!weight)return;
@@ -1261,30 +1292,45 @@ function createGroundedPose(model, mixer,
     const lean=single || a.nearTips ? .22 : .49;
     tipAround(spine,rightAxis,weight*(a.opening ? .16+.26*stroke : lean*(1-stroke)));
     tipAround(neck,rightAxis,weight*.09);
-    if(single)tipAround(chest,vertical,-lead*a.side*.22*weight);
+    if(single)tipAround(chest,vertical,lead*a.side*.26*weight);
+    // Follow the normal as the panel rotates. Extend the fingers toward
+    // the push bar as the last few centimetres of reach leave the palm.
+    const push=THREE.MathUtils.smoothstep(stroke,0,.22);
+    const depth=(single ? .206 : .185)+.022*push;
+    const y=e.y+(a.opening ? 1.08 : 1.14);
     for(let j=0;j<e.count;j++){
       const p=panels[e.first+j],side=j?1:-1;
       const hand=(single?lead:side)===-a.side?0:1;
       const jamb=e.x+side*e.opening/2;
-      const y=e.y+1.14;
+      const collar=upperArms[hand].parent;
+      if(collar!==chest)collar.rotateY((hand ? 1 : -1)*weight*(a.opening ? .28+.13*push : .1));
+      doorNormal.set(p.orientation?.s ?? 0,0,p.orientation?.c ?? 1).multiplyScalar(a.side);
       if(!p.orientation){
         // Pull the sliding handles apart or gather them from their pockets.
-        const grip=Math.max(.055,p.w-.16);
-        wrist.set(jamb-side*grip,y+(a.opening?0:.175),p.z+a.side*(a.opening ? .19 : .045));
+        const grip=a.opening ? Math.max(.055,p.w-.16) : .12+.65*p.w;
+        const pull=.128+.098*THREE.MathUtils.smoothstep(stroke,0,.45);
+        wrist.set(jamb-side*grip,y+(a.opening ? 0 : .175),p.z+a.side*(a.opening ? depth : pull));
       }else if(a.opening){
         const inset=single ? .2 : .235;
         wrist.set(jamb-side*(p.w-inset)*p.orientation.c,y,
-          e.z+2*(p.z-e.z)*(1-inset/p.w)+a.side*.195);
+          e.z+2*(p.z-e.z)*(1-inset/p.w)).addScaledVector(doorNormal,depth);
       }else if(a.nearTips){
         // Nudge the inside edges together and let the leaves swing free.
-        wrist.set(jamb-side*(p.w*p.orientation.c+(single ? .045 : .08)),y+.075,
-          e.z+2*(p.z-e.z)+a.side*(single ? .095 : .04));
+        wrist.set(jamb-side*(p.w*p.orientation.c+(single ? .087 : .121)),y+.075,
+          e.z+2*(p.z-e.z)+a.side*(single ? .11+.145*(1-weight) : .085+.19*stroke));
       }else{
         // From the far side only the pivot end is within reach. Hook
         // the near face and draw it in until momentum takes over.
-        wrist.set(jamb-side*(.055+.36*stroke),y+(single ? .10 : .175),e.z+a.side*((single ? .11 : .025)+.19*stroke));
+        wrist.set(jamb-side*(.055+.36*stroke),y+(single ? .10 : .175),e.z+a.side*((single ? .135 : .04)+.19*stroke));
       }
-      vault.reach(hand,w.yaw,wrist,weight,-1.15);
+      if(a.opening){
+        alongDoor.set(-side*(p.orientation?.c ?? 1),single ? 1.15 : .46,side*(p.orientation?.s ?? 0));
+        contacts.place(hand,w,wrist,weight,doorNormal,alongDoor,(single ? .938 : .73)+.17*push,.046,.65,1.36,1,-.52);
+      }else{
+        vault.guideArm(hand,w.yaw,wrist,weight,.68,1.14,-.73,.004);
+        arms[hand].align();
+        curlFingers(hand,weight*.74);
+      }
     }
   }
   function releaseContacts() {
@@ -1361,6 +1407,12 @@ function createGroundedPose(model, mixer,
         steerLimb(upperArms[i],elbows[i],sign*.22,.075-.27*brake,.17,harness);
         steerLimb(elbows[i],hands[i],sign*.015,.3-.12*brake,.08,harness);
       }
+      // Keep both end points on their solved arcs. Roll the forearm into
+      // the airstream, then close the fingers around the steering toggle.
+      const arm=arms[i];
+      arm.align();
+      arm.elbow.quaternion.multiply(rotation.setFromAxisAngle(arm.shaft,sign*(.92*spread+.32*harness)));
+      curlFingers(i,.82*harness-.13*spread);
     }
   }
   return { model, pose, poseDoor, poseFreeFall, feet: legs, releaseContacts, grip: carry.frame };
