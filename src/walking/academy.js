@@ -1,3 +1,6 @@
+import { passageStart } from './passages.js';
+import { climbingStart } from './climbingWall.js';
+import { CLIMB } from './explorer.js';
 import {blockDrills} from './block.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -82,6 +85,24 @@ export function linkCue(w, entry) {
 }
 
 export function instruction(w, fallback, surfaces, touch = false, entry, cue = linkCue(w, entry), cleared = 0) {
+  if (entry === 'climbing') {
+    if (w.action===CLIMB) {
+      const hold=surfaces.explorer.holds[w.holdId];
+      if (hold.part.roof) return touch ? 'Up + Climb to pull up' : 'W + Space to pull up';
+      if (hold.fork) return touch ? 'Up for gold · Right for teal · Hold Climb' :
+        'W for gold · D for teal · Hold Space to climb';
+      if (hold.route===2 && (!hold.side || hold.bare)) return touch ? 'Right + Climb to traverse' :
+        'D + Space to traverse · C to drop';
+      if (hold.jump) return touch ? 'Up + Climb to leap' : 'W + Space to leap for the gold hold';
+      return touch ? 'Point to reach · Hold Climb to move · Crouch to drop' :
+        'W / S to reach · Hold Space to climb · C to drop';
+    }
+    if (w.vaultTime<VAULT_END) return touch ? 'Release the stick' : 'Release W to stand on top';
+    if (w.y) return '';
+    if (w.groundY>0) return touch ? 'Summit · Tap to retry' : w.combatMoves ? 'Summit · Backspace to retry' : 'Summit · R to retry';
+    if (w.climbReady) return touch ? 'Tap Climb to grab' : 'Space to grab the first hold';
+    return touch ? 'Move to the orange holds · Tap Jump to grab' : fallback;
+  }
   if (entry === 'ladder' || entry === 'high-wall') {
     if (w.climbFace >= 0) return touch ? 'Hold Climb · Run to speed up · Crouch to drop' :
       'Hold Space · Shift to speed up · C to drop';
@@ -556,16 +577,23 @@ export function installDrills(entry) {
   adventure.label = 'Adventure';
   for (const option of Array.from(select.options))
     (adventureDrill(option.value) ? adventure : shooter).append(option);
-  select.append(shooter, adventure);
+  const explorer = document.createElement('optgroup');
+  explorer.label = 'Explorer';
+  explorer.append(new Option(climbingStart.name,'climbing'),new Option(passageStart.name,'passages'));
+  select.append(shooter, explorer, adventure);
   select.value = entry ?? '';
   if (select.selectedIndex < 0) select.selectedIndex = 0;
   select.onchange = () => {
     const url = new URL(location.href);
     url.searchParams.delete('profile');
+    if (entry==='climbing') url.searchParams.delete('wall');
+    if (entry==='passages') url.searchParams.delete('stage');
     if (select.value) url.searchParams.set('start', select.value);
     else url.searchParams.delete('start');
     location.href = url.href;
   };
+  if(entry==='climbing') return climbingStart;
+  if(entry==='passages') return passageStart;
   if(entry==='vault') return sprintRail;
   if(entry==='hurdle') return sprintHurdle;
   if(entry==='momentum') return momentumStart;

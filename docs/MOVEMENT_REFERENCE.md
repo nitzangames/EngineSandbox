@@ -32,7 +32,7 @@ This covers core player movement and common traversal devices. It excludes tempo
 | Walk, jog, sprint | Vary input strength, start, stop, turn, change speed | Available with keyboard and stick. Sprint has no energy cost or recovery. |
 | Strafe, backpedal, aim | Keep facing the camera heading while changing direction | Available with a weapon or manual strafe. Test hip fire, aim and pivots. |
 | Crouch and stand | Crouch at low speed, stand when clear | Available with headroom checks. |
-| Slide and slide jump | Crouch at speed, jump to leave a slide | Available with clearance checks. Downhill acceleration and extended slope slides are missing. |
+| Slide and slide jump | Crouch at speed, jump to leave a slide | Available with clearance checks. In Explorer, the [downhill drill](http://127.0.0.1:5190/?start=passages&stage=slide) adds sustained sliding with steering, gravity and braking on a marked slope. |
 | Slide kick | Slide into a player and push them away | Missing player knockback from sliding. |
 | Shoulder bash | Sprint into an eligible closed door | Missing door interaction. |
 | Ground jump, sprint jump, air steering | Tap Jump while standing or moving and steer in flight | Available. Takeoff and air timing differ between unarmed and weapon drills. |
@@ -40,7 +40,7 @@ This covers core player movement and common traversal devices. It excludes tempo
 | [Boosted ledge jump](https://www.youtube.com/watch?v=0EgSMl0wa_o&t=40s) | Jump near a drop at sprint speed | Available in weapon drills. A flat floor gives a normal jump. |
 | Hurdle and vault | Clear a low obstacle without breaking stride | Manual by default. Games can enable automatic sprint vaults and running steps on designated obstacles. |
 | [Running mantle](https://www.youtube.com/watch?v=0EgSMl0wa_o&t=78s) | Jump toward a ledge, keep moving into it and continue across the top | Available armed and unarmed. A held Jump also works. |
-| Gap catch and pull-up | Reach a higher far edge on the descent | Available on reachable, clear decks. Only Adventure lets you release both inputs to hang. |
+| Gap catch and pull-up | Reach a higher far edge on the descent | Available on reachable, clear decks. Adventure and Explorer let you release both inputs to hang. |
 | [Wall scramble](https://www.youtube.com/watch?v=0EgSMl0wa_o&t=53s) | Jump into a tall face and continue over the top | Available in Adventure. The unarmed wall drill can also engage from a run. |
 | Wall kick | Jump off a wall during contact | Available during Adventure wall movement. Check the direction of the push and the second landing. |
 | [Roll landing](https://www.youtube.com/watch?v=0EgSMl0wa_o&t=74s) | Hold Jump in the fall or tap just before touchdown while moving | Weapon drills also roll automatically after a high sprint jump onto clear ground. No stamina restoration. |
@@ -50,7 +50,21 @@ This covers core player movement and common traversal devices. It excludes tempo
 | [Zipline](https://dev.epicgames.com/documentation/fortnite/using-zipline-devices-in-fortnite-creative?lang=en-US) and [ascender](https://dev.epicgames.com/documentation/en-us/fortnite/using-ascender-devices-in-fortnite-creative) | Attach, travel along a cable and dismount | Missing. |
 | [Downed movement](https://www.fortnite.com/news/fortnite-battle-royale-chapter-seven-pacific-break-v39-00-update-notes?lang=en-US) | Crawl, sprint, roll or tumble while downed, depending on mode | Missing. Combat rounds use their own defeat and restart rules. |
 
-Both profiles support balance beams. Adventure adds lowering, shimmying, corner transfers, bar swings and sustained wall runs.
+All three profiles support balance beams. Adventure and Explorer add lowering, shimmying, corner transfers, bar swings and sustained wall runs.
+
+## Directional climbing
+
+In [Climbing Studio](http://127.0.0.1:5190/?start=climbing), Explorer separates choosing a grip from moving to it. Stop on the third orange hold. Alternate **W** and **D** without pressing **Space**. Watch the free hand and the highlighted target change while the supporting hand stays on the wall. Tap **Space** to move once, or hold it to chain moves.
+
+Try [Max gap](http://127.0.0.1:5190/?start=climbing&wall=max) at half speed. Hold **W** at the first grip to see the free arm extend as far as the rig allows. Then press **Space** to jump the full 1.08 m between grips. Look for a leading hand catch and the second hand joining it. The shoes brace against the flat wall. On teal, keep moving right and orbit at the corner. Both feet hang free as the hands span the two faces. The [wall recipe](../src/walking/climbingWall.js) defines the handholds. The [controller](../src/walking/explorer.js) chooses the target and the [pose solver](../src/walking/vaultPose.js) places the limbs.
+
+## Contextual movement
+
+Open [Passages](http://127.0.0.1:5190/?start=passages) and follow the gold arrows. In the 0.64 m gap, the leading hand feels ahead near eye level. The other hand braces near the chest, with both elbows below the hands. On the 0.56 m shelf, the leading arm reaches farther along the wall while the trailing hand stays low. Right-drag to check the elbows in profile as each palm releases at the edge. Pause mid-step, then reverse. The weight should remain on the same foot until the other one plants.
+
+The 0.96 m tunnel requires hands and knees. The 1.46 m opening allows a short crouched stride. Try releasing movement or pressing Jump in either opening. The raised palm should skim the low roof as the other arm balances each step. Stop mid-crawl to check that the palms settle while the chest and head keep moving. The head should stay below the roof until the body clears it. On the final 5.4 m drop, release forward to coast, steer across the slope and pull back to brake. Watch the trailing hand brush the slope under braking, the other arm counterbalance the turn, and the hips and leading heel cross onto the flat.
+
+See the [course and fixed step](../src/walking/passages.js), [limb targets](../src/walking/passagePose.js) and [palm and finger alignment](../src/walking/passageHands.js). The route is authored along Z. Its near panels fade for inspection and remain solid throughout.
 
 ## How the running mantle works here
 
@@ -90,7 +104,7 @@ Hold **Shift + W** and tap **Space** near the orange rail or at the stripe befor
 
 Enable **Controls → Auto hurdle** or open the [automatic drill](http://127.0.0.1:5190/walking/?start=hurdle&autoHurdle=1) to clear either obstacle by sprinting straight toward its centre. The runner plants a hand on the orange rail or lengthens a stride over the blue hurdle. Both carry the entry speed into the next stride. A jump or slide tap during the last 0.15 seconds queues the next move. Jogging, aiming, a sharp approach, a nearby post or an obstructed landing prevents automatic traversal.
 
-Slope slides and sprint recovery remain useful next additions because each affects the speed carried into the next move.
+Ordinary ramps still use the standard slide. The extended slide needs a marked descent.
 
 With the dev server running, use these checks for the current routes.
 

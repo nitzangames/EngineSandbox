@@ -1,3 +1,5 @@
+import { stepPassage } from './passages.js';
+import { CLIMB, atFirstGrip, stepExplorer } from './explorer.js';
 import { walkerFields, vaultFields } from './walkerData.js';
 export { STEP, createWalker } from './walkerData.js';
 import { approachingWallInJump, MAX_WALL_RISE, WALL_OFFSET, balancingAfterJump, clearPath, stepTraversal, keepGrip, land, runningRoll, floorInfo, GRIP_TIME, LOWER, LEDGE_JUMP, SWING, SOFT, PRECISION, ROLL, ROLL_DRAG, SHOULDER, HARD, DEEP, STUMBLE } from './traversal.js';
@@ -145,7 +147,7 @@ export function interpolateWalker(previous, current, alpha, display) {
   display.cutZ=current.cutZ;
   if (current.vaultTime < previous.vaultTime && current.action !== LOWER && previous.vaultTime === VAULT_END) {
     for (const key of vaultFields) display[key] = current[key];
-    display.vaultTime = current.wallRise || previous.climbFace >= 0 ? current.vaultTime : current.vaultTime * alpha;
+    display.vaultTime = current.wallRise || previous.climbFace >= 0 || previous.action === CLIMB ? current.vaultTime : current.vaultTime * alpha;
   }
   if (previous.action === LEDGE_JUMP && current.action !== LEDGE_JUMP) {
     // The body moves continuously across contact. The grip belongs to
@@ -173,6 +175,14 @@ export function interpolateWalker(previous, current, alpha, display) {
   display.takeoffZ = current.takeoffZ;
   display.touchSurface = current.touchSurface;
   display.action = current.action;
+  display.passage = current.passage;
+  display.passageDir = current.passageDir;
+  display.holdId = current.holdId;
+  display.nextHold = current.nextHold;
+  display.aimHold = current.aimHold;
+  display.leadHand = current.leadHand;
+  display.longReach = current.longReach;
+  if (current.nextHold < 0) display.transfer = 0;
   display.jumpFace = current.jumpFace;
   display.jumpSide = current.jumpSide;
   display.gripFlight = current.gripFlight;
@@ -461,6 +471,10 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
     } else w.queuedLedgeY = 0;
   }
   w.jumpBuffer = Math.max(0, w.jumpBuffer - dt);
+  if (w.explorerMoves && surfaces.passages && !inCover &&
+      stepPassage(w,inputX,inputZ,dt,pace,course,surfaces)) return;
+  if (w.explorerMoves && surfaces.explorer && !inCover &&
+      stepExplorer(w,inputX,inputZ,dt,jumpPressed,jumpHeld,crouchHeld || lower,course,surfaces)) return;
   if (w.climbFace >= 0) {
     advanceHighClimb(w,inputX,inputZ,dt,pace === 'run',jumpHeld,crouchHeld || lower,course,surfaces);
     return;
@@ -709,6 +723,8 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   w.climbReady = Number(canTakeOff && ((windowVault && w.speed < .1) || climb || ascent === CLIMB_ONTO) && !action);
   w.vaultReady = Number(canTakeOff && !w.climbReady && (rail || ascent === HAND_VAULT) && !commit);
   w.stepVaultReady = Number(canTakeOff && ascent === STEP_VAULT && !action);
+  if (w.explorerMoves && surfaces.explorer && canTakeOff && !inCover && !crouchHeld && !w.crouch &&
+      atFirstGrip(w,surfaces.explorer.holds[0],inputX,inputZ,course)) w.climbReady=1;
   if (surfaces.climbs && !rail && !climb && !ascent && freeHands && !inCover && !crouchHeld &&
       !lower && !w.crouch && !w.slide && !w.impact && !w.launchPad && !w.barFlight && !w.wallKick &&
       w.verticalVelocity > -7) {

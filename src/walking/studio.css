@@ -255,3 +255,17 @@ body:has(#bindings:not([hidden])) #world-map,.split #world-map {display:none}
 @media (max-height:460px) {
   #world-map {display:none}
 }
+
+:is(#climb-layout,#passage-stage) { position:fixed; right:var(--pad); top:calc(var(--pad) + 56px);
+  display:flex; align-items:center; gap:9px; border-radius:8px; background:var(--plate);
+  border:1px solid #deefff36; padding:5px 6px 5px 12px; font-size:13px }
+:is(#climb-layout,#passage-stage) select { font:inherit; color:white; padding:5px; background:#2c4a70;
+  border:1px solid #a0c7ea60; border-radius:5px; cursor:pointer }
+@media(max-width:810px) {
+  :is(#climb-layout,#passage-stage) { top:calc(var(--pad) + 50px); font-size:11px; padding:3px 4px 3px 8px }
+}
+@media(max-width:600px) {
+  body:has(#climb-layout,#passage-stage) .heading a { display:none }
+  body:has(#climb-layout,#passage-stage) .heading select { width:116px }
+  body:has(#climb-layout,#passage-stage) #lesson { bottom:calc(106px + env(safe-area-inset-bottom)) }
+}

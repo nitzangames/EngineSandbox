@@ -44,6 +44,8 @@ On touchscreens, use the virtual stick and the action buttons. See [gamepad cont
 | Practice | Open locally | Guide |
 | --- | --- | --- |
 | Movement and animation | [Practice floor](http://127.0.0.1:5190/) | [Walking Studio](#walking-studio) |
+| Handholds and footwork | [Climbing Studio](http://127.0.0.1:5190/?start=climbing) | [Climbing controls](#climbing-studio) |
+| Squeezing, ledge walking, crawling, ducking and downhill slides | [Passages](http://127.0.0.1:5190/?start=passages) | [Passages controls](#passages) |
 | Parkour and replays | [Rooftops](http://127.0.0.1:5190/parkour/) | [Rooftop run](#breakwater-rooftop-run) |
 | Driving | [Cars](http://127.0.0.1:5190/?start=cars) | [Car controls](#drive-and-climb-the-cars) |
 | Flying | [Airfield](http://127.0.0.1:5190/?start=world&spawn=airfield) | [Flight practice](#flight-practice) |
@@ -89,7 +91,33 @@ For a separate visibility check, run `node tools/view-distance.mjs --range`. The
 
 Unmarked solids can be climbed too. Face an exposed edge and tap **Space** from a stop or on approach. The character needs a reachable grip, headroom and space to plant both feet. On stairs, approach the lower half of the flight from either side. If a step is too high, move downhill a few steps and try again.
 
-**Adventure** drills and [Rooftops](http://127.0.0.1:5190/parkour/) add wall runs, wall kicks, hanging, shimmying, ledge transfers and bar swings. Choose an activity under **Adventure** in the drill menu. Equipping or stowing a weapon keeps the current profile. To compare the two profiles on a shared route, add `&profile=adventure` to a drill link. Choosing another drill restores its usual profile.
+**Adventure** drills and [Rooftops](http://127.0.0.1:5190/parkour/) add wall runs, wall kicks, hanging, shimmying, ledge transfers and bar swings. Choose an activity under **Adventure** in the drill menu. Equipping or stowing a weapon keeps the current profile. To try Adventure on a Shooter route, add `&profile=adventure` to a drill link. Choosing another drill restores its usual profile.
+
+**Explorer** adds directional climbing and contextual movement to Adventure. Choose **Climbing Studio** or **Passages** under **Explorer**. Other Walking Studio scenes can opt in with `&profile=explorer`. Level authors mark the handholds or passage sections that enable the extra moves.
+
+### Climbing Studio
+
+[Play the standard wall](http://127.0.0.1:5190/?start=climbing) · [Try Max gap](http://127.0.0.1:5190/?start=climbing&wall=max) · [Compare two rigs on Long reach](http://127.0.0.1:5190/walking/?start=climbing&wall=reach&compare=1)
+
+1. Walk to the orange holds and tap **Space** to grab. Steer with **W A S D** to test a reach. The character reaches with one hand and the next available grip lights up. Change direction before committing to try a different grip.
+2. Tap **Space** while steering to move once, or hold it to keep climbing. Use **W** to climb and **S** to descend. At the third orange hold, choose a route.
+   - **Gold** — Keep holding **W + Space** to jump the gap, catch with one hand and pull up.
+   - **Teal** — Hold **D + Space** to traverse right. Keep going around the corner until the feet find support. Switch to **W + Space** to finish. **A** takes you back around the corner.
+3. Release **W** as you pull onto the roof. Press **C** to drop during a climb or **R** to retry the drill.
+
+On a controller, steer with the left stick and climb with **A / ×**. On touchscreens, use the stick and **Climb**, then tap the summit message to retry. Try **½ speed**, **Compare NPC** or a right-drag to inspect the hands and feet.
+
+Use **Wall** to switch between **Compact**, **Standard**, **Long reach** and **Max gap**. On Max gap, grab the first hold and hold **W** alone to see the arm fully extend while the toes brace against the wall. Add **Space** to jump the full 1.08 m between grips on the gold route. The teal route tests the 0.84 m sideways limit and a free hang around the corner. Both routes finish on the 9.91 m roof. All layouts use handholds only.
+
+### Passages
+
+[Start the course](http://127.0.0.1:5190/?start=passages) and hold **W** or push the stick forward. The runner turns sideways through the gap, walks the ledge with their back against the wall, crawls through the tunnel, ducks under a low roof and slides down the ramp.
+
+- In the first four sections, release movement to stop or press **S** to back out. The posture changes automatically at each opening.
+- On the ramp, steer with **A/D** and hold **S** to brake. On a stick, steer sideways and pull back to brake.
+- Choose **Start at** to practice a section. **R** returns you to the selected start. Right-drag to orbit. The near wall fades so you can see the contacts.
+
+[Cliff ledge](http://127.0.0.1:5190/?start=passages&stage=ledge) · [Crawl](http://127.0.0.1:5190/?start=passages&stage=crawl) · [Duck](http://127.0.0.1:5190/?start=passages&stage=duck) · [Downhill](http://127.0.0.1:5190/?start=passages&stage=slide)
 
 ## City block
 
@@ -449,7 +477,7 @@ Try the [ledge drill](http://127.0.0.1:5190/?start=hang). Run `node tools/yard-v
 
 Select a drill in the [studio](http://127.0.0.1:5190/?start=lower&compare=1). Try [a corner shimmy](http://127.0.0.1:5190/?start=lower), [opposite wall kicks](http://127.0.0.1:5190/?start=wall), [a bar swing](http://127.0.0.1:5190/?start=swing), [a precision landing](http://127.0.0.1:5190/?start=precision) and [a slow safety vault](http://127.0.0.1:5190/?start=safety). The roll, shoulder and high-drop drills show different impact responses. Use **Compare NPC**, **Orbit** and **½ speed** for close inspection.
 
-Shooter and Adventure share the same fixed-step locomotion and collision code. Adventure adds probes for axis-aligned deck faces, exterior ledge shimmies, inside wall runs and horizontal bars across the travel lane. The controller builds special poses procedurally over the licensed locomotion captures. [Reusable controller guide](.agents/skills/parkour-character-controller/SKILL.md)
+Shooter, Adventure and Explorer share the same fixed-step locomotion and collision code. Adventure adds probes for axis-aligned deck faces, exterior ledge shimmies, inside wall runs and horizontal bars across the travel lane. Explorer adds a [wall recipe](src/walking/climbingWall.js) and a [controller for moving between holds](src/walking/explorer.js). The controller builds special poses procedurally over the licensed locomotion captures. [Reusable controller guide](.agents/skills/parkour-character-controller/SKILL.md)
 
 With the server running, Chrome installed and FFmpeg available for video output, run the following from the project root.
 
@@ -523,6 +551,10 @@ npm run preview
 Open [the preview](http://127.0.0.1:5190/). To host the production build, serve the contents of `dist/` at the web root so the absolute asset paths resolve.
 
 With either server running, use `npm run test:browser` to check traversal, doors, shots, camera clearance, driving, exits, car jumps and all three flight drills in Chrome. Inspect the screenshots in `artifacts/playtest/`, `artifacts/doors/`, `artifacts/studio-cars/` and `artifacts/flight/`.
+
+Run `npm run test:climbing` against the running server to check both routes, camera orbit, rig comparison, a drop, touch input and a simulated gamepad. Inspect `artifacts/climbing/` and `artifacts/parkour/pad-explorer-*.png`.
+
+Run `npm run test:passages` for the five-section route, reversing, orbiting, steering, braking, retrying and touch controls. Use `SHOTS=artifacts/passages node tools/yard-video.mjs passages passages-detail` to record an uninterrupted run and a closer take with pauses, braking and a change of direction. Inspect the screenshots and video in `artifacts/passages/`.
 
 Run `node tools/pose-review.mjs` with Chrome and FFmpeg installed to record `artifacts/walking/poses/review.mp4`. The recording shows the standing weight shift and glances, a [high drop](http://127.0.0.1:5190/?start=hard), a [trampoline jump](http://127.0.0.1:5190/?start=trampolines), a [precision landing](http://127.0.0.1:5190/?start=precision) and an [aircraft bailout](http://127.0.0.1:5190/?start=aerobatics) through parachute deployment.
 

@@ -17,7 +17,7 @@ Set `forwardMantle` on the studio player to probe unmarked solids. Use `supports
 
 When entering stairs from the side, gather the stance onto one tread. Check adjacent risers separately from walls and posts. Allow the head to clear a gallery ending flush at the opening while preserving standing clearance above the target. Keep both hands on that step and lift the uphill hand before swinging it outward. Check the skinned hand through approach, loading and release in `tests/studio-motion.test.js`.
 
-Check the two controllers with identical input on the same geometry in `tests/city.test.js`. Resetting, switching weapons and changing steering modes must preserve the actor's profile. Test a released jump during a mantle as well as the approach and landing.
+Use `createWalker(yaw, {profile:'explorer'})` to add climbing between authored holds and contextual passages to Adventure. Check Shooter and Adventure with identical input on the same geometry in `tests/city.test.js` and check all three profiles against the wall in `tests/explorer.test.js`. Resetting, switching weapons and changing steering modes must preserve the actor's profile. Test a released jump during a mantle as well as the approach and landing.
 
 ## Find the working reference
 
@@ -30,6 +30,8 @@ EngineSandbox lives three levels above this skill. Paths below start at that rep
 | Treads, walkable planes, collision and camera queries | `src/walking/ground.js`, `course.js` |
 | Flight, reach, rail crossings and deck climbs | `src/walking/jump.js`, `vault.js` |
 | Attachments, momentum transfers and landing decisions | `src/walking/traversal.js` |
+| Squeezes, ledge walking, crawling, ducking and downhill slides | `src/walking/passages.js`, `passagePose.js`, `passageHands.js`, `passageView.js` |
+| Directional reaches, footholds and outside corners | `src/walking/climbingWall.js`, `explorer.js`, `vaultPose.js` |
 | Rig mapping, contact solves and transition poses | `src/walking/pose.js`, `vaultPose.js`, `parkourPose.js`, `shoes.js` |
 | Playable skin, bind-space authoring and blink checks | `src/walking/runner.js`, `tools/runner/README.md`, `tests/runner.test.js` |
 | Practice geometry and deterministic rooftop recipes | `src/parkour/layout.js` |
@@ -44,6 +46,15 @@ EngineSandbox lives three levels above this skill. Paths below start at that rep
 3. Keep steering yaw separate from inspection yaw. Project velocity onto the facing frame for forward, backward and lateral blends. Match gait phase to distance travelled, calibrated against the planted portions of each clip. Maintain phase through turns and match the finishing step to the exit speed.
 4. Read interpolated state for rendering. Copy discrete actions, targets and new clocks at transitions. Store the last displayed joint rotations and hip offset on a change of support, then ease into the incoming pose relative to the moving root. Invalidate cached contacts on resets and teleports. Never let a visual correction write back to gameplay.
 5. Retain the capture's pelvis bounce and relaxed hands. Solve the stance leg to the visible surface, hold the planted foot in world space and release it before extension reverses the knee. Guide each elbow on its own side of the torso. Evaluate strong bends against skinned shoes, fingers and clothing. A joint position alone misses mesh penetration.
+
+## Check the whole arm
+
+Review both arms whenever a hand follows a target, including a wall, weapon, prop or steering wheel. A palm can hit its mark with a folded wrist or an elbow bending sideways.
+
+1. Start with a relaxed, slightly bent pose for each rig and side. Measure the signed bend axis in upper-arm space from the cross product of the shoulder-to-elbow and elbow-to-wrist vectors. A straight arm gives an unreliable axis. Turn the upper arm at the shoulder to align the hinge with the reach, then flex on that hinge.
+2. Roll the forearm to turn the palm. Check the angle from the forearm to the middle knuckle and the twist at the cuff separately. If the reach still looks forced, adjust the torso, shoulder or contact point. Allow different hand heights and release times when the movement calls for them.
+3. Play entry, loading, a pause, reversal and release in both directions. Check the gameplay view, front, profile and a high angle. Inspect sleeves, thumbs and fingers against the surface. Keep planted hands steady through breathing and weight shifts, and let free hands relax. For sustained slides, check the balance arm and head during steering and braking.
+4. Test the signed elbow axis against the idle pose, wrist bend and twist, frame-to-frame turns and surface contact together. Fit the limits to the rig and action. Review the rendered motion even when the numbers pass. The executable example is the `Explorer wall braces` test in `tests/studio-motion.test.js` and the [Passages drill](#build-contextual-passages).
 
 ## Adventure and strafe movement
 
@@ -275,6 +286,33 @@ Resolve a fresh jump press in the frame of the current grip. Search for a parall
 Load the legs and lead with the gaze and reaching hand. Release the old footholds in flight so the knees follow the hips. For a back jump, turn the torso and camera toward the new wall, then align movement to its normal at contact. Switch the hand targets to the new lip on the first contact frame while interpolating the body. Test for corners along the tangent only. Reconstructing a lip from a body offset can introduce a tiny error on the normal axis and trigger a spurious turn when the player keeps moving sideways. Use the ordinary hang pose and pull-up clock on arrival. Releasing jump before contact should leave the runner hanging. Holding it should pull up in one motion when clear.
 
 Use `/walking/?start=ledges` to repeat the jumps and `/walking/?start=ascent` to test entry from three walls. Run `node tools/parkour-drills.mjs ledges ascent hang lower` and `node tools/gamepad-review.mjs ledges`. Inspect both rigs, the handoff between hands, the trailing leg, and camera clearance as the opposite wall moves behind the camera.
+
+## Climb between authored holds
+
+Start at `/walking/?start=climbing&wall=standard&compare=1`. The reference supports one static wall with a front face toward +Z and a right face toward +X. Use the same recipe to move the course or change spacing.
+
+1. Create `climbingWall({x,z,layout})` once. Choose `compact`, `standard`, `reach` or `max`. Spawn facing the first grip from positive Z with yaw π. Pass the recipe's `parts` and `surfaces` to `stepWalker` and assign `shoeSurfaces.explorer = surfaces.explorer`. If combining solids from several recipes, copy this property onto the combined surface array too. Spreading an array loses named properties.
+2. Keep grip zero as the entry and keep hold indices stable for recordings. Author handholds only. A shoe may reuse a lower grip within reach or brace with the toe on the wall plane. Set `bare` for a free hang where neither foot braces. Keep these pose choices independent of jump eligibility. Use the same cap for the last hand contacts, collision and landing. The controller ranks grips by distance, direction and clearance.
+3. During `CLIMB`, use the current facing to transform input as in `main.js`. Orbit should never change the next hold. Let direction alone preview a reach. Jump commits one transfer and held Jump continues. Test the whole trajectory before leaving the grip and check clearance on each step. Reuse `clearAscent` and `WALL_PULL` at the roof and the normal fall on release.
+4. Read the interpolated actor in `pose.js`. Copy the hold indices and leading hand as discrete values while blending the body and reach. On a corner, gather the trailing hand near the edge before the shoulders rotate. Check that one hand rests on each face halfway around, that hanging ankles stay apart and that the shoe mesh meets each support when braced.
+
+Run `node --test tests/explorer.test.js` and `node --test --test-name-pattern=Explorer tests/studio-motion.test.js`. Run `npm run test:climbing` against the dev server. Inspect the preview, leap, corner, side view, touch controls and comparison in `artifacts/climbing/` and the simulated controller captures in `artifacts/parkour/`.
+
+Record both routes at 60 fps with `SHOTS=artifacts/climbing node tools/yard-video.mjs climb-gold climb-teal`. Review the one-hand catch in `climb-gold.mp4` and the change from bracing to a free hang in `climb-teal.mp4`.
+
+For the reach limit, use `CLIMB_WALL=max SHOTS=artifacts/climbing/max` before either `node tools/climbing.mjs desktop` or `node tools/yard-video.mjs climb-gold climb-teal`. Check the free wrist at full arm extension before pressing Jump and the lead hand at the catch. Measure diagonals in the wall plane using the same jump radius as the controller. Verify a translated route still fits at full reach and a grip 1 mm farther away stays unavailable.
+
+## Build contextual passages
+
+Open `/walking/?start=passages` or select an entry with `&stage=squeeze|ledge|crawl|duck|slide`. The reference uses static sections along Z with the entrance at positive Z. The slope descends toward negative Z.
+
+1. Create `passageCourse({x,z})` once. Use its solids and decks for collision and drawing. Pass `parts` and `surfaces` to `stepWalker` with the Explorer profile. Copy `surfaces.passages` to the shoe surfaces and any combined deck list. Preserve the order for recorded takes. Only the camera may ignore a cutaway panel.
+2. Leave enough approach space for the full body to turn or lower before a hand or head passes the opening. Check the candidate position against the actual solids and floor each tick. On level sections, use distance to the opening for the posture blend, and distance along the section for limb placement. Stopping and reversing should preserve loaded contacts. Interpolate the blend and copy the current section and direction as discrete values.
+3. Derive downhill acceleration from the deck grade. Fit the seated pose between the trailing palm and leading heel where the slope meets the floor. End the slide on the flat even if the player brakes to a stop. Keep the camera yaw offset independent of steering input.
+4. Drive the contact phase from signed travel. Ease `passageMotion` to zero when the actor stops so a raised limb can settle. Keep the gaze and breath on `actionTime`. Move the torso before solving the wrists. In `passageHands.js`, give each hand a normal toward the back of the hand, a finger direction, and an elbow guide relative to the torso. [Check the whole arm](#check-the-whole-arm) throughout the brace. In a squeeze, keep the elbows below the palms, tuck the hands inward near the wall ends and stagger the releases. On a shelf, let the arms hang low with a soft bend. Derive hand height from shoulder position and arm length. Use the resting shoulder while stopped to keep the palm still. Project the elbow-to-wrist line onto the wall to orient the fingers.
+5. Interpolate `passageBrake` and `passageTurn` from the fixed step. Check the trailing palm against the incline and its lateral edge while steering, and check the free arm at both extremes of a turn. Sample the heel, palm and rear of the seat separately across a change of grade.
+
+Run `node --test tests/passages.test.js` and `node --test --test-name-pattern="Explorer (passages|hands|wall braces)" tests/studio-motion.test.js`. Check both skins against the squeeze walls, tunnel ceiling and floor. Run `npm run test:passages` against the server and inspect `artifacts/passages/`. Record the route with `SHOTS=artifacts/passages node tools/yard-video.mjs passages passages-detail`. The second take adds pauses, a closer view and a braking turn. Use separate output folders for matched comparisons.
 
 ## Jump onto a wall
 

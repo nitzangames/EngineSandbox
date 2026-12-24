@@ -1,3 +1,6 @@
+import { createPassagePose } from './passagePose.js';
+import { PASSAGE } from './passages.js';
+import { CLIMB } from './explorer.js';
 import { balancingAfterJump, SWING, UP, REACH, HANG, LEDGE_JUMP, PRECISION, SHOULDER } from './traversal.js';
 import { createFallPose } from './combatPose.js';
 import { SETTLED } from './reaction.js';
@@ -345,6 +348,7 @@ function createGroundedPose(model, mixer,
   const vertical = new THREE.Vector3(0,1,0);
   const slideRotation = new THREE.Quaternion();
   const flatShoes = legs.map(foot => model.getWorldQuaternion(parent).invert().multiply(foot.ankle.getWorldQuaternion(world)).clone());
+  const passagePose=createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aimBone,tipAround,placeFoot);
   const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround);
 
   function plantCut(state) {
@@ -403,6 +407,14 @@ function createGroundedPose(model, mixer,
       const reach = lead ? (foot.thigh + foot.shin) * 0.95 - 0.12 - .25*push : 0.18 - .2*push;
       slideAnkle.set(state.x, 0.09, state.z).addScaledVector(slideForward, reach)
         .addScaledVector(rightAxis, lead ? 0.17 : -0.30);
+      if (state.action===PASSAGE) {
+        // Let the bent leg open into the carve and the lead heel dig
+        // in under braking. The regular grade solve fits both soles.
+        const turn=state.passageTurn, brake=state.passageBrake;
+        const flex=Math.sin(state.actionTime*5.3+state.z*.33);
+        slideAnkle.x+=(lead ? .08 : .065)*turn + (lead ? -.035 : .046)*brake;
+        slideAnkle.z+=lead ? .048*brake : .035*turn+.03*flex-.075*brake;
+      }
       foot.target.lerp(slideAnkle, slide);
       // Rotate the sole in world space before solving the knee so the
       // ankle keeps the toe-up angle as the heel makes contact.
@@ -872,6 +884,17 @@ function createGroundedPose(model, mixer,
       lift = Math.max(lift, (p.frontY - state.groundY - slope * inset) * weight);
     }
     if (!onGrade) return 0;
+    // A seated rider spans both the ramp and the landing at a concave
+    // change of grade. Support the seat on the chord between heel and palm.
+    if (state.action===PASSAGE) {
+      lift=Math.max(lift,(front+back)*.5-state.groundY);
+      // The rear edge of the block pelvis still bears weight as the
+      // heels tip over the crest. Sample that edge before lowering it.
+      if (hasBootSoles) {
+        const rear=.166;
+        lift=Math.max(lift,groundAt(x,z+rear,surfaces)-state.groundY+slope*rear);
+      }
+    }
     const pitch = Math.atan(slope) * slide;
     model.rotateOnWorldAxis(across, pitch);
     model.position.y += lift * slide;
@@ -939,7 +962,8 @@ function createGroundedPose(model, mixer,
       lastAnkleY[i] = airborne ? NaN : foot.target.y;
     }
     gradeDrop = airborne ? 0 : Math.min(0.19, Math.max(requiredDrop(left), requiredDrop(right), gradeDrop * Math.exp(-12 * dt)));
-    pelvis.position.y -= gradeDrop;
+    // Avoid pulling the seated hips below the crest for a dangling heel.
+    pelvis.position.y -= state.action===PASSAGE ? gradeDrop*(1-slide) : gradeDrop;
     for (let i = 0; i < legs.length; i++) {
       placeFoot(legs[i], Math.max(0, crouchBlend(state.crouch) - slide), state.yaw - i * 0.6 * slide, slide);
     }
@@ -1091,7 +1115,7 @@ function createGroundedPose(model, mixer,
     const flying = state.y > 0 && state.vaultTime === VAULT_END;
     // A grip and its pull-up already share one set of locked contacts.
     // Crossfading twice drags the wrists off the lip as the pelvis rises.
-    const linked = (lastAction === UP && wallPull) || state.action === LEDGE_JUMP || lastAction === LEDGE_JUMP ||
+    const linked = ((lastAction === UP || lastAction === CLIMB) && wallPull) || state.action === LEDGE_JUMP || lastAction === LEDGE_JUMP ||
       (lastAction === UP && state.wallRise && state.action === REACH) ||
       ((lastAction === REACH || lastAction === HANG) && state.vaultTime < VAULT_END);
     if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action ||
@@ -1128,7 +1152,7 @@ function createGroundedPose(model, mixer,
     lastVaultTime = state.vaultTime;
     lastFeet = state.groundY + state.y;
     poseOnCourse(state, dt, surfaces, equipment);
-    if (!ascending && !climb) traversalPose(state, beamStance, surfaces, poseTime);
+    if (!ascending && !climb && state.action !== CLIMB && state.action !== PASSAGE) traversalPose(state, beamStance, surfaces, poseTime);
     // Narrowing the stance after a leap can roll the edge of a shoe below
     // the beam. Check the final soles after the balance pose sets the ankles.
     if (state.narrow && !state.action && !state.impact && state.y === 0 && state.vaultTime === VAULT_END) {
@@ -1187,7 +1211,9 @@ function createGroundedPose(model, mixer,
       pelvis.position.lerp(outgoingHip,blend);
       for (let i=0;i<joints.length;i++) joints[i].quaternion.slerp(outgoingPose[i],blend);
     }
-    if (climb) {
+    if (state.action === PASSAGE) passagePose(state,surfaces.passages[state.passage-1]);
+    else if (state.action === CLIMB) vault.explorer(state, surfaces.explorer.holds);
+    else if (climb) {
       if (climb.rungs) vault.ladder(state, climb);
       else vault.highWall(state);
     } else if (ascending) vault.ascend(state, faceAt(surfaces,state.face));

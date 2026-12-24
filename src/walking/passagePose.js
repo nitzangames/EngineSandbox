@@ -1,0 +1,254 @@
+import { Quaternion, Vector3 } from 'three';
+import { clamp, smooth } from '../balance.js';
+import { SQUEEZE, SIDLE, CRAWL, DUCK, DESCENT } from './passages.js';
+import { passageHands } from './passageHands.js';
+
+const TAU=2*Math.PI;
+const phase=t=>t-Math.floor(t);
+// Two short periods of double support. The contact travels backwards
+// relative to the body at exactly walking speed until the limb unloads.
+const offset=t=>.275-t+smooth(.55,1,t);
+const swing=t=>clamp((t-.55)/.45,0,1);
+const lift=t=>Math.sin(Math.PI*swing(t))**2;
+const pulse=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
+
+export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aim,tip,placeFoot) {
+  const point=new Vector3(), axis=new Vector3(), vertical=new Vector3(0,1,0);
+  const normal=new Vector3(), fingers=new Vector3(), forward=new Vector3();
+  const q=new Quaternion(), parent=new Quaternion(), local=new Quaternion();
+  const ankleY=legs.map(f=>f.ankle.getWorldPosition(point).y);
+  const shoulders=hands.map(h=>h.parent.parent);
+  pelvis.getWorldPosition(point);
+  const relaxed=shoulders.map(j=>j.getWorldPosition(new Vector3()).sub(point));
+  const {place,pads}=passageHands(hands,vault,aim);
+  let motion,breath,shift,glance;
+
+  function shoe(i,yaw,pitch,weight) {
+    const f=legs[i];
+    q.setFromAxisAngle(vertical,yaw).multiply(flatShoes[i]);
+    axis.set(Math.cos(yaw),0,-Math.sin(yaw));
+    q.premultiply(local.setFromAxisAngle(axis,pitch));
+    f.ankle.quaternion.slerp(f.ankle.parent.getWorldQuaternion(parent).invert().multiply(q),weight);
+    f.toe.quaternion.slerp(f.restToe,weight);
+  }
+
+  function ledgeHeight(i,w,peel) {
+    // Walk the palm along the lower arc of the arm's reach. On a pause,
+    // use the resting shoulder so breathing flexes the elbow without
+    // dragging the palm up and down the wall.
+    shoulders[i].getWorldPosition(axis);
+    const rest=relaxed[i];
+    forward.set(w.x-.064,w.groundY+.849+rest.y,w.z-rest.x).lerp(axis,motion);
+    const reach=vault.armReach[i]*(.981+.009*motion-.01*peel);
+    const dx=point.x-forward.x, dz=point.z-forward.z;
+    return forward.y-Math.sqrt(Math.max(.045,reach*reach-dx*dx-dz*dz));
+  }
+
+  function shuffle(w,s,m) {
+    const length=.59;
+    const cycle=(s.front-w.z)/length;
+    const squeeze=s.type===SQUEEZE;
+    const plane=squeeze ? s.other.x-s.other.w/2 : s.wall.x+s.wall.w/2;
+    const side=squeeze ? 1 : -1, dir=w.passageDir;
+    const rock=Math.sin(TAU*cycle)*motion;
+    const weight=squeeze ? .047*rock+.024*shift : .024*rock+.006*shift;
+    const bob=.021*rock*rock+(squeeze ? .007 : .003)*breath-.019*(1-motion);
+    pelvis.getWorldPosition(point);
+    model.position.y+=(w.groundY+.868+bob-point.y)*m;
+    model.position.z+=(w.z-weight-point.z)*m;
+    if (!squeeze) model.position.x-=.044*m;
+    axis.set(0,0,-1);
+    tip(spine,axis,(squeeze ? .025 : -.061)*m+.019*breath*m);
+    tip(spine,axis.set(1,0,0),(-.075*rock+(squeeze ? .046 : .024)*shift)*m);
+    tip(chest,vertical,((squeeze ? -.126 : -.195)*dir+.055*rock+.042*shift)*m);
+    // Check the foothold at the open edge before looking ahead again.
+    const check=pulse(w.actionTime%5.6,.35,1,1.32,2.01);
+    tip(neck,vertical,(glance-.06*rock-.13*check*dir)*m);
+    tip(head,axis.set(0,0,-1),((squeeze ? .09 : .33)*check-.026*breath)*m);
+    for (let i=0;i<2;i++) {
+      const f=legs[i], sign=i?-1:1;
+      const t=phase(cycle+i*.5), up=lift(t)*motion;
+      const dz=sign*.224+offset(t)*length;
+      point.set(w.x-.043+.024*up,w.groundY+ankleY[i]+.059*up,w.z-dz);
+      f.ankle.getWorldPosition(f.target).lerp(point,m);
+      placeFoot(f,m,w.yaw+sign*.45);
+      shoe(i,w.yaw+sign*(.22+.1*up),.12*up,m);
+
+      // Reach ahead with the higher hand in the slot. Along the open
+      // ledge spread the arms low and let both palms trail on the wall.
+      const high=squeeze && sign===dir;
+      const arm=phase((s.front-w.z)/.67+i*.5+.41);
+      const peel=lift(arm)*motion;
+      const span=squeeze ? (high ? .437 : .317) : .456+.087*sign*dir;
+      const center=w.z-sign*span;
+      const z=center+(squeeze ? .039 : .019)*Math.cos(TAU*arm);
+      const edge=Math.min(s.front-center,center-s.back);
+      const support=smooth(-.12,.40,edge);
+      // The leading arm rises with the body turn, even on a fast entry.
+      // Raise the trailing arm later. Drop each as its palm clears the end.
+      const exit=dir>0 ? w.z-s.back : s.front-w.z;
+      const brace=squeeze ? smooth(-.69,-.08,high ? exit-span : edge) : support;
+      const setback=pads[i]+.037*peel+(squeeze ? .058*(1-support) : .011);
+      point.set(plane-side*setback,0,z);
+      point.y=squeeze ? w.groundY+(high ? 1.519 : 1.385)+.014*Math.sin((s.front-z)*2.12+sign)+.029*peel
+        : ledgeHeight(i,w,peel);
+      normal.set(-side,0,0);
+      fingers.set(0,squeeze ? 1 : -1,-sign*(squeeze ? .08 : .32));
+      if(squeeze){
+        // Fold in front of the chest as the shoulders turn into the gap.
+        const turn=w.yaw-Math.PI/2;
+        axis.set(w.x,0,w.z);
+        point.sub(axis).applyAxisAngle(vertical,turn).add(axis);
+        normal.applyAxisAngle(vertical,turn);
+        fingers.applyAxisAngle(vertical,turn);
+      }
+      place(i,w,point,m*brace,normal,fingers,(squeeze ? .134 : .216)-.075*peel,.044+.19*peel,
+        (squeeze ? .83 : .67)-.19*peel,squeeze ? .47 : 1,squeeze ? 1 : -.1,squeeze ? .13 : -.36,true);
+    }
+  }
+
+  function crawl(w,s,m) {
+    const dir=w.passageDir, length=.66;
+    const cycle=(s.front-w.z)*dir/length;
+    const rock=Math.sin(TAU*cycle)*motion;
+    const roll=Math.sin(TAU*(cycle-.13))*motion;
+    axis.set(-dir,0,0);
+    forward.set(0,0,-dir);
+    // Move the shoulder over its planted palm before lifting the opposite
+    // knee. At rest share the load across both hands and both knees.
+    pelvis.getWorldPosition(point);
+    model.position.y+=(w.groundY+.486+.016*rock*rock+.006*breath-point.y)*m;
+    model.position.z+=(w.z+(.168+.011*roll+.016*shift)*dir-point.z)*m;
+    model.position.x+=dir*(.029*rock+.013*shift)*m;
+    tip(pelvis,axis,(1.055+.025*roll+.024*(1-motion))*m);
+    tip(chest,axis,(.08+.023*breath)*m);
+    tip(spine,vertical,(.079*rock+.04*shift)*m);
+    tip(chest,forward,(-.085*roll+.04*shift)*m);
+    tip(neck,axis,(-.64-.048*breath)*m);
+    tip(head,axis,(-.23+.036*rock+.12*glance)*m);
+    tip(neck,vertical,(glance-.054*rock)*m);
+    for(let i=0;i<2;i++) {
+      const f=legs[i], sign=i?-1:1;
+      const t=phase(cycle+.5*i);
+      const hand=phase(t+.53), up=lift(t)*motion;
+      point.set(w.x-sign*dir*(.15+.027*up),w.groundY+.07+.095*up,w.z+dir*(.14-length*offset(t)));
+      local.copy(f.hip.quaternion);
+      aim(f.hip,f.knee,point);
+      f.hip.quaternion.slerp(local,1-m);
+      f.knee.getWorldPosition(point);
+      point.z+=dir*f.shin;
+      point.y=w.groundY+.163+.071*up;
+      local.copy(f.knee.quaternion);
+      aim(f.knee,f.ankle,point);
+      f.knee.quaternion.slerp(local,1-m);
+      shoe(i,w.yaw+sign*(.10+.16*up),2.14-.15*up,m);
+      const rise=lift(hand)*motion, flick=Math.sin(TAU*swing(hand))*rise;
+      point.set(w.x-sign*dir*(.224+.044*rise),w.groundY+pads[i]+.105*rise,
+        w.z-dir*(.341+length*offset(hand)));
+      fingers.set(-dir*sign*(.15+.18*rise),0,-dir);
+      place(i,w,point,m,vertical,fingers,.135+.28*flick,.04+.24*rise,1.12-.45*rise,.68,.12,-1);
+    }
+  }
+
+  function duck(w,s,m) {
+    const dir=w.passageDir, length=.81;
+    const cycle=(s.front-w.z)*dir/length;
+    const rock=Math.sin(TAU*cycle)*motion;
+    axis.set(-dir,0,0);
+    forward.set(0,0,-dir);
+    pelvis.getWorldPosition(point);
+    model.position.y+=(w.groundY+.61+.018*rock*rock+.007*breath-.017*(1-motion)-point.y)*m;
+    model.position.z+=(w.z+.08*dir-point.z)*m;
+    model.position.x+=dir*(.028*rock+.018*shift)*m;
+    tip(spine,forward,(-.08*rock+.026*shift)*m);
+    tip(chest,vertical,(-.13+.055*rock+.038*shift)*m);
+    tip(chest,axis,(.04+.018*breath)*m);
+    tip(neck,vertical,(.11+glance)*m);
+    tip(head,axis,(-.073-.035*breath+.028*rock)*m);
+    for(let i=0;i<2;i++) {
+      const f=legs[i], sign=i?-1:1;
+      const t=phase(cycle+.5*i), up=lift(t)*motion;
+      point.set(w.x-sign*dir*.13,w.groundY+ankleY[i]+.076*up,w.z-dir*length*offset(t));
+      f.ankle.getWorldPosition(f.target).lerp(point,m);
+      placeFoot(f,m,w.yaw+sign*.22);
+      shoe(i,w.yaw+sign*.15,.19*up,m);
+    }
+    // Feel for the underside with one hand. Let the other counter the
+    // stepping knee, keeping the open side of the face unobstructed.
+    const z=w.z-dir*.069;
+    const feel=smooth(-.68,.12,Math.min(s.front-z,z-s.back));
+    const reach=.047*Math.sin(TAU*cycle+.82)*motion;
+    point.set(w.x+dir*.309,s.other.y-pads[1]-.018*(1-feel),z-dir*reach);
+    normal.set(0,-1,0);
+    fingers.set(dir*.21,0,-dir);
+    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.72,.28,-1.45);
+    const swing=-Math.sin(TAU*cycle-.76)*motion;
+    point.set(w.x-dir*(.25+.034*shift),w.groundY+.778+.066*swing+.037*breath,
+      w.z-dir*(.384+.108*swing+.036*shift));
+    normal.set(-.79*dir,.61,0);
+    fingers.set(-.025*dir,-.32,-dir);
+    place(0,w,point,m,normal,fingers,.025,.4+.09*breath-.09*swing,.65,.65,.45,-1);
+  }
+
+  function descend(w,s,m) {
+    const {passageBrake:brake,passageTurn:turn,actionTime:t}=w;
+    const speed=smooth(1.6,9.1,-w.vz);
+    const travel=s.front-w.z;
+    const crest=smooth(-.52,1.2,travel), landing=smooth(-1.24,.47,s.back-w.z);
+    // The heel meets the level ground before the seat. Catch the change
+    // of grade in the trunk, then bring the hands forward for the recovery.
+    const catchFloor=pulse(s.back-w.z,-1.06,.12,.24,1.12);
+    const sweep=Math.sin(4.32*t-.38*travel)+.31*Math.sin(8.7*t+.34);
+    const ripple=.67*Math.sin(1.64*travel)+.33*Math.sin(2.51*travel+.68);
+    const drag=.24+.17*brake-.14*turn+.069*sweep;
+    forward.set(0,0,-1);
+    axis.set(-1,0,0);
+    const tuck=.17*speed-.18*brake+.16*catchFloor+.051*ripple+.032*breath;
+    tip(spine,forward,-drag*m);
+    tip(chest,forward,(-.076+.127*turn-.045*ripple)*m);
+    tip(spine,axis,tuck*m);
+    tip(chest,vertical,(.16+.105*sweep-.26*turn+.13*brake)*m);
+    // Keep the gaze aimed downhill as the shoulders bank and twist.
+    tip(neck,forward,(.7*drag-.08*turn)*m);
+    tip(neck,axis,(-.76*tuck+.045*breath)*m);
+    tip(head,vertical,(-.105-.22*turn-.069*sweep)*m);
+
+    // Skim the trailing palm along the grade. Bring it down under
+    // braking and lift it free as the second foot takes the load.
+    const z=w.z+.317+.036*sweep+.022*brake;
+    const grade=(s.floor.frontY-s.floor.backY)/(s.front-s.back);
+    const h=s.floor.backY+grade*clamp(z-s.back,0,s.front-s.back);
+    const slope=grade*smooth(s.back-.02,s.back+.09,z)*(1-smooth(s.front-.12,s.front,z));
+    normal.set(0,1,-slope).normalize();
+    const release=1-crest+landing;
+    const edge=s.x-s.floor.w/2;
+    const trail=w.x-.435+.049*turn-.047*sweep;
+    const off=.062*(1-brake)*(.5+.5*Math.sin(t*5.06+.5))**2+.11*Math.max(0,turn)
+      +.095*(1-smooth(.04,.23,trail-edge));
+    point.set(Math.max(edge+.165,trail),h+pads[0]/normal.y+.115*release+off,z);
+    fingers.set(-.78,slope*.72,.72);
+    place(0,w,point,m,normal,fingers,.132-.20*off,.04+.62*off+.13*release,1.16-.3*release,.96,.11,-.43);
+
+    // The free arm leads steering, then sweeps across to counterbalance.
+    const reach=Math.sin(4.11*t+.26*travel+.61);
+    const spread=.423+.097*reach+.067*turn;
+    point.set(w.x+spread,w.groundY+.634+.108*sweep+.061*reach+.145*brake-.112*turn
+      +.052*ripple-.12*landing,w.z-.364-.111*speed+.108*reach-.08*brake);
+    normal.set(.46+.24*turn,1,.15).normalize();
+    fingers.set(.67+.27*reach,-.13,-1);
+    place(1,w,point,m,normal,fingers,-.055+.125*sweep,.24+.12*reach+.09*brake,.96+.22*speed,.53,.91,-.42);
+  }
+
+  return (w,s)=>{
+    const m=w.passageMix,t=w.actionTime;
+    motion=smooth(0,1,w.passageMotion);
+    breath=Math.sin(2.54*t+.33*Math.sin(t*1.71));
+    shift=Math.sin(1.71*t+.56)*(1-.71*motion);
+    const look=t%7.3;
+    glance=(.27*pulse(look,.28,.94,1.4,2.05)-.33*pulse(look,3.14,3.75,4.11,5.04))*(1-.68*motion);
+    if (s.type===SQUEEZE || s.type===SIDLE) shuffle(w,s,m);
+    if (s.type===CRAWL) crawl(w,s,m);
+    if (s.type===DUCK) duck(w,s,m);
+    if (s.type===DESCENT) descend(w,s,m);
+  };
+}

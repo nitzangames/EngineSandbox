@@ -1,4 +1,5 @@
 import { LEDGE_JUMP, LEDGE_LOAD, GRIP_DISTANCE } from './ledgeJump.js';
+import { longMove } from './explorer.js';
 import { HANG, WALL_ASCENT, WALL_REACH } from './traversal.js';
 import { WALL_STEP, wallStroke } from './highClimb.js';
 import * as THREE from 'three';
@@ -21,6 +22,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   const localQ = new THREE.Quaternion(), worldQ = new THREE.Quaternion(), parentQ = new THREE.Quaternion();
   const armLength = upperArms.map((a,i) => a.getWorldPosition(hips).distanceTo(elbows[i].getWorldPosition(goal)));
   const foreLength = elbows.map((e,i) => e.getWorldPosition(hips).distanceTo(hands[i].getWorldPosition(goal)));
+  const armReach = armLength.map((length,i)=>length+foreLength[i]);
   const footStart = feet.map(() => new THREE.Vector3());
   const shinUp = new THREE.Vector3(), hinge = new THREE.Vector3(), calfSide = new THREE.Vector3();
   const shoeQ = feet.map(() => new THREE.Quaternion());
@@ -48,7 +50,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     return out.set(x + spread * nz - .115 * nx, y + palms[i].thickness, z - spread * nx - .115 * nz);
   }
 
-  function solveArm(i, target, blend, lift = 0, elbowY = 0.84, elbowGuide, elbowForward = -1) {
+  function solveArm(i, target, blend, lift = 0, elbowY = 0.84, elbowGuide, elbowForward = -1, slack = .035) {
     if (blend === 0) return;
     hands[i].getWorldPosition(goal).lerp(target, blend);
     goal.y += 4 * blend * (1 - blend) * lift;
@@ -56,7 +58,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     axis.subVectors(goal, hips);
     const a = armLength[i], b = foreLength[i];
     // Keep a little flex in the loaded climbing arm even at maximum reach.
-    const extension = (a + b) * (1 - 0.035 * (elbowGuide ?? 0)) - 0.001;
+    const extension = armReach[i] * (1 - slack * (elbowGuide ?? 0)) - 0.001;
     const reach = THREE.MathUtils.clamp(axis.length(), Math.abs(a-b) + 0.001, extension);
     axis.normalize();
     // Elbows point outward and a little behind the trunk during the push.
@@ -354,6 +356,123 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     worldQ.premultiply(localQ.setFromAxisAngle(across, -.58 + .98 * arc));
     foot.ankle.quaternion.slerp(foot.ankle.parent.getWorldQuaternion(parentQ).invert().multiply(worldQ), weight);
     foot.toe.quaternion.slerp(foot.restToe, weight);
+  }
+
+  function explorerGrip(out,h,i) {
+    if (h.part.roof) return climbWrist(out,i,h.x+h.nx*CLIMB_GRIP_INSET,h.y,h.z+h.nz*CLIMB_GRIP_INSET,h.nx,h.nz);
+    const offset=(i ? -1 : 1)*Math.min(.225,h.span/2-.075);
+    return out.set(h.x+offset*h.nz-.068*h.nx,h.y+palms[i].thickness+.002,h.z-offset*h.nx-.068*h.nz);
+  }
+
+  function explorerStep(out,h,i) {
+    const shoe=i ? h.right : h.left;
+    const side=i ? -1 : 1;
+    if (h.bare) return out.set(h.x+.155*side*h.nz-.46*h.nx,h.y-1.67,h.z-.155*side*h.nx-.46*h.nz);
+    const along=h.side ? h.z-side*h.nx*.19 : h.x+side*h.nz*.19;
+    if (!shoe) {
+      // The heel hangs below the toes. Use the same shoe pitch and
+      // toe-to-ankle distance as the unbroken high wall.
+      const setback=feet[i].ankle.userData.sole ? .212 : .219;
+      const y=h.y-1.345-side*.045;
+      return out.set(h.side ? h.wall.x+h.wall.w/2+setback : along,y,
+        h.side ? along : h.wall.z+h.wall.d/2+setback);
+    }
+    // On close routes a previous handhold can also carry a shoe.
+    const mid=h.side ? shoe.z : shoe.x, room=(h.side ? shoe.d : shoe.w)*.5-.055;
+    const contact=THREE.MathUtils.clamp(along,mid-room,mid+room);
+    return out.set(h.side ? shoe.x+shoe.w/2+.138 : contact,
+      shoe.y+shoe.h+ankleHeight[i]+.004,h.side ? contact : shoe.z+shoe.d/2+.138);
+  }
+
+  const receiving = new THREE.Vector3();
+  function explorer(w,holds) {
+    const a=holds[w.holdId], b=holds[w.nextHold] ?? a;
+    const preview=holds[w.aimHold];
+    const reaching=preview && longMove(a,preview);
+    const t=w.transfer, leap=w.longReach, bend=a.side!==b.side;
+    const weight=ease(w.actionTime,0,.24);
+    const lead=w.leadHand;
+    const direction=(b.x-a.x)*-a.nz+(b.z-a.z)*a.nx;
+    const shift=lead*Math.sin(t*Math.PI*2), extend=Math.sin(t*Math.PI);
+    const look=THREE.MathUtils.clamp(w.reachX+direction*extend*1.6,-1,1);
+    const up=THREE.MathUtils.clamp(w.reachY+(b.y-a.y)*extend*2,-1,1);
+    forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
+    across.set(forward.z,0,-forward.x);
+    // Move the hips over the loaded foot. The free shoulder rotates into
+    // the wall and the head leads the reach even without a valid target.
+    model.position.addScaledVector(across,.033*shift-.045*w.reachX);
+    const push=leap ? 0 : extend*extend;
+    model.position.addScaledVector(forward,(bend ? .16 : a.bare || b.bare ? .10 : .082)*push);
+    tip(pelvis,forward,.10*shift);
+    tip(pelvis,across,.085*weight);
+    tip(spine,across,.15*weight);
+    tip(spine,forward,-.13*shift-.10*w.reachX);
+    tip(spine,axis.set(0,1,0),.22*shift-.12*look);
+    tip(neck,axis.set(0,1,0),-.5*look);
+    tip(neck,across,-.48*weight-.28*up);
+    for (let i=0;i<2;i++) {
+      const side=i ? -1 : 1, first=side===-lead;
+      const step=leap ? ease(t,.24,.93) : first ? ease(t,.04,.57) : ease(t,.43,.98);
+      const swing=4*step*(1-step);
+      const hanging=THREE.MathUtils.lerp(Number(a.bare),Number(b.bare),step);
+      const brace=THREE.MathUtils.lerp(Number(!a.bare && !(i ? a.right : a.left)),
+        Number(!b.bare && !(i ? b.right : b.left)),step);
+      const foot=feet[i];
+      explorerStep(targetFoot,a,i).lerp(explorerStep(receiving,b,i),step)
+        .addScaledVector(forward,-swing*(bend ? .46 : leap ? .32 : .20))
+        .addScaledVector(across,side*(swing*.045+.04*hanging));
+      if (a.bare && b.bare) {
+        targetFoot.copy(model.position).addScaledVector(across,side*.20);
+        targetFoot.y+=.14;
+      }
+      targetFoot.y+=swing*(leap ? .24 : .10)+hanging*(.05*side+.035*Math.sin(3*w.actionTime+2*i));
+      targetFoot.addScaledVector(forward,hanging*(.068*Math.sin(3.6*w.actionTime+2*i)-.055));
+      const plant=ease(w.actionTime,i ? .10 : .06,i ? .35 : .28);
+      foot.ankle.getWorldPosition(foot.target).lerp(targetFoot,plant);
+      placeFoot(i,w.yaw+side*(.70-.40*hanging),plant);
+      worldQ.setFromAxisAngle(axis.set(0,1,0),w.yaw+side*(.15+.09*brace)).multiply(neutralShoes[i]);
+      worldQ.premultiply(localQ.setFromAxisAngle(across,.26*swing+.37*hanging-.58*brace*(1-swing)));
+      foot.ankle.quaternion.slerp(foot.ankle.parent.getWorldQuaternion(parentQ).invert().multiply(worldQ),plant);
+      foot.toe.quaternion.slerp(foot.restToe,plant);
+
+      // Across a short gap, plant the leading palm before lifting the
+      // other one. On a leap, catch with one arm, then gather the other.
+      const hand=bend ? (first ? ease(t,.22,.49) : ease(t,.51,.78)) :
+        leap ? (first ? ease(t,.18,.65) : ease(t,.34,.91)) :
+        first ? ease(t,.02,.49) : ease(t,.51,.97);
+      const arc=4*hand*(1-hand);
+      const aim=Math.max(0,-side*w.reachHand)*(1-ease(t,0,.2));
+      explorerGrip(palm,a,i);
+      explorerGrip(receiving,b,i);
+      // Change grips twice on an outside corner. First gather the
+      // trailing hand near the edge, then spread again on the new face.
+      if (bend) {
+        const tuck=.34*(first ? 1-ease(t,.78,1) : ease(t,0,.22));
+        const h=first ? b : a;
+        const grip=first ? receiving : palm;
+        grip.x-=side*tuck*h.nz;
+        grip.z+=side*tuck*h.nx;
+        const lift=tuck*(.34-tuck)*2.5;
+        grip.y+=lift;
+        grip.x-=lift*h.nx;
+        grip.z-=lift*h.nz;
+      }
+      palm.lerp(receiving,hand)
+        .addScaledVector(forward,-arc*(bend ? .42 : .145)-.09*aim)
+        .addScaledVector(across,-.22*w.reachX*aim);
+      palm.y+=arc*(leap ? .23 : .10)+.18*w.reachY*aim;
+      // Show the full arm extension toward a distant ledge before the
+      // jump. The two-bone solve limits the wrist to this rig's reach.
+      if (aim && reaching) palm.lerp(explorerGrip(receiving,preview,i),aim);
+      const blend=ease(w.actionTime,0,i ? .19 : .26);
+      hands[i].getWorldQuaternion(localQ);
+      solveArm(i,palm,blend,0,-1.45,undefined,-.38);
+      // The planted hand keeps its own face as the torso turns.
+      const yaw=bend ? w.gripYaw+(b.side ? 1 : -1)*Math.PI/2*hand : w.yaw;
+      orientPalm(w,i,blend,localQ,'ledge',yaw);
+      // Keep the open hand in line with the forearm until the catch.
+      if (aim && reaching) tip(hands[i],across,Math.sign(a.y-preview.y)*1.17*aim);
+    }
   }
 
   function highWall(w) {
@@ -886,6 +1005,17 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const plant = ease(t, 0.015, 0.34) * (1 - ease(t, 0.60, 0.92));
     plantHand(w, plant);
   }
+  // In passages the palm plane is independent of facing. Guide the
+  // elbow in the torso frame even when the palm is behind the back.
+  function guideArm(i,yaw,point,weight,out,down,ahead,slack) {
+    across.set(Math.cos(yaw),0,-Math.sin(yaw)).multiplyScalar(out/.8);
+    forward.set(Math.sin(yaw),0,Math.cos(yaw));
+    // Blending opposite elbow guides becomes singular as a hand leaves
+    // the wall. Solve the braced pose first, then ease each joint back.
+    solveArm(i,point,1,0,-down,1,ahead,slack);
+    upperArms[i].quaternion.slerp(sampledUpper,1-weight);
+    elbows[i].quaternion.slerp(sampledForearm,1-weight);
+  }
   function reach(i, yaw, point, blend, guide, flat) {
     across.set(Math.cos(yaw),0,-Math.sin(yaw)); forward.set(Math.sin(yaw),0,Math.cos(yaw));
     hands[i].getWorldQuaternion(localQ);
@@ -953,6 +1083,6 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       orientPalm(w, i, grip, localQ, 'bar');
     }
   }
-  const reachLimit=armLength.map((length,i)=>(length+foreLength[i])*.935);
-  return { pose, reach, brace, gripBar, beginAscent, ladder, highWall, ascend, palms, reachLimit, climbWrist, catchHands, orientShoe, rollArm, rollPalm };
+  const reachLimit=armReach.map(length=>length*.935);
+  return { pose, reach, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, rollArm, rollPalm };
 }

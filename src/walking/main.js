@@ -1,3 +1,8 @@
+import { passageCourse, passageHint, CRAWL, DUCK, DESCENT } from './passages.js';
+import { passageView } from './passageView.js';
+import { climbingWall } from './climbingWall.js';
+import { climbingView } from './climbingView.js';
+import { CLIMB } from './explorer.js';
 import { createFreeRoam, projectFleet } from './freeRoam.js';
 import { cityStart, shopStart, airport } from './worldData.js';
 import { canBail, canExit, createFlight, HELI, lanes, nearestAircraft, padZ, PLANE, resetFlight, stepBailout, stepFlight, stepAircraftTransfer, takeoffSpeed, useAircraft } from './flight.js';
@@ -72,7 +77,13 @@ async function start() {
   if (entry === 'walls') document.querySelector('.heading a[href="/parkour/"]').href = '/parkour/?walls=1&seed=1';
   const picker = installRunnerPicker(params);
   const trampolines = entry === 'trampolines';
-  const profile = adventureDrill(entry) || (!trampolines && params.get('profile') === 'adventure') ? 'adventure' : 'shooter';
+  const climbing=entry==='climbing' ? climbingWall({layout:params.get('wall')}) : undefined;
+  const updateHolds=climbing && climbingView(scene,grid,climbing);
+  const passages=entry==='passages' ? passageCourse() : undefined;
+  const stage=passages && (passages.stages.find(s=>s.id===params.get('stage')) ?? passages.slot);
+  const passageArt=passages && passageView(scene,grid,passages,stage);
+  const profile = passages || climbing || (!trampolines && params.get('profile')==='explorer') ? 'explorer' :
+    adventureDrill(entry) || (!trampolines && params.get('profile') === 'adventure') ? 'adventure' : 'shooter';
   const unified=entry==='world';
   document.getElementById('free-roam').hidden=unified;
   const atAirfield=unified && params.get('spawn')==='airfield';
@@ -117,12 +128,12 @@ async function start() {
   const team = entry === 'squad' || entry==='market' || roam;
   const arena = team || entry === 'rival';
   const beamFinish = arena && !block && params.get('elimination') === 'beam';
-  const surfaces = block ? block.surfaces : flight ? [] : doors ? [] : lot ? lot.surfaces : arena ? [...duelDecks] : [...studioGround,...practiceSurfaces];
-  const parts = flight ? flight.parts : block ? block.parts : shops && doors ? [...shops.flatMap(shopParts),...doors.panels] :
+  const surfaces = passages ? passages.surfaces : climbing ? climbing.surfaces : block ? block.surfaces : flight ? [] : doors ? [] : lot ? lot.surfaces : arena ? [...duelDecks] : [...studioGround,...practiceSurfaces];
+  const parts = passages ? passages.parts : climbing ? climbing.parts : flight ? flight.parts : block ? block.parts : shops && doors ? [...shops.flatMap(shopParts),...doors.panels] :
     lot ? lot.course.parts : arena ? [...duelParts] : [...courseParts,...practiceParts];
   const duelCamera = arena && !block ? createDuelCamera(cameraSolids) : undefined;
-  const academy = flight || lot || doors ? undefined : buildAcademy(grid,profile);
-  const course = flight || lot || doors ? undefined : createCourse(grid);
+  const academy = passages || climbing || flight || lot || doors ? undefined : buildAcademy(grid,profile);
+  const course = passages || climbing || flight || lot || doors ? undefined : createCourse(grid);
   if(academy && course)scene.add(academy.group,course.group);
   scene.add(floor, new THREE.HemisphereLight(0xd5eaff, 0x9cb6dd, 1.64));
   const sun = new THREE.DirectionalLight(0xfff1d8, 2.8);
@@ -143,7 +154,7 @@ async function start() {
   const carView = lot && (await import('./carPracticeView.js')).createCarPracticeView(scene,actor.model,lot,!!world);
   picker.connect(runnerSwitcher([actor.model, carView?.driver, flightView?.pilot].filter(Boolean), !!lot?.traffic));
   const shopView=shops && doors && (await import('../art/shops.js')).createShopView(scene,grid,shops,doors);
-  const viewParts=shopView ? [...parts.slice(0,-shopView.panels.length),...shopView.panels] : parts;
+  const viewParts=passageArt ? passageArt.cameraParts : shopView ? [...parts.slice(0,-shopView.panels.length),...shopView.panels] : parts;
   const crashParts=flight && parts.slice(0,flight.wreck.first);
   if(flight){
     // Keep the whole city legible from the airfield. Both the 2.8 km
@@ -179,6 +190,8 @@ async function start() {
   const tops=parts.filter(supportsFeet).map(barTop);
   const shoeSurfaces=lot && !block?surfaces:[...surfaces,...tops];
   if (academy && !arena) shoeSurfaces.climbs = surfaces.climbs = climbFaces(parts);
+  if(passages) shoeSurfaces.passages=surfaces.passages;
+  if(climbing) shoeSurfaces.explorer=surfaces.explorer;
   if(block)Object.assign(shoeSurfaces,{faces:block.surfaces.faces});
   const gearView=kit && createRangeView(scene,grid,kit,surfaces);
   const carried=kit && createCarry();
@@ -198,6 +211,8 @@ async function start() {
   if (ascent || corner) { elevation = .26; distance = 5.3; }
   const yard = entry === 'canyon' || entry === 'playground';
   if (yard) { elevation = .28; distance = 5.45; scene.fog.density = .025; }
+  if (passages) { elevation=.16; distance=5.25; scene.fog.density=.031; }
+  if (climbing) { elevation=.065; distance=6.05; }
   if (momentum) { elevation=.25; distance=5.6; }
   if (entry === 'gardens') { elevation = .34; distance = 6.15; }
   if (packed && !drill) elevation=.18;
@@ -229,6 +244,7 @@ async function start() {
     state.z = (target.front + target.back) / 2;
   }
   if (drill) { state.x = drill.x; state.z = drill.z; state.groundY = drill.y; }
+  if (stage && stage!==passages.slot) state.z=stage.front+3.1;
   if (entry === 'ledges') {
     const lip = ascentLedges[0];
     hangAt(state, surfaces.indexOf(lip), lip.x, lip.front, 0, -1, lip.frontY);
@@ -365,7 +381,7 @@ async function start() {
   }
   button('keys').onclick = () => showBindings(!!bindings.hidden);
   const autoHurdle = button('auto-hurdle');
-  autoHurdle.hidden = arena || !!recorder?.replay;
+  autoHurdle.hidden = !!passages || !!climbing || arena || !!recorder?.replay;
   function showHurdleMode() {
     autoHurdle.ariaPressed = String(!!spawn.autoHurdle);
     autoHurdle.querySelector('b').textContent = spawn.autoHurdle ? 'On' : 'Off';
@@ -383,14 +399,22 @@ async function start() {
   let lower = false, reset = false, gardensCleared = 0;
   const rooftop = !!kit && (entry==='traversal' || entry==='vertical' || entry==='roll' || entry==='shoulder');
   const hurdles = entry === 'vault' || entry === 'hurdle';
-  if (entry === 'gardens' || yard || ascent || corner || rooftop || momentum || hurdles)
+  if (passages || climbing || entry === 'gardens' || yard || ascent || corner || rooftop || momentum || hurdles)
     lesson.onpointerdown = () => { if (!momentum || runStage===FINISH || runStage===MISS) reset = true; };
-  if (state.adventureMoves) {
+  if (state.adventureMoves && !climbing && !passages) {
     document.querySelectorAll('[data-adventure]').forEach(el => el.hidden = false);
     button('lower').onclick = () => { lower = true; };
     button('jump').title = 'Jump, vault or release a bar. Release movement and Jump to hang (Space)';
     canvas.setAttribute('aria-label', canvas.getAttribute('aria-label') +
       ' Adventure controls. Jump alongside a wall to run along it. Release movement and Space at a ledge to hang. F lowers to a ledge. A and D shimmy. Jump toward a bar to grab it. W and S swing. Space releases and C drops.');
+  }
+  if (passages) {
+    canvas.setAttribute('aria-label','Passages. Follow the arrows with W. S to back up or brake. A and D steer on the slope. R to retry.');
+  }
+  if (climbing) {
+    document.querySelectorAll('[data-climbing]').forEach(el=>el.hidden=false);
+    button('jump').title='Grab a hold, then steer and press Space to climb';
+    canvas.setAttribute('aria-label','Climbing Studio. Walk to the orange grips. Space to grab. WASD to reach, hold Space to climb. C to drop. R to reset.');
   }
   const handled = /^(Key[WASDCQ]|Arrow(Up|Down|Left|Right)|(Shift|Alt)(Left|Right))$/;
   let jumpRequested = false, vaultRequested = false, crouchRequested = false;
@@ -966,7 +990,7 @@ async function start() {
     const analog = playing && !side && !forward && (pad.autoRun || pad.x !== 0 || pad.forward !== 0);
     if (analog) { side = pad.x; forward = pad.autoRun ? 1 : pad.forward; }
     if(controls?.turnRequested() && !forward && cover && cover.corner>=0)forward=1;
-    const angle = steeringYaw;
+    const angle = state.action===CLIMB ? state.yaw-Math.PI : steeringYaw;
     const manualStrafe = strafeToggle || keys.has('KeyQ') || !!(held & Pad.strafe);
     const aiming = controls?.prepare(playing ? (lot && lot.recoverable(state)>=0?taps & ~Pad.interact:taps) : 0,held,manualStrafe,temporaryOrbit || padOrbit || view!=='follow');
     const armed=!!kit?.selected && !kit.holstered;
@@ -1054,7 +1078,7 @@ async function start() {
     steeringYaw += wallSteering(previous,state)+(kit?.pan ?? 0);
     clock?.tick(previous, state);
     lower = false;
-    if (state.action === LOWER || state.action === HANG || previous.action === LEDGE_JUMP && state.action !== LEDGE_JUMP)
+    if (state.action === CLIMB || state.action === LOWER || state.action === HANG || previous.action === LEDGE_JUMP && state.action !== LEDGE_JUMP)
       steeringYaw = state.yaw - Math.PI;
     crouch.afterStep(state);
     if(trace){
@@ -1069,7 +1093,7 @@ async function start() {
         gardensCleared = advanceGardens(gardensCleared, state.x, state.z, state.groundY);
       if (momentum) runStage = momentumStep(runStage,state);
       const cue = momentum && atMomentumMark(runStage,state.z) ? 'ready' : linkCue(state, entry);
-      const next = momentum ? padCue(momentumCue(runStage,coarse.matches && !pad.active)) :
+      const next = passages ? padCue(passageHint(state,passages,coarse.matches && !pad.active)) : momentum ? padCue(momentumCue(runStage,coarse.matches && !pad.active)) :
         entry==='footwork' && armed ?
         (pad.active ? 'Reverse the left stick. Hold '+pad.labels.strafe+' to aim.' :
           coarse.matches ? 'Reverse the stick. Tap Aim to zoom.' : 'Switch D to A. Hold Shift to sprint or Q to aim.') :
@@ -1078,6 +1102,8 @@ async function start() {
       const face = faceAt(surfaces,state.face);
       const panel = isWallPanel(face) ? face.panel : canyonWalls.indexOf(face);
       const kick = state.action === WALL && panel >= 0 && panel < 2 && state.actionTime >= .14;
+      if (passages) lesson.classList.toggle('retry',coarse.matches && state.groundY+state.y<.1);
+      if (climbing) lesson.classList.toggle('retry',coarse.matches && !state.y && !state.action && state.groundY>0);
       if (yard) lesson.classList.toggle('retry',coarse.matches && !state.y && (!state.groundY || -state.z>=yardFinish));
       if (momentum) lesson.classList.toggle('retry',coarse.matches && (runStage===FINISH || runStage===MISS));
       if (rooftop || hurdles) lesson.classList.toggle('retry',coarse.matches && next==='Tap to retry');
@@ -1090,7 +1116,7 @@ async function start() {
     } else if(!flight && !lot && !doors)lesson.hidden = true;
     vaultButton.hidden = !state.stepVaultReady || pad.active;
     const actionLabel = state.action === HANG && (Math.abs(side) > .5 || forward < -.5) ? 'Jump' :
-      state.action === HANG || state.climbFace >= 0 || state.climbReady || catching ? 'Climb' :
+      state.action === CLIMB || state.action === HANG || state.climbFace >= 0 || state.climbReady || catching ? 'Climb' :
       state.vaultReady || (pad.active && padStep && state.stepVaultReady) ? 'Vault' : 'Jump';
     if (jumpButton.textContent !== actionLabel) jumpButton.textContent = actionLabel;
     jumpRequested = vaultRequested = crouchRequested = false;
@@ -1522,6 +1548,7 @@ async function start() {
         shoeSurfaces[n++]=p;
       shoeSurfaces.length=n;
     }
+    updateHolds?.(display);
     actor.pose(display, simulationDt, shoeSurfaces, driving() || lot?.down || flight?.bailed || flight?.dead?undefined:carried,reaction);
     const canopy=flightView?.parachute.fill ?? 0;
     // Let the legs swing down before landing. Canopy tension still owns the harness.
@@ -1543,7 +1570,7 @@ async function start() {
     const sight=carried && !driving() && !inspecting && view==='follow' ?
       Math.max(zoom,THREE.MathUtils.smoothstep(carried.ready,0,1)) : 0;
     controls?.render(inspecting || view!=='follow',comparison && !!npc);
-    if (inspecting && (display.action === HANG || display.action === WALL || display.climbFace >= 0)) {
+    if (inspecting && (display.action === CLIMB || display.action === HANG || display.action === WALL || display.climbFace >= 0)) {
       // Stay on the outside of the supporting face. Orbiting through it
       // collapses the camera boom into the runner during a jump or shimmy.
       const outward = Math.atan2(-display.nx, -display.nz);
@@ -1580,6 +1607,11 @@ async function start() {
       followAngle += Math.atan2(Math.sin(target-followAngle),Math.cos(target-followAngle))*weight;
     }
     if (view === 'follow' && !inspecting) followAngle += wallLook(display,distance);
+    const section=passages?.stages[display.passage-1];
+    if (passageArt && !inspecting) {
+      if(view==='side')followAngle=Math.PI*.5;
+      else if(!reducedMotion.matches)followAngle+=passageArt.angle(display);
+    }
     const targetAngle = inspecting ? orbitYaw : followAngle;
     const delta = Math.atan2(Math.sin(targetAngle - viewAngle), Math.cos(targetAngle - viewAngle));
     const cameraBlend = 1 - Math.exp(-12 * dt);
@@ -1599,13 +1631,21 @@ async function start() {
       1-THREE.MathUtils.smoothstep(Math.hypot(display.x-hatch.x,display.z-hatch.z),1.7,3.8) : 0;
     const underHatch = reducedMotion.matches ? 0 :
       hatchView * (1-THREE.MathUtils.smoothstep(display.groundY+display.y,1.6,3.6));
-    const pitch = inspecting ? orbitPitch : THREE.MathUtils.lerp(Math.max(-.045,elevation+lift,launchView*.61)-.33*underHatch,carried?.pitch ?? focusPitch(elevation),sight);
+    const passagePitch=section && !reducedMotion.matches ? display.passageMix *
+      (section.type===DESCENT ? .37 : section.type===CRAWL || section.type===DUCK ? -.13 : 0) : 0;
+    const pitch = inspecting ? orbitPitch : THREE.MathUtils.lerp(Math.max(-.045,elevation+lift+passagePitch,launchView*.61)-.33*underHatch,carried?.pitch ?? focusPitch(elevation),sight);
     viewPitch += (pitch-viewPitch)*THREE.MathUtils.lerp(cameraBlend,1,sight);
     const jumpCarry = display.vaultTime < 0.24 && display.vaultJumpTime > 0
       ? jumpHeight(display.vaultJumpTime + display.vaultTime) * (1 - THREE.MathUtils.smoothstep(display.vaultTime, 0, 0.24))
       : jumpHeight(display.jumpTime);
     const lower = (STANDING_HEIGHT - bodyHeight(display.crouch)) * 0.54 + 0.11 * crouchBlend(display.slide);
     focus.set(display.x, 0.93 + display.groundY + display.y - Math.min(display.y, jumpCarry) * 0.48 - lower, display.z);
+    if(section?.type===CRAWL)focus.y-=.14*display.passageMix;
+    if (climbing && view==='follow' && !inspecting) {
+      // Keep the next two holds visible above the leading hand.
+      const roof=climbing.cap.y+climbing.cap.h;
+      focus.y+=(climbing.layout==='max' ? .77 : .40)*(1-THREE.MathUtils.smoothstep(display.groundY+display.y,roof-1.45,roof));
+    }
     if(flight){
       focus.y+=(world?2.45:2.15)*canopy;
       if(flight.dead)focus.y-=.75*THREE.MathUtils.smoothstep(reaction.fall,0,.7);
@@ -1719,7 +1759,7 @@ async function start() {
     if(duelCamera){
       boom=duelCamera.solve(focus,eye,display.x,display.z,desired,zoom,dt);
     }else{
-      let clearDistance=viewDistance(focus.x,focus.y,focus.z,eye.x,eye.y,eye.z,Math.min(desired,aboveFloor),viewParts,surfaces,!!doors || !!flight);
+      let clearDistance=viewDistance(focus.x,focus.y,focus.z,eye.x,eye.y,eye.z,Math.min(desired,aboveFloor),viewParts,surfaces,!!passages || !!climbing || !!doors || !!flight);
       if(hatchView && !sight && !reducedMotion.matches && insidePart(hatch,focus.x,focus.z)){
         // Ease inside the opposite rim before it can hide the hands or
         // force the camera to jump forward on the first frame of contact.
@@ -1750,6 +1790,7 @@ async function start() {
     // An axial kick keeps the aim point and wall clearance intact.
     const recoil=carried && view==='follow' && !inspecting && !reducedMotion.matches ? carried.recoil : 0;
     camera.position.copy(focus).addScaledVector(eye, boom-Math.min(boom*.07,.35*Math.max(0,recoil)));
+    passageArt?.update(display,focus,camera.position,dt);
     academy?.updateView(display, camera.position);
     if (gearView && carried) {
       gearView.update(accumulated/STEP,display.x,display.z,camera.position);
