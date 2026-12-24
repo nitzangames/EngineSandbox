@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { turnLift, TURN_END } from './wallTurn.js';
 import { CLIMB_GRIP_INSET, GRIP_MARGIN, MAX_CLIMB_RISE, VAULT_END } from './vault.js';
 import { JUMP_END, JUMP_FLIGHT, JUMP_LOAD, LANDING_LOOKAHEAD } from './jump.js';
-import { balancingAfterJump, ROLL, SHOULDER, HARD, SOFT, PRECISION, STUMBLE, WALL, UP, SWING, WALL_STRIDE, wallLift } from './traversal.js';
+import { balancingAfterJump, ROLL, SHOULDER, HARD, DEEP, SOFT, PRECISION, STUMBLE, WALL, UP, SWING, WALL_STRIDE, wallLift } from './traversal.js';
 
 const ease = THREE.MathUtils.smootherstep;
 
@@ -57,7 +57,7 @@ export function createParkourPose(
   legs,
   tip,
   place,
-  { reach, brace, gripBar, climbWrist, orientShoe, rollArm, rollPalm }
+  { arms, palms, reachFree: reach, brace, gripBar, climbWrist, orientShoe, rollArm, rollPalm }
 ) {
   const across = new THREE.Vector3(),
     forward = new THREE.Vector3(),
@@ -147,15 +147,20 @@ export function createParkourPose(
     // Absorb the impact over the supporting shoe without folding the
     // trailing knee into the ground during its passing step.
     weight *= 1 - landingStride(w) * (kind === STUMBLE ? .48 : .23);
-    const dip = weight * (kind === SOFT ? 0.119 : kind === STUMBLE ? 0.32 : kind === PRECISION ? 0.28 : 0.48);
+    // Fold through the hips so the hands can carry the load.
+    // Keep both shoes on the ground and let the chest settle between the arms.
+    const brace = kind === HARD || kind === DEEP ? ease(weight, .18, 1) : 0;
+    const compress = brace * (1 - ease(w.impactTime / w.impactDuration,.28,.69));
+    const depth = kind === SOFT ? .119 : kind === STUMBLE ? .32 : kind === PRECISION ? .28 : .48;
+    const dip = depth * weight + .045 * brace + .018 * compress;
     pelvis.position.y -= dip;
     pelvis.position.z -= dip * 0.19;
     const twist = kind === STUMBLE ? -0.26 : 0.08;
     tip(pelvis, forward, twist * weight * 0.56);
-    tip(pelvis, across, dip * 0.84);
-    tip(spine, across, dip * 1.05);
+    tip(pelvis, across, dip * .84 + .39 * brace);
+    tip(spine, across, dip * 1.05 + .15 * brace);
     tip(chest, across, dip * 0.41);
-    tip(neck, across, dip * -0.68);
+    tip(neck, across, dip * -.68 - .25 * brace);
     tip(head, across, dip * -0.44);
     for (let i = 0; i < 2; i++) {
       const f = legs[i], side = i ? -1 : 1;
@@ -166,10 +171,12 @@ export function createParkourPose(
         tip(shoulders[i], across, weight * (kind === STUMBLE ? -0.85 + side * 0.44 : -0.18));
       } else {
         const plant = i === 0 || kind === HARD;
-        target.set(w.x, w.groundY + (plant ? .048 : .54), w.z)
-          .addScaledVector(across, side * 0.27)
-          .addScaledVector(forward, .43);
-        reach(i, w.yaw, target, weight, -.1, plant ? w : undefined);
+        // For the one-handed catch, sweep the other arm outside the
+        // knee to counterbalance the forward pitch of the chest.
+        target.set(w.x, w.groundY + (plant ? palms[i].thickness : .50), w.z)
+          .addScaledVector(across, side * (plant ? .315 : .54))
+          .addScaledVector(forward, plant ? (i ? .48 : .525) : .025);
+        reach(i, w.yaw, target, weight, plant ? -.1 : -.7, plant ? w : undefined);
       }
     }
   }
@@ -334,7 +341,10 @@ export function createParkourPose(
       for (let i = 0; i < 2; i++) {
         const side = i ? -1 : 1;
         tip(shoulders[i], forward, side * balance * (1.11 + side * 0.12 * sway) + .26 * counter);
-        tip(elbows[i], across, 0.27 * balance);
+        // The hinge follows the upper arm as the shoulders open.
+        arms[i].align();
+        const flex = .15 + side * .06 * Math.sin(w.phase * Math.PI * 2 - .55);
+        elbows[i].quaternion.premultiply(parent.setFromAxisAngle(arms[i].hinge, flex * balance));
         if (w.balance && !beamStance && !w.y) {
           const f = legs[i];
           f.ankle.getWorldPosition(f.target);
@@ -343,6 +353,29 @@ export function createParkourPose(
           place(f, balance, w.yaw);
         }
       }
+    }
+  }
+
+  // Carry the shape of the arc through release. Lead with one knee,
+  // then open the arms to absorb the drop or gather for the next grip.
+  function leaveBar(w, weight) {
+    const spread = 1 - ease(w.gripLock, .05, .49);
+    const land = ease(-w.verticalVelocity,1.1,3) * (1 - ease(w.y,.10,1.45));
+    const tuck = (1 - land) * weight;
+    const turn = (1 - spread) * w.swingAngle * weight;
+    tip(pelvis,across,-.38*turn);
+    tip(spine,across,.20*turn+.16*weight);
+    tip(neck,across,.18*turn+.08*weight);
+    for (let i=0;i<2;i++) {
+      const side=i ? -1 : 1, leg=legs[i];
+      tip(leg.hip,across,-(.47+side*.33)*tuck-.22*land*weight);
+      tip(leg.knee,across,(.65-side*.12)*tuck+.28*land*weight);
+      tip(leg.ankle,across,.14*tuck);
+      shoulders[i].getWorldPosition(target);
+      target.addScaledVector(across,side*(.20+.245*spread))
+        .addScaledVector(forward,.16-.15*side-.16*turn);
+      target.y += .34-.52*spread-.07*side;
+      reach(i,w.yaw,target,weight,-.85);
     }
   }
 
@@ -357,6 +390,10 @@ export function createParkourPose(
         fitLanding(w);
         return;
       }
+    }
+    if (w.barFlight && !w.action && w.y > 0) {
+      leaveBar(w, 1 - ease(w.barReach,0,.90));
+      if (!w.barReach) return;
     }
     if (w.barReach > 0 && !w.action && w.y > 0) {
       // Look and reach into a real target before the wrists take the load.
@@ -378,14 +415,19 @@ export function createParkourPose(
       const blend = w.swingBlend;
       const effort = Math.min(1, Math.hypot(w.swingAngle, w.swingRate / 3));
       tip(pelvis, across, -w.swingAngle * 0.78 * blend);
-      tip(spine, across, w.swingAngle * 0.22 * blend);
-      tip(neck, across, w.swingAngle * 0.56 * blend);
+      // When the pendulum settles, let the ribcage and hanging legs
+      // continue to move underneath the locked hands.
+      const rest = 1 - ease(effort, .05, .42);
+      const breath = .022 * Math.sin(w.actionTime * 2.85) * rest;
+      tip(spine, across, (w.swingAngle * .22 + breath) * blend);
+      tip(neck, across, (w.swingAngle * .56 - breath) * blend);
       gripBar(w, blend);
       for (let i = 0; i < 2; i++) {
         // Lead with the feet, tuck on the return, and relax both knees at rest.
         const hip = 0.12 + 0.58 * effort + 0.63 * w.swingAngle + 0.2 * w.swingPump + 0.08 * i;
         const knee = 0.26 + 0.82 * effort - 0.55 * w.swingAngle - 0.13 * w.swingPump;
-        tip(legs[i].hip, across, -hip * blend);
+        const trail = .035 * Math.sin(w.actionTime * 3.2 - i*1.6) * rest;
+        tip(legs[i].hip, across, -(hip + trail) * blend);
         tip(legs[i].knee, across, knee * blend);
       }
       return;
@@ -415,14 +457,14 @@ export function createParkourPose(
         const side = i ? -1 : 1,
           wave = w.wallTurn ? Math.cos(stepPhase) : side * Math.sin(cycle);
         if (up || w.wallLean === side) {
-          target.set(w.x, w.groundY + w.y + (up ? 1.52 + wave * 0.2 : 1.14), w.z);
+          target.set(w.x, w.groundY + w.y + (up ? 1.52 + wave * 0.2 : 1.31), w.z);
           // The fingertips lead the wrist until the palm turns onto the wall.
-          const braceDistance = 0.389 - .07 * free - (up ? .095 * (1 - ease(blend, .65, 1)) : 0);
+          const braceDistance = 0.389 - .07 * free - (up ? .095 : .083) * (1 - ease(blend, .64, 1));
           target.x += w.nx * braceDistance;
           target.z += w.nz * braceDistance;
           if (up) target.addScaledVector(across, 0.26 * side);
           else {
-            target.addScaledVector(forward, .08 + wave * .13 + .14 * free);
+            target.addScaledVector(forward, .08 + wave * .13 + .14 * free + .20 * (1-ease(blend,.35,1)));
             target.y += .11 * free;
           }
           brace(i, w.yaw, w.nx, w.nz, target, blend * (1 - .6 * free));
