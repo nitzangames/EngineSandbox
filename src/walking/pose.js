@@ -1101,7 +1101,7 @@ function createGroundedPose(model, mixer,
   let transitionZ = 0, previousZ = 0, transitionDuration = .14;
   let transition = 0, lastAction = 0, wasFlying = false, oldGround = 0, transitionY = 0, blockPlanted = false;
   let lastVaultTime = VAULT_END, lastFeet = NaN, catchRoot = 0, blendingCatch = false;
-  const fallPose=face ? createFallPose(model,face,pelvis,spine,chest,neck,head,upperArms,legs,traversalPose.seat) : null;
+  const fallPose=face?.isSkinnedMesh ? createFallPose(model,face,pelvis,spine,chest,neck,head,upperArms,legs,traversalPose.seat) : null;
   let resting=false;
   function pose(state, dt, surfaces = flatGround, equipment, hit) {
     if(resting && hit?.fall===SETTLED)return;
@@ -1236,7 +1236,7 @@ function createGroundedPose(model, mixer,
       tipAround(neck,vertical,-.56*hit.turn);
     }
     if (equipment) carry.solve(state,equipment,hit?.fall);
-    if(hit?.fall && face){
+    if(hit?.fall && fallPose){
       fallPose(state,hit);
       carry.frame.tokenSize=0;
     }
