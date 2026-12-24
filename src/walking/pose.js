@@ -3,7 +3,7 @@ import { passageHands } from './passageHands.js';
 import { createPassagePose } from './passagePose.js';
 import { PASSAGE } from './passages.js';
 import { CLIMB } from './explorer.js';
-import { balancingAfterJump, SWING, UP, REACH, HANG, LEDGE_JUMP, PRECISION, SHOULDER } from './traversal.js';
+import { balancingAfterJump, SWING, UP, REACH, HANG, LEDGE_JUMP, PRECISION, SHOULDER, HARD } from './traversal.js';
 import { createFallPose } from './combatPose.js';
 import { SETTLED } from './reaction.js';
 import { createParkourPose, impactWeight, landingStride } from './parkourPose.js';
@@ -1257,12 +1257,28 @@ function createGroundedPose(model, mixer,
       tipAround(neck,rightAxis,-.14*tuck);
     }
     if (transition > 0) {
-      transition = Math.max(0,transition - dt/transitionDuration);
-      const blend = crouchBlend(transition);
+      // On a hard drop the legs are already moving down at touchdown.
+      // Preserve that speed into the fold and seat the incoming soles.
+      const bracing = state.impact === HARD;
+      transition = bracing ? Math.max(0, 1 - state.impactTime/transitionDuration)
+        : Math.max(0,transition - dt/transitionDuration);
+      const blend = bracing ? transition ** 3 : crouchBlend(transition);
       model.position.z += transitionZ*blend;
       model.position.y += (oldGround+transitionY-model.position.y)*blend;
       pelvis.position.lerp(outgoingHip,blend);
       for (let i=0;i<joints.length;i++) joints[i].quaternion.slerp(outgoingPose[i],blend);
+      if (bracing) {
+        if (airSoles[0] && airSoles[1]) {
+          model.position.y += state.groundY + state.y + .004 - Math.min(airSoles[0](), airSoles[1]());
+        }
+        // Joint interpolation can skew a bent hinge while the forearm
+        // turns over. Keep the displayed palm as the target of the roll.
+        for (let i = 0; i < 2; i++) {
+          hands[i].getWorldQuaternion(world);
+          arms[i].align();
+          arms[i].turn(world,1);
+        }
+      }
     }
     if (state.action === PASSAGE) passagePose(state,surfaces.passages[state.passage-1]);
     else if (state.action === CLIMB) vault.explorer(state, surfaces.explorer.holds);

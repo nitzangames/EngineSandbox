@@ -98,20 +98,35 @@ test('bar grip survives both reversals and rest without folding a wrist or openi
   }
 });
 
-test('both hands take weight on a hard landing while the chest rises', () => {
+test('both hands take weight on a hard landing while the chest rises', t => {
   for (const { actor, mesh, arms, name } of rigs) {
     const w = start('hard'), p = new Vector3();
+    const head = actor.model.getObjectByName(name === 'humanoid' ? 'Head' : 'head');
+    const chest = actor.model.getObjectByName(name === 'humanoid' ? 'Chest' : 'chest');
     const anchors = arms.map(() => new Vector3());
     actor.releaseContacts();
-    let frames = 0;
-    for (let frame = 0; frame < 200; frame++) {
+    let frames = 0, prevY, peakDrop = 0, lowChest, lowHead, lift = 0, rise = 0;
+    for (let frame = 0; frame < 210; frame++) {
       stepWalker(w,0,-1,STEP,'run',false,Math.PI,false,practiceParts,practiceSurfaces);
       actor.pose(w,STEP,practiceSurfaces);
+      if (w.impact !== HARD) continue;
       const phase = w.impactTime / w.impactDuration;
-      if (w.impact !== HARD || phase < .19 || phase > .56) continue;
       actor.model.updateMatrixWorld(true);
+      // The release and first few frames of contact stress the wrist
+      // more than the fully loaded hold.
+      for (const arm of arms) checkArm(arm,1.04);
+      const y = head.getWorldPosition(p).y;
+      if (prevY != null) peakDrop = Math.max(peakDrop,prevY-y);
+      prevY = y;
+      if (phase < .19 || phase > .56) continue;
+      const chestY = chest.getWorldPosition(p).y;
+      if (!frames) {
+        lowChest = chestY;
+        lowHead = y;
+      }
+      lift = y - lowHead;
+      rise = chestY - lowChest;
       for (const [j,arm] of arms.entries()) {
-        checkArm(arm,1.15);
         arm.hand.getWorldPosition(p);
         if (!frames) anchors[j].copy(p);
         assert.ok(anchors[j].distanceTo(p) < .005, arm.hand.name + ' slid on the ground');
@@ -125,6 +140,10 @@ test('both hands take weight on a hard landing while the chest rises', () => {
       frames++;
     }
     assert.ok(frames > 20,name + ' missed the braced landing');
+    assert.ok(peakDrop < .18, name + ' snapped into the landing');
+    assert.ok(rise > .015 && lift > rise + .015, name + ' froze over the planted hands');
+    t.diagnostic(name + ' at 60 Hz, peak head drop ' + Math.round(1000*peakDrop) +
+      ' mm, lift before releasing hands ' + Math.round(1000*lift) + ' mm');
   }
 });
 

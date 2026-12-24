@@ -42,7 +42,13 @@ export function impactWeight(w) {
     // of the roll and open the hips as the leading heel comes back down.
     return THREE.MathUtils.smoothstep(t, -.12, .32) * (1 - THREE.MathUtils.smoothstep(t, .66, 1));
   }
-  return ease(t, 0, w.impact === HARD ? 0.13 : 0.24) * (1 - ease(t, w.impact === HARD ? 0.59 : 0.72, 1));
+  if (w.impact === HARD) {
+    // The incoming pose already eases out of flight. Start absorbing
+    // immediately instead of easing into the same contact a second time.
+    const load = Math.sqrt(1 - Math.max(0, 1 - t / .16) ** 2);
+    return load * (1 - THREE.MathUtils.smoothstep(t,.57,1));
+  }
+  return ease(t, 0, .24) * (1 - ease(t, .72, 1));
 }
 
 export function createParkourPose(
@@ -149,8 +155,12 @@ export function createParkourPose(
     weight *= 1 - landingStride(w) * (kind === STUMBLE ? .48 : .23);
     // Fold through the hips so the hands can carry the load.
     // Keep both shoes on the ground and let the chest settle between the arms.
-    const brace = kind === HARD || kind === DEEP ? ease(weight, .18, 1) : 0;
-    const compress = brace * (1 - ease(w.impactTime / w.impactDuration,.28,.69));
+    const phase = w.impactTime / w.impactDuration;
+    const brace = kind === HARD ? weight : kind === DEEP ? ease(weight, .18, 1) : 0;
+    const compress = brace * (1 - ease(phase,.145,.48));
+    // Let the chin follow the ribs down, then look ahead while the
+    // elbows are still taking weight. Release the palms after this lift.
+    const look = brace * (.19 * ease(phase,.23,.58) - .115 * ease(phase,.07,.19) * (1 - ease(phase,.19,.38)));
     const depth = kind === SOFT ? .119 : kind === STUMBLE ? .32 : kind === PRECISION ? .28 : .48;
     const dip = depth * weight + .045 * brace + .018 * compress;
     pelvis.position.y -= dip;
@@ -160,8 +170,8 @@ export function createParkourPose(
     tip(pelvis, across, dip * .84 + .39 * brace);
     tip(spine, across, dip * 1.05 + .15 * brace);
     tip(chest, across, dip * 0.41);
-    tip(neck, across, dip * -.68 - .25 * brace);
-    tip(head, across, dip * -0.44);
+    tip(neck, across, dip * -.68 - .25 * brace - .58 * look);
+    tip(head, across, dip * -0.44 - .42 * look);
     for (let i = 0; i < 2; i++) {
       const f = legs[i], side = i ? -1 : 1;
       place(f, weight, w.yaw + side * 0.22 * weight);
@@ -307,16 +317,19 @@ export function createParkourPose(
   // into a staggered brace instead of pedalling all the way down.
   function stepOff(w, t, weight, prepare) {
     const sway = Math.sin(4.9*t);
+    // Close the wide balancing reach on the way down. On a high drop
+    // the elbows come in before the legs take the impact.
+    const gather = ease(w.fall,6,8.5) * (1 - ease(w.y,.1,1.95));
     tip(chest,forward,.11*sway*weight);
     tip(neck,forward,-.08*sway*weight);
     tip(head,across,.17*weight*(1-prepare));
     for (let i=0;i<2;i++) {
       const side = i ? -1 : 1, foot = legs[i];
-      const reachOut = side*Math.sin(4.9*t+.42);
+      const reachOut = side*Math.sin(4.9*t+.42)*(1-.8*gather);
       shoulders[i].getWorldPosition(target);
-      target.addScaledVector(across,side*(.46+.04*reachOut))
+      target.addScaledVector(across,side*(.46+.04*reachOut-.24*gather))
         .addScaledVector(forward,.13-.14*reachOut+.12*prepare);
-      target.y += .16*reachOut-.16*prepare;
+      target.y += .16*reachOut-.16*prepare-.235*gather;
       reach(i,w.yaw,target,weight,-.75);
       const fold = side*Math.sin(4.9*t-.85)*(1-prepare);
       target.set(w.x,model.position.y+.23+.095*fold-.09*prepare,w.z)

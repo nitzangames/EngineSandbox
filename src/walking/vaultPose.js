@@ -1125,7 +1125,9 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     if (!blend) return;
     reach(i, yaw, point, blend, guide);
     arms[i].align();
-    if (flat) orientPalm(flat,i,blend);
+    // The forearm can follow the fingers once the hand leaves the floor.
+    // Holding the palm flat through the whole lift folds the wrist back.
+    if (flat) orientPalm(flat,i,blend ** 3);
   }
   function rollArm(i, w, point, blend) {
     across.set(Math.cos(w.yaw),0,-Math.sin(w.yaw)); forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
