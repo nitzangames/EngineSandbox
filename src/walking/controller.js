@@ -3,15 +3,16 @@ export { STEP, createWalker } from './walkerData.js';
 import { approachingWallInJump, MAX_WALL_RISE, WALL_OFFSET, balancingAfterJump, clearPath, stepTraversal, keepGrip, land, runningRoll, floorInfo, GRIP_TIME, LOWER, LEDGE_JUMP, SWING, SOFT, PRECISION, ROLL, ROLL_DRAG, SHOULDER, HARD, DEEP, STUMBLE } from './traversal.js';
 import { clearDeckFace, flatGround, groundAt, isBeam, jumpSupportAhead, padContact, parapetAhead, sweepGround, uphillTakeoff } from './ground.js';
 import { CROUCH_HEIGHT, HEAD_RADIUS, RADIUS, STANDING_HEIGHT, allowedTravel, barSupport, bodyHeight, crouchBlend, insidePart, roomToStand } from './course.js';
-import { VAULT_END, VAULT_TOUCHDOWN, MIN_CLIMB_RISE, CLIMB_ONTO, CLIMB_OVER, climbDuration, climbPhase, vaultDuration, HAND_VAULT, RUNNING_PLANT, STEP_VAULT, STAIR_MANTLE, advanceVault, SPRINT_HURDLE, WINDOW_VAULT, checkWindowVault, startSprintHurdle, canCarryOntoDeck, checkVault, checkClimb, checkLedge } from './vault.js';
+import { VAULT_END, VAULT_TOUCHDOWN, MIN_CLIMB_RISE, CLIMB_ONTO, CLIMB_OVER, climbDuration, climbPhase, vaultDuration, HAND_VAULT, RUNNING_PLANT, STEP_VAULT, STAIR_MANTLE, WALL_PULL, advanceVault, SPRINT_HURDLE, WINDOW_VAULT, checkWindowVault, startSprintHurdle, canCarryOntoDeck, checkVault, checkClimb, checkLedge } from './vault.js';
 import { anticipateLanding, beginFlight, steerJump, sprintEdge, pushFromDeck, overheadReach, HIGH_JUMP_RISE, JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_FLIGHT, LANDING_LOOKAHEAD, REBOUND_CONTACT, REBOUND_LOAD, LANDING_BUFFER, RECEIVING_STEP, FROM_LANDING, FROM_STRIDE, COMBAT_LOAD, COMBAT_FLIGHT, EDGE_FLIGHT, EDGE_GRACE, ROLL_BUFFER, SLIDE_LOAD } from './jump.js';
 import { beginCut, clearFootwork, pivot, releaseFootwork, transferWeight } from './footwork.js';
+import { advanceHighClimb, checkHighClimb } from './highClimb.js';
 
-// Mean planted toe travel over a mid-stance quarter of the retargeted cycle
-// is 0.36 m. Drive its playback with the distance actually walked.
+// The movement generator uses these contact windows and stride lengths.
+// Drive the cycle by the distance actually walked.
 export const STRIDE = 1.44;
 export const WALK_CONTACT = { left: 0.12, right: 0.64, duration: 0.37 };
-// Left and right support in CMU 35/17, aligned to the walking cycle.
+// Align left and right support across changes of gait.
 export const JOG_CONTACT = { left: 0.075, right: 0.57, duration: 0.335 };
 export const JOG_STRIDE = 2.07;
 export const JOG_SPEED = 2.75;
@@ -21,14 +22,14 @@ export const CAPTURE_SPEED = 4.15;
 export const RUN_SPEED = 5.7;
 export const STEP_PUSH_SPEED = 2.15;
 export const SPRINT_STRIDE = 3.06;
-// Beyond the captured run, lengthen the step as well as increasing cadence.
+// Beyond the animated run, lengthen the step as well as increasing cadence.
 // The pose uses this same scale for the supporting foot's travel.
 export function runStride(speed) {
   const t = Math.max(0, Math.min(1, (speed - CAPTURE_SPEED) / (RUN_SPEED - CAPTURE_SPEED)));
   return RUN_STRIDE + t * (SPRINT_STRIDE - RUN_STRIDE);
 }
 export const STEP_CONTACT = { left: 0.14, right: 0.64, duration: 0.33 };
-// Planted toe displacement measured on the retargeted directional captures.
+// Travel per directional cycle, in metres.
 const LEFT_STRIDE = 0.82, RIGHT_STRIDE = 0.69, BACK_STRIDE = 0.97;
 
 // Sole clearance during the two short transfers between supporting feet.
@@ -144,7 +145,7 @@ export function interpolateWalker(previous, current, alpha, display) {
   display.cutZ=current.cutZ;
   if (current.vaultTime < previous.vaultTime && current.action !== LOWER && previous.vaultTime === VAULT_END) {
     for (const key of vaultFields) display[key] = current[key];
-    display.vaultTime = current.wallRise ? current.vaultTime : current.vaultTime * alpha;
+    display.vaultTime = current.wallRise || previous.climbFace >= 0 ? current.vaultTime : current.vaultTime * alpha;
   }
   if (previous.action === LEDGE_JUMP && current.action !== LEDGE_JUMP) {
     // The body moves continuously across contact. The grip belongs to
@@ -186,6 +187,9 @@ export function interpolateWalker(previous, current, alpha, display) {
     display.turnAngle = current.turnAngle;
   }
   display.wallRise = current.wallRise;
+  display.climbFace = current.climbFace;
+  if (current.climbFace >= 0) display.gripY = current.gripY;
+  if (previous.climbFace >= 0 && current.climbFace < 0) display.wallBlend = 0;
   display.wallShift = current.wallShift;
   display.face = current.face;
   display.wallLean = current.wallLean;
@@ -401,7 +405,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   w.followingSprint = 0;
   if (w.vaultTime === VAULT_END || w.action) {
     w.movingClimb = 0;
-    if (w.vaultStyle === SPRINT_HURDLE || w.vaultStyle === WINDOW_VAULT || w.vaultStyle === STAIR_MANTLE) w.vaultStyle = 0;
+    if (w.vaultStyle === SPRINT_HURDLE || w.vaultStyle === WINDOW_VAULT || w.vaultStyle === STAIR_MANTLE || w.vaultStyle === WALL_PULL) w.vaultStyle = 0;
   }
   if (w.action || w.vaultTime < VAULT_END) w.cornerStride = 0;
   if (!w.y || w.action || w.vaultTime < VAULT_END) w.airSpeed = -1;
@@ -454,6 +458,12 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
     } else w.queuedLedgeY = 0;
   }
   w.jumpBuffer = Math.max(0, w.jumpBuffer - dt);
+  if (w.climbFace >= 0) {
+    advanceHighClimb(w,inputX,inputZ,dt,pace === 'run',jumpHeld,crouchHeld || lower,course,surfaces);
+    return;
+  }
+  // Adventure advances its own release clock in stepTraversal.
+  if (!w.adventureMoves && w.gripLock && (!w.y || !jumpHeld)) w.gripLock = Math.max(0, w.gripLock-dt);
   if (w.adventureMoves && stepTraversal(w,inputX,inputZ,dt,traversalYaw,jumpPressed,crouchPressed,lower,course,surfaces,jumpHeld)) {
     if (forwardMantle && !w.action && w.wallRise && w.vaultTime < VAULT_END) {
       const target = mantlePace(w,inputX,inputZ,pace);
@@ -696,6 +706,18 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   w.climbReady = Number(canTakeOff && ((windowVault && w.speed < .1) || climb || ascent === CLIMB_ONTO) && !action);
   w.vaultReady = Number(canTakeOff && !w.climbReady && (rail || ascent === HAND_VAULT) && !commit);
   w.stepVaultReady = Number(canTakeOff && ascent === STEP_VAULT && !action);
+  if (surfaces.climbs && !rail && !climb && !ascent && freeHands && !inCover && !crouchHeld &&
+      !lower && !w.crouch && !w.slide && !w.impact && !w.launchPad && !w.barFlight && !w.wallKick &&
+      w.verticalVelocity > -7) {
+    const reach = action || jumpHeld || (intent > .1 && w.jumpTime < JUMP_LAND);
+    if ((canTakeOff || reach) && checkHighClimb(w,inputX,inputZ,course,surfaces,reach)) {
+      if (reach) {
+        advanceHighClimb(w,inputX,inputZ,dt,pace === 'run',jumpHeld,false,course,surfaces);
+        return;
+      }
+      w.climbReady = 1;
+    }
+  }
   if (commit) {
     if (rail || climb || ascent === CLIMB_ONTO || ascent === HAND_VAULT || (ascent === STEP_VAULT && w.vaultTime < VAULT_END)) {
       w.launchPad = 0;
@@ -1163,7 +1185,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   const intendedSide=w.cutFoot ? inputX*Math.cos(w.yaw)-inputZ*Math.sin(w.yaw) : 0;
   const clipStride = facingYaw === undefined ? frontStride : directionalStride(w, frontStride, dt, adventure,intendedSide);
   // Extend the contact distance for a full-speed armed sidestep. Simply
-  // speeding up the short walking capture produced four cycles per second.
+  // speeding up the short walking cycle produced four cycles per second.
   const stride = armed ? Math.max(clipStride, Math.min(1.48,nextSpeed / 2.14)) : clipStride;
   const travel = grounded ? distance : Math.max(distance, Math.abs(turn) * 0.26);
   // A tucked pivot trades feet once. Feeding the full yaw arc into a
@@ -1174,7 +1196,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   const phaseStep=armed && grounded ? Math.min(rawStep,dt*2.25) : rawStep;
   if (oldTime <= JUMP_LOAD && w.jumpTime > JUMP_LOAD) {
     // The free leg reaches for the next contact. Legacy tapes always used
-    // the left leg for both ends of the captured jump.
+    // the left leg for both ends of the animated jump.
     const contact = landingPhase(w);
     const duration = w.airDuration || JUMP_FLIGHT;
     const nextContact = Math.round(w.phase + phaseStep / dt * duration - contact) + contact;

@@ -45,7 +45,7 @@ export async function createPreview(runner) {
   let tick = 0;
   const aim = new THREE.Vector3();
   const color = new THREE.Color(bg);
-  const mesh = actor.model.getObjectByName('casual-walker');
+  const mesh = actor.model.getObjectByName('studio-runner');
   return function render(frame, face) {
     const card = frame < 0;
     const t = Math.max(0, frame / 30);

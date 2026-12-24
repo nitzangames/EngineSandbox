@@ -18,6 +18,7 @@ await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome',headless:true});
 async function record(name) {
   const ledge = name === 'ledge', ascent = name === 'ascent', corner = name === 'corner';
+  const climb = name === 'ladder' || name === 'high-wall';
   const dir=name==='yard-swings' ? -1 : name==='yard-jumps' ? 1 : 0;
   const p=await browser.newPage({viewport:{width:1280,height:720}});
   const team=name==='squad';
@@ -39,15 +40,21 @@ async function record(name) {
       const now=start+(frame++)*1000/60;
       for(const fn of pending.values()) fn(now);
       const image=save ? document.querySelector('#studio').toDataURL('image/jpeg',.94).split(',')[1] : '';
-      const {x,z,action,actionTime,turnTravel,swingAngle,swingRate,y,groundY,equipment,vaultTime,crouch,duel,cover,squad,viewAngle,viewPitch}=window.__walking.sample();
-      return {image,x,z,action,actionTime,turnTravel,swingAngle,swingRate,y,groundY,equipment,vaultTime,crouch,duel,cover,squad,viewAngle,viewPitch};
+      const {x,z,action,actionTime,turnTravel,swingAngle,swingRate,y,groundY,equipment,vaultTime,crouch,duel,cover,squad,viewAngle,viewPitch,climbReady}=window.__walking.sample();
+      return {image,x,z,action,actionTime,turnTravel,swingAngle,swingRate,y,groundY,equipment,vaultTime,crouch,duel,cover,squad,viewAngle,viewPitch,climbReady};
     };
   });
   const video=out+'/'+name+'.part.mp4';
   let encoder;
   try {
-    await p.goto(base+'?start='+(team?'squad':duel?'rival':gear?'equipment':corner?'corner':ascent?'ascent':ledge?'hang':dir?'playground':'canyon')+'&trial=1');
+    await p.goto(base+'?start='+(climb?name:team?'squad':duel?'rival':gear?'equipment':corner?'corner':ascent?'ascent':ledge?'hang':dir?'playground':'canyon')+'&trial=1');
     await p.waitForFunction(()=>!!window.__walking,undefined,{polling:100,timeout:35000});
+    if (climb) {
+      const orbit=await p.locator('#orbit').boundingBox();
+      await p.mouse.click(orbit.x+orbit.width/2,orbit.y+orbit.height/2);
+      await p.mouse.move(560,320);await p.mouse.down();
+      await p.mouse.move(690,344,{steps:8});await p.mouse.up();
+    }
     await p.evaluate(()=>{for(let i=0;i<18;i++)window.captureYard(false);});
     encoder=spawn('ffmpeg',['-loglevel','error','-y','-f','image2pipe','-framerate','60','-vcodec','mjpeg','-i','-',
       '-an','-c:v','libx264','-threads','3','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',video],
@@ -58,13 +65,22 @@ async function record(name) {
     const marks=dir===-1?[yardLip-1.28]:dir===1?yardGaps.map(s=>s-1.18):yardRails.map(r=>-r.z-1.46);
     let count=0;
     for(;count<(gear ? 1900 : 1540);count++) {
-      if(!gear && count===29){if(!ledge) await key.down('Shift');if(dir) await key.down('q');await key.down(dir?strafe:'w');}
+      if(!gear && count===29){if(!ledge && !climb) await key.down('Shift');if(dir) await key.down('q');await key.down(dir?strafe:'w');}
       const w=await p.evaluate(canvas=>window.captureYard(canvas),!duel);
       // The duel's score, warning and rematch are part of the DOM.
       const frame=duel ? await p.screenshot({type:'jpeg',quality:94}) : Buffer.from(w.image,'base64');
       if(!encoder.stdin.write(frame)) await once(encoder.stdin,'drain');
       if(gear){
         if(await gear(count,w)){done=true;break;}
+        continue;
+      }
+      if (climb) {
+        if (w.climbReady && !tap) { await key.down('Space'); tap++; }
+        if (w.action && moving) { await key.up('w'); moving=false; }
+        if (w.action && w.y>2 && tap===1) { await key.down('Shift'); tap++; }
+        if (!w.action && tap===2) { await key.up('Space'); await key.up('Shift'); tap++; }
+        if (!stop && !w.y && w.groundY>6) stop=count+48;
+        if (stop && count>=stop) { done=true; break; }
         continue;
       }
       if (ascent || corner) {
@@ -140,7 +156,7 @@ async function record(name) {
     encoder.stdin.end();
     assert.equal((await closed)[0],0);
     assert.ok(done,'Incomplete course');
-    if (!gear && !ledge && !ascent && !corner) assert.match(await p.locator('#yard-time').innerText(),/New best/);
+    if (!gear && !ledge && !ascent && !corner && !climb) assert.match(await p.locator('#yard-time').innerText(),/New best/);
     assert.deepEqual(errors,[]);
     await rename(video,out+'/'+name+'.mp4');
     console.log('PASS',name,count+1,'frames');
@@ -153,7 +169,7 @@ async function record(name) {
 try {
   const choices=process.argv.slice(2);
   for(const name of choices.length ? choices : ['canyon','yard-swings','yard-jumps']){
-    assert.ok(['squad','rival','cover','cover-corners','blind','dash','camera','equipment','ledge','ascent','corner','canyon','yard-swings','yard-jumps'].includes(name));
+    assert.ok(['squad','rival','cover','cover-corners','blind','dash','camera','equipment','ledge','ascent','corner','canyon','yard-swings','yard-jumps','ladder','high-wall'].includes(name));
     await record(name);
   }
 } finally { await browser.close(); }

@@ -7,7 +7,6 @@ const measurements = JSON.parse(await readFile(new URL('./measurements.json', im
 
 export function runnerManifest(id) {
   const manifest = structuredClone(profile);
-  if (id === manifest.id) return manifest;
   if (!runners.some(r => r.id === id)) throw new Error('Unknown runner: ' + id);
   const { height, ...counts } = measurements[id];
   manifest.id = id;
@@ -17,8 +16,8 @@ export function runnerManifest(id) {
   files.mainModel = files.runtimeModel = 'public/characters/' + id + '.glb';
   actions.find(a => a.id === 'idle').file = files.runtimeModel;
   catalog.cardImage = files.catalogPng = 'public/characters/cards/' + id + '.png';
-  catalog.inspectorRoute += '&character=' + id;
-  manifest.verification.allActions = false;
+  if (id !== profile.id) catalog.inspectorRoute += '&character=' + id;
+  if (id !== profile.id) manifest.verification.allActions = false;
   return manifest;
 }
 

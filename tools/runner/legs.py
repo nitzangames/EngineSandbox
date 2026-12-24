@@ -1,26 +1,22 @@
-"""Keep the stitched inseam, contact shoes and finger rig from the fitted walker."""
+"""Tailor articulated hands, trouser panels and flexing soles from sections."""
 
 import legwear
 import numpy as np
 from jacket import ink, ivory, shell, torso, trim, web, zipper
 from mesh import (
-    add,
+    centres,
+    oval,
     along,
     cord,
     ease,
     mix,
-    parts,
     patch,
     pieces,
-    pos,
     power,
     profile,
     rgb,
     rings,
-    skin,
     skin_uv,
-    transfer,
-    tri,
     vec,
     weights,
 )
@@ -30,80 +26,72 @@ from portrait import skin_tone
 from style import face, kit, look, mascot, original
 from style import name as runner
 
-fitted_weights = transfer(1)
 slate = rgb(kit.fold)
 fabric = rgb(kit.pants)
 
 
-def waistband(p, w):
-    # The fitted source lets the thighs pull the waist down in a squat.
-    # Blend across the seat into the jacket's hip weights under its hem.
-    return mix(w, torso(p), ease(p[:, 1], 771, 937))
-
-
 def pants_rig(p):
-    return waistband(p, fitted_weights(p))
-
-
-def source(part):
-    ids = np.flatnonzero(parts == part)
-    f = tri[(parts[tri] == part).all(1)]
-    return pos[ids], np.searchsorted(ids, f), skin[ids]
+    x, h, _ = p.T
+    side = ease(x, -15, 15)
+    upper = mix(weights('thigh_R'), weights('thigh_L'), side)
+    lower = mix(weights('calf_R'), weights('calf_L'), side)
+    return mix(mix(lower, upper, ease(h, 423, 583)), torso(p), ease(h, 768, 937))
 
 
 def hand(s):
-    p, f, w = source(7 if s > 0 else 6)
-    # Darker backs, warm fingertips. Retain the original palm and finger pads.
-    _x, y, _z = p.T
-    shade = mix(skin_tone, rgb('ad583c' if original else face.shadow), ease(y, 1000, 934) * 0.55)
-    if mascot or runner in ('vega', 'bram', 'lux', 'zuri', 'ash', 'tess'):
-        shade = mix(ink, web, ease(y, 905, 980))
-        add(p, f, shade, w)
-    else:
-        add(p, f, shade, w, uv=skin_uv)
+    suffix = '_L' if s > 0 else '_R'
+    bone = 'hand' + suffix
+    glove = mascot or runner in ('vega', 'bram', 'lux', 'zuri', 'ash', 'tess')
+    shade = web if glove else skin_tone
+    uv = None if glove else skin_uv
+    wrist = centres[bone]
+    along_hand = np.array([s*.68, -.68, .27])
+    # An elliptical palm runs from inside the cuff to the knuckles.
+    side = np.array([-s*.19, .19, .962])
+    normal = np.cross(along_hand, side)
+    basis = np.array([normal, along_hand, side])
+    cord([wrist - along_hand*54, wrist, wrist + along_hand*20], [30, 25, 24], shade, bone, n=18)
+    oval(wrist + along_hand * 37, [24, 61, 44], shade, bone, 20, 15, basis, uv)
+    for digit, r in zip(('thumb', 'index', 'middle', 'ring', 'pinky'), (13, 10.8, 11, 10, 9)):
+        fingers = [digit + '_0' + str(i) + suffix for i in (1, 2, 3)]
+        a, b, c = [centres[k] for k in fingers]
+        points = [a, b, c, c + (c-b)*.77]
+        for i, joint in enumerate(fingers):
+            start, end = points[i:i+2]
+            radius = r*(1-i*.09)
+            cord([start, end], [radius, radius*.9], shade, joint, n=10)
+            oval(start, radius, shade, joint, 10, 6, uv=uv)
+        oval(points[-1], r*.74, shade, fingers[-1], 10, 6, uv=uv)
 
 
 def trousers():
     first = len(pieces)
-    p, f, w = source(1)
-    # Split long triangles to support folds around the knee and lower leg.
-    edges, idx = np.unique(
-        np.sort(f[:, [[0, 1], [1, 2], [2, 0]]], axis=2).reshape(-1, 2), axis=0, return_inverse=True
-    )
-    a, b, c = f.T
-    d, e, g = (idx.reshape(-1, 3) + len(p)).T
-    f = np.vstack([vec(a, d, g), vec(b, e, d), vec(c, g, e), vec(d, e, g)])
-    p, w = [np.vstack([v, v[edges].mean(1)]) for v in (p, w)]
-    x, y, z = p.T
-    h = np.interp(y, [35, 70, 103, 140, 193, 290, 405, 1000], [159, 187, 201, 222, 260, 330, 405, 1000])
-    step = ease(h, 701, 523)
-    s = np.sign(x)
-    cx = np.interp(h, [166, 332, 480, 690], [101, 94, 92, 92])
-    cz = np.interp(h, [160, 300, 480, 650], [-9, -10, 3, 6])
-    t = np.arctan2(abs(x) - cx, z - cz)
-    roll = (
-        0.44 * sin(0.136 * h + 1.9 * sin(t * 2))
-        + 0.43 * sin(0.104 * h - 3 * cos(t) + 1.2)
-        + 0.23 * sin(0.055 * h + 4 * sin(t))
-    )
-    fold = ease(h, 687, 530) * (2.8 + 3 * ease(h, 390, 486) + 4 * ease(h, 315, 240))
-    r = np.interp(
-        h,
-        [159, 174, 184, 194, 217, 258, 315, 382, 419, 457, 510, 560, 643, 711],
-        [46, 56, 59, 56, 68, 64, 66, 71, 67, 75, 75, 74, 83, 91],
-    )
-    color = mix(fabric, slate, 0.46 + 0.26 * roll * step)
-    if original:
-        color = mix(color, ink, ease(h, 280, 242))
-        radius = r + roll * fold
-    else:
-        radius, color = legwear.cut(h, t, r, roll * fold, color)
-    qx = x * (1 - step) + s * (cx + sin(t) * radius) * step
-    qz = z * (1 - step) + (cz + cos(t) * radius * 1.03) * step
-    p = vec(qx, h, qz)
-    for side in [-1, 1]:
-        w = mix(w, weights('calf_L' if side > 0 else 'calf_R'), (s == side) * ease(h, 312, 220))
-    add(p, f, color, waistband(p, w))
+    # Two separate inseams join on the centre line above the crotch.
+    # The inner half of each ring eases into a half oval at the waistband.
+    for side in (-1, 1):
+        h = np.unique(np.r_[along(159, 750, 48), along(750, 986, 21),
+                            174, 194, 217, 458, 505, 560, 650, 870])[:, None]
+        t = along(-pi, pi, 33)
+        cx = np.interp(h, [166, 332, 480, 690], [101, 94, 92, 92])
+        cz = np.interp(h, [160, 300, 480, 650], [-9, -10, 3, 6])
+        r = np.interp(h, [159,174,184,194,217,258,315,382,419,457,510,560,643,711],
+                      [46,56,59,56,68,64,66,71,67,75,75,74,83,91])
+        roll = .46*sin(.136*h + 1.9*sin(2*t)) + .4*sin(.104*h - 3*cos(t) + 1.2) + .19*sin(.055*h + 4*sin(t))
+        fold = ease(h, 687, 530) * (2.8 + 3*ease(h, 390, 486) + 4*ease(h, 315, 240))
+        color = mix(fabric, slate, .46 + .26*roll*ease(h, 701, 523))
+        if original:
+            color = mix(color, ink, ease(h, 280, 242))
+            radius = r + roll*fold
+        else:
+            radius, color = legwear.cut(h + 0*t, t + 0*h, r, roll*fold, color)
+        merge = ease(h, 747, 848)
+        w = np.interp(h, [747, 858, 916, 986], [181, 184, 174, 153])
+        d = np.interp(h, [747, 850, 960], [96, 127, 108])
+        x = np.maximum(4, cx + side*sin(t)*radius)
+        x += (w*np.maximum(0, side*sin(t)) - x)*merge
+        z = (cz + cos(t)*radius*1.03)*(1-merge) + (d*cos(t)-6)*merge
+        patch(vec(side*x, h, z), color, pants_rig)
+    p = np.concatenate([part[0] for part in pieces[first:]])
     for side in [-1, 1]:
         name = 'calf_L' if side > 0 else 'calf_R'
         if not original:
@@ -163,16 +151,13 @@ def trousers():
 
 
 def sneaker(s):
-    p, f, w = source(4 if s > 0 else 5)
-    x, y, z = p.T
     bone = 'foot_L' if s == 1 else 'foot_R'
+    toe_bone = 'toe_L' if s == 1 else 'toe_R'
     calf = weights('calf_L' if s > 0 else 'calf_R')
-    # Preserve the original floor contact patch and its ankle / toe blending.
-    base = p.copy()
-    base[:, 1] = np.where(y < 12, y, 12 + 0.09 * (y - 12))
-    base[:, 0] = x - np.sign(x - s * (101 + 0.11 * z)) * np.minimum(4, np.maximum(0, y - 12))
-    add(base, f, '202337', w)
-    foot = transfer(4 if s > 0 else 5)
+
+    def foot(p):
+        return mix(weights(bone), weights(toe_bone), ease(p[:, 2], 86, 154))
+
     # Loft the upper and contrast midsole as continuous cross sections,
     # with all the stitched panels evaluating the same skin field.
     shape = [
@@ -193,6 +178,15 @@ def sneaker(s):
         (216, 124, 1, 29, 18),
     ]
     z = np.unique(np.r_[np.array(shape)[:, 0], along(-96, 213, 28)])[:, None]
+
+    # The outsole rolls up at the toe and heel, with a broad flat contact.
+    cx, width, _, bottom = profile(shape, z)
+    u = np.array([-1, -.94, -.76, -.35, 0, .35, .76, .94, 1])
+    lift = np.maximum(0, bottom - 4) + 2*ease(z, -69, -95)
+    base = vec(s*(cx + u*width), lift + 3*ease(abs(u), .76, 1), z)
+    patch(base, '202337', foot, flip=s < 0)
+    for k in (-1, 1):
+        patch(vec(s*(cx + k*width), np.c_[lift + 3, bottom + 3], z), '202337', foot, flip=s*k > 0)
 
     def panel(zz, u, v, color, off=0):
         cx, width, h, b = profile(shape, zz)

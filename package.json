@@ -12,15 +12,14 @@
     "test:city": "node tools/city.mjs",
     "test:world": "node tools/world.mjs",
     "test:yard": "node tools/parkour-endurance.mjs",
-    "walk:check": "node --test tests/anima-walk.test.js",
-    "walk:bake-npc": "node tools/bake-anima-walker.mjs"
+    "walk:check": "node --test tests/studio-motion.test.js",
+    "walk:bake": "node tools/runner/bake-motion.mjs"
   },
   "dependencies": {
     "three": "0.187.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "anima3d": "0.70.0",
     "meshoptimizer": "1.1.1",
     "vite": "8.4.2"
   }

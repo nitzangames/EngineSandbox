@@ -162,6 +162,24 @@ async function drills(){
   await wait(()=>!window.__walking.sample().groundY && !window.__walking.sample().y);
   console.log('PASS gamepad drill picker, uphill vault, lower and drop');
 }
+async function climbs(){
+  for (const drill of ['ladder','high-wall']) {
+    await page.goto(new URL('walking/?start='+drill,base).href);
+    await wait(()=>window.__walking?.sample().gamepad);
+    await set(forward);
+    await wait(()=>window.__walking.sample().climbReady);
+    await set(forward,[0]);
+    await wait(()=>window.__walking.sample().climbFace>=0);
+    await set([],[0]);
+    await wait(()=>window.__walking.sample().y>1);
+    await snap(drill);
+    await wait(()=>window.__walking.sample().vaultTime<.5);
+    await set();
+    await wait(()=>window.__walking.sample().groundY>6 && !window.__walking.sample().y);
+    assert.equal((await walk()).climbFace,-1);
+  }
+  console.log('PASS gamepad approach, hold, release and pull-up on the ladder and high wall');
+}
 async function jumpWall(){
   await page.goto(new URL('walking/?start=jump-wall',base).href);
   await wait(()=>window.__walking?.sample().gamepad);
@@ -328,7 +346,7 @@ async function rooftops(){
   console.log('PASS full rooftop course, checkpoint, menus, analog save and replay');
 }
 try {
-  for (const run of [studio,drills,jumpWall,corner,ledges,canyon,rooftops]) if(process.argv.length===2 || process.argv.includes(run.name)) await run();
+  for (const run of [studio,drills,climbs,jumpWall,corner,ledges,canyon,rooftops]) if(process.argv.length===2 || process.argv.includes(run.name)) await run();
   assert.deepEqual(errors,[]);
 } catch (e) {
   await snap('failure');

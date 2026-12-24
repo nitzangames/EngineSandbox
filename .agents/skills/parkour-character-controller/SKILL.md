@@ -15,7 +15,7 @@ For a Shooter trampoline, register the same flat landing in the surface list and
 
 Set `forwardMantle` on the studio player to probe unmarked solids. Use `supportsFeet` for contact eligibility and `projectTop` for the live lip, so the same box stops a run, accepts a mantle and supports a landing. Keep space under a raised slab open. Check that a moved or removed box immediately loses its old grip. During a jump, keep the takeoff elevation while the same slab is underfoot. Switching to a gap catch too early can hide a reachable ledge on an upper floor.
 
-When entering stairs from the side, gather the stance onto one tread. Check adjacent risers separately from walls and posts. Allow the head to clear a gallery ending flush at the opening while preserving standing clearance above the target. Keep both hands on that step and lift the uphill hand before swinging it outward. Check the skinned hand through approach, loading and release in `tests/anima-walk.test.js`.
+When entering stairs from the side, gather the stance onto one tread. Check adjacent risers separately from walls and posts. Allow the head to clear a gallery ending flush at the opening while preserving standing clearance above the target. Keep both hands on that step and lift the uphill hand before swinging it outward. Check the skinned hand through approach, loading and release in `tests/studio-motion.test.js`.
 
 Check the two controllers with identical input on the same geometry in `tests/city.test.js`. Resetting, switching weapons and changing steering modes must preserve the actor's profile. Test a released jump during a mantle as well as the approach and landing.
 
@@ -104,7 +104,7 @@ Keep sounds and effects bounded. In `weaponSound.js`, reuse buffers, pan sources
 
 Review carried props in side, rear and shoulder views at the same camera distance. A recognizable side silhouette can disappear behind the actor. In `src/walking/propSurface.js`, build the form around the existing attachment frame, bake color and finish into the vertices, and share the mesh across the rack, inventory portrait and carried views. Keep enough depth between adjacent visible surfaces to prevent flickering. Check for detached trim separately. Run `node --test tests/range-geometry.test.js` to inspect face overlaps, triangle counts and vertex memory per model.
 
-Verify both wrists against their sockets for every slot and compare toe positions with the same unequipped motion on both skeletons. Include the full aim pitch range, kick and reload. Run `node --test tests/equipment.test.js tests/anima-walk.test.js`, `node tools/equipment-review.mjs` and `node tools/yard-video.mjs equipment`. Inspect side, front and over-the-shoulder views at full speed and through draw, crouch, transfer and release.
+Verify both wrists against their sockets for every slot and compare toe positions with the same unequipped motion on both skeletons. Include the full aim pitch range, kick and reload. Run `node --test tests/equipment.test.js tests/studio-motion.test.js`, `node tools/equipment-review.mjs` and `node tools/yard-video.mjs equipment`. Inspect side, front and over-the-shoulder views at full speed and through draw, crouch, transfer and release.
 
 ## Drive a rival with the player controller
 
@@ -181,7 +181,7 @@ Try `/walking/?start=traversal` and run `node tools/combat-review.mjs moves`. Se
 
 Probe along actual travel at toe-off to distinguish a sprint off a real lip from running over stairs or seams. Test the same direction change on a flat floor. When the flight outlasts the pose clip, drive the exchange of legs from vertical velocity and open the arms until the receiving step. Check that the belt follows the pelvis during deep flexion. Keep both climbing palms attached to the existing grip targets as you change the time to pull up.
 
-For the jump into a grab, compare both launch feet and a standing jump. Drive the free arm opposite the high knee, and lift a drawn weapon through its shared grip. Anticipate a deck in the pose layer using the visible surface. Once the controller accepts the climb, move each wrist from its displayed world position to its fixed palm target. Check the turn into contact in profile and follow view. Sample the mesh for toes, knees and fingertips entering the wall before the hands take weight. Run `node --test --test-name-pattern='swing opposite|plant hands and feet' tests/anima-walk.test.js` on both rigs.
+For the jump into a grab, compare both launch feet and a standing jump. Drive the free arm opposite the high knee, and lift a drawn weapon through its shared grip. Anticipate a deck in the pose layer using the visible surface. Once the controller accepts the climb, move each wrist from its displayed world position to its fixed palm target. Check the turn into contact in profile and follow view. Sample the mesh for toes, knees and fingertips entering the wall before the hands take weight. Run `node --test --test-name-pattern='swing opposite|plant hands and feet' tests/studio-motion.test.js` on both rigs.
 
 Give roll requests a separate short input window. At touchdown remove the launch contribution to impact speed, check for space to finish the whole roll and consume any buffered rebound on a committed drop. Check a held button, an early press, a late tap, an ordinary landing and an obstructed runway. In automation release forward when the feet arrive on the roof. A fixed delay can turn a faster climb into an unintended second drop.
 
@@ -195,7 +195,7 @@ At the same drop, test both a single tap and a held jump. A sprinting slide jump
 
 For quick rolls, inspect the interpolated frames around touchdown. The fixed step can report an impact while the displayed feet still have height. Wait for visual contact before applying the fold. Blend the incoming lean with the outgoing airborne pose once, then release that pose before the shoulder takes weight. Check head travel per frame and ground contact on both rigs.
 
-Inspect the inverted pose from both sides and behind. Keep heel targets relative to the hips during the tuck, align the shoes with the shins and turn the chin away from the supporting shoulder. Orient the planted palm against the floor after rotating the body. Follow support from the forearm across the shoulder and back to the opposite heel. In `tests/anima-walk.test.js`, mirror the roll on each rig and check the skinned head against the floor, knees, ankles and toes. A smooth head path alone can hide a boot crossing the face.
+Inspect the inverted pose from both sides and behind. Keep heel targets relative to the hips during the tuck, align the shoes with the shins and turn the chin away from the supporting shoulder. Orient the planted palm against the floor after rotating the body. Follow support from the forearm across the shoulder and back to the opposite heel. In `tests/studio-motion.test.js`, mirror the roll on each rig and check the skinned head against the floor, knees, ankles and toes. A smooth head path alone can hide a boot crossing the face.
 
 ## Cross a high timber beam
 
@@ -318,7 +318,7 @@ Test the approach velocity against the current intent, keep explicit inputs firs
 
 Use dimensions and speed to select support. The speed vault needs a firm outside palm. A broad block needs a near-square approach, space for both hands and enough tuck to clear the far edge. At a low rail, avoid extending the leading leg until it is high enough, especially when blending from a running jump. Keep the action clock normalized so the release, planted foot and gait phase agree at different durations. Version physics and route geometry together for saved ghosts.
 
-Use `/walking/?start=canyon` and `/walking/?start=playground&trial=1`. Run `node tools/parkour-drills.mjs canyon yard-swings yard-jumps`, inspect the captured frames, and run `npm run test:yard` for varied timing with deterministic replay. Queue screenshots during a kick or swing so encoding cannot delay the next key. See the skin contact checks in `tests/anima-walk.test.js` and route examples in `tools/yard-lines.mjs`.
+Use `/walking/?start=canyon` and `/walking/?start=playground&trial=1`. Run `node tools/parkour-drills.mjs canyon yard-swings yard-jumps`, inspect the captured frames, and run `npm run test:yard` for varied timing with deterministic replay. Queue screenshots during a kick or swing so encoding cannot delay the next key. See the skin contact checks in `tests/studio-motion.test.js` and route examples in `tools/yard-lines.mjs`.
 
 ## Link multiple swings
 
@@ -334,7 +334,7 @@ Ease the wide camera's forward offset back to zero near the final landing. A low
 
 Run `npm run dev` and use `/walking/?start=roll&compare=1`. Change the start to `hang`, `lower`, `wall`, `vertical`, `swing`, `balance`, `precision`, `shoulder`, `hard`, `safety`, `slide` or `platforms`. Compare both rigs at full and half speed, from profile and from the playable camera. Use R to reset.
 
-- Add fixed-step acceptance and rejection cases in `tests/parkour.test.js`. Exercise rotated approaches, blocked clearance, interrupted input and chained moves. Add skinned contact checks in `tests/anima-walk.test.js` using the existing rig loaders. Calibrate tolerances against the target skeleton.
+- Add fixed-step acceptance and rejection cases in `tests/parkour.test.js`. Exercise rotated approaches, blocked clearance, interrupted input and chained moves. Add skinned contact checks in `tests/studio-motion.test.js` using the existing rig loaders. Calibrate tolerances against the target skeleton.
 - Run `npm test`, `npm run build`, `node tools/parkour-drills.mjs` and `node tools/parkour-touch.mjs`. For locomotion changes include `node tools/walking-review.mjs`. Inspect the images in `artifacts/parkour` and `artifacts/walking`, especially the frames before and after transfers.
 - Run `node tools/parkour-drills.mjs balance beam-jump precision` to compare walking onto a beam, jumping onto it and stopping on a short block. Check Shift, Alt and release while moving. Drive the same grounded walk by distance at all three speeds. Apply the selected speed at touchdown too. Verify sole contact and hand span through the full sway cycle. Keep recorded input compatible when changing beam speeds.
 - Run `RINGS=1 REPLAY=1 VIDEO=1 node tools/parkour-review.mjs` for a full keyboard route, playback and uncut canvas capture. The recording uses Chrome and FFmpeg. Also try `/parkour/?seed=6&mode=chase`. Leave space for recovery before the following input marker when reordering a course.

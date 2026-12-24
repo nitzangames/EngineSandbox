@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // Substitute a rigid, segmented practice skin. Retain the loaded skeleton,
 // clip bindings, root scale and contact markers, including for the driver.
 export function mannequin(model, comparison=false) {
-  const skin=model.getObjectByName(comparison?'humanoid':'casual-walker');
+  const skin=model.getObjectByName(comparison?'humanoid':'studio-runner');
   const {bones,boneInverses}=skin.skeleton;
   const positions=[],normals=[],colors=[],joints=[],weights=[];
   const up=new T.Vector3(0,1,0);
@@ -45,11 +45,11 @@ export function mannequin(model, comparison=false) {
   const spine=comparison?'Spine':'spine1',neck=comparison?'Neck':'neck',head=comparison?'Head':'head';
   const offset=(name,y,z=0)=>anchor(name).add(new T.Vector3(0,y,z));
   box(hips,offset(hips,.006),.3,.164,.204,pad,.046);
-  box(spine,offset(spine,comparison?.044:-.02),.231,.244,.17,joint,.042);
+  box(spine,offset(spine,-.024),.231,.286,.17,joint,.042);
   box(chest,offset(chest,.082),.338,.278,.212,shell,.058);
   box(chest,offset(chest,.145,-.102),.177,.041,.018,accent,.006);
   segment(neck,offset(head,.048),.071,.064,joint,0);
-  const headY=comparison?.093:.035;
+  const headY=.043;
   box(head,offset(head,headY,.018),.197,.246,.214,shell,.068);
   box(head,offset(head,headY+.012,.115),.167,.058,.04,joint,.018);
   for(const side of ['L','R']){
@@ -61,7 +61,7 @@ export function mannequin(model, comparison=false) {
     ball(elbow,.053);
     segment(elbow,anchor(hand),.055,.039,pad,.028);
     ball(hand,.041);
-    const fingers=anchor(hand).lerp(anchor(elbow),-.5);
+    const fingers=anchor(hand).lerp(anchor(elbow),-.37);
     segment(hand,fingers,.046,.037,joint,.004);
     ball(thigh,.078);
     segment(thigh,anchor(knee),.087,.064,shell,.042);

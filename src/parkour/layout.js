@@ -197,6 +197,18 @@ for (const rail of yardRails) if (rail.y > yardHeight) for (const sign of [-1, 1
 }
 crossbar(yardParts, east, 27, yardHeight, 'bar', 4);
 addSwings(yardParts, west, yardLip, yardHeight);
+// A two-sided ladder and a solid wall share a narrow walkable link.
+// The collision box spans the outside of the rails and both sets of rungs.
+const ladder = { kind: 'ladder', x: -304, y: 0, z: -3, w: 1.5, h: 6.6, d: .84,
+  rungs: 19, rungHeight: .05, railWidth: .14, highClimb: true };
+ladder.rungStep = ladder.h / (ladder.rungs + 1);
+// Centre a stopped pull-up on the walkway at either end.
+const highWall = { kind: 'wall', x: ladder.x + 8, y: 0, z: ladder.z+.84-1.9, w: 3.8, h: ladder.h, d: 3.8, highClimb: true };
+const bridgeStart = ladder.x + ladder.w/2, bridgeEnd = highWall.x - highWall.w/2;
+const link = { kind: 'walkway', x: (bridgeStart+bridgeEnd)/2, y: ladder.h-.24, z: ladder.z,
+  w: bridgeEnd-bridgeStart, h: .24, d: ladder.d };
+export const climbParts = [ladder, link, highWall];
+
 export const drills = {
   footwork: { name: 'Footwork', x: -42, y: 0, z: 12, hint: 'Sprint and release to brake. Hold Q to strafe. Drag to pivot.' },
   rebound: { name: 'Linked jumps', x: 112, y: 1.8, z: 2, hint: 'Hold Shift + W. Tap Space at the stripe, then again on the way down or on landing.' },
@@ -226,6 +238,8 @@ export const drills = {
     z: 2,
     hint: 'Hold forward to climb. Release at the lip to hang.'
   },
+  ladder: { name: 'Ladder', x: ladder.x, y: 0, z: ladder.z+ladder.d/2+3.8, hint: 'Walk to the ladder and hold Space.' },
+  'high-wall': { name: 'High wall', x: highWall.x, y: 0, z: highWall.z+highWall.d/2+3.8, hint: 'Walk to the blue wall and hold Space.' },
   corner: { name: 'Inside wall run', x: turnX, y: turnBase, z: 2,
     hint: 'Hold W through the turn · Jump at the gold stripe' },
   ledges: { name: 'Ledge jumps', x: ascentX, y: yardHeight, z: ascentLedges[0].front,
@@ -334,6 +348,7 @@ crossbar(practiceParts, 72, 3.2, 0, 'rail');
 addSwings(practiceParts, drills.chain.x, chainLip, drills.chain.y);
 practiceParts.push(...gardenBeds, ...gardenTrunks, ...yardParts);
 practiceParts.push(...momentumGate);
+practiceParts.push(...climbParts);
 
 export const moveNames = ['Gap', 'Vault', 'Slide', 'Balance', 'Wall run', 'Swing', 'Climb', 'Drop', 'Finish'];
 export const cues = [

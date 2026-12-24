@@ -35,14 +35,14 @@ import { forwardAxis, jumpHeight } from './jump.js';
 import { CLIMB_ONTO, VAULT_END } from './vault.js';
 import { createWalker, interpolateWalker, stepWalker, STEP, STEP_PUSH_SPEED } from './controller.js';
 import { installRunnerPicker, showLoadError } from './runnerPicker.js';
-import { loadAnimaWalker, loadWalkerCast, runnerSwitcher } from './actor.js';
+import { loadPracticeDummy, loadWalkerCast, runnerSwitcher } from './actor.js';
 import { createReaction, sampleReaction } from './reaction.js';
 import { createSquad, stepSquad } from './squad.js';
 import { squadRoles, intentNames } from './squadData.js';
 import { createDuel, stepDuel } from './rival.js';
 import { duelDecks, duelParts, cameraSolids } from './rivalYard.js';
 import { createRivalView } from './rivalView.js';
-import { beam as gate, vaultRail, courseParts, barTop, supportsFeet, bodyHeight, crouchBlend, insidePart, RADIUS, STANDING_HEIGHT, viewDistance } from './course.js';
+import { beam as gate, vaultRail, courseParts, barTop, climbFaces, supportsFeet, bodyHeight, crouchBlend, insidePart, RADIUS, STANDING_HEIGHT, viewDistance } from './course.js';
 import { createCourse, createFloor, createStudioGrid } from './floor.js';
 import { createDuelCamera } from './duelCamera.js';
 import { createFollow } from './follow.js';
@@ -116,6 +116,7 @@ async function start() {
   let runStage = READY;
   const team = entry === 'squad' || entry==='market' || roam;
   const arena = team || entry === 'rival';
+  const beamFinish = arena && !block && params.get('elimination') === 'beam';
   const surfaces = block ? block.surfaces : flight ? [] : doors ? [] : lot ? lot.surfaces : arena ? [...duelDecks] : [...studioGround,...practiceSurfaces];
   const parts = flight ? flight.parts : block ? block.parts : shops && doors ? [...shops.flatMap(shopParts),...doors.panels] :
     lot ? lot.course.parts : arena ? [...duelParts] : [...courseParts,...practiceParts];
@@ -177,6 +178,7 @@ async function start() {
   if (lab) { surfaces.push(labDeck); parts.push(...labParts); scene.fog.density=.022; }
   const tops=parts.filter(supportsFeet).map(barTop);
   const shoeSurfaces=lot && !block?surfaces:[...surfaces,...tops];
+  if (academy && !arena) shoeSurfaces.climbs = surfaces.climbs = climbFaces(parts);
   if(block)Object.assign(shoeSurfaces,{faces:block.surfaces.faces});
   const gearView=kit && createRangeView(scene,grid,kit,surfaces);
   const carried=kit && createCarry();
@@ -237,7 +239,7 @@ async function start() {
   const walkers=people && pedestrianView(scene,people,cast.slice(1+opponents));
   const match=duel ?? squad;
   const reaction=match || lot || flight ? createReaction() : undefined;
-  const duelView=match && createRivalView(scene,grid,rivals,match,gearView.items,duelCamera?.opacity,()=>{reset=true;},roam);
+  const duelView=match && createRivalView(scene,grid,rivals,match,gearView.items,duelCamera?.opacity,()=>{reset=true;},roam,beamFinish);
   state.combatMoves = Number(!!kit || !!block);
   if(lot)state.bodyClearance=.3;
   if(doors){
@@ -971,7 +973,7 @@ async function start() {
     let pace = analog ? 'jog' : selectedPace;
     if (keys.has('AltLeft') || keys.has('AltRight')) pace = 'walk';
     else if (shiftHeld() || (analog && pad.sprinting)) pace = 'run';
-    // Aim goes into the captured lateral gaits. Keep the sprint
+    // Aim goes into the authored lateral gaits. Keep the sprint
     // input held so releasing aim flows straight back into the run.
     if (aiming && pace==='run' && !state.action && !state.balance) pace='jog';
     const focused=manualStrafe || controls?.focused();
@@ -1088,7 +1090,7 @@ async function start() {
     } else if(!flight && !lot && !doors)lesson.hidden = true;
     vaultButton.hidden = !state.stepVaultReady || pad.active;
     const actionLabel = state.action === HANG && (Math.abs(side) > .5 || forward < -.5) ? 'Jump' :
-      state.action === HANG || state.climbReady || catching ? 'Climb' :
+      state.action === HANG || state.climbFace >= 0 || state.climbReady || catching ? 'Climb' :
       state.vaultReady || (pad.active && padStep && state.stepVaultReady) ? 'Vault' : 'Jump';
     if (jumpButton.textContent !== actionLabel) jumpButton.textContent = actionLabel;
     jumpRequested = vaultRequested = crouchRequested = false;
@@ -1118,10 +1120,10 @@ async function start() {
       return;
     }
     if (!npc) {
-      status.textContent = 'Loading Anima NPC…';
+      status.textContent = 'Loading practice dummy…';
       status.hidden = false;
       try {
-        loadingNpc ??= loadAnimaWalker().then(actor => {
+        loadingNpc ??= loadPracticeDummy().then(actor => {
           npc = actor;
           npc.model.visible = false;
           scene.add(npc.model);
@@ -1132,7 +1134,7 @@ async function start() {
         if (comparison) {
           comparison = false;
           button('compare').setAttribute('aria-pressed', 'false');
-          status.textContent = 'Could not load Anima. Select Compare NPC to retry.';
+          status.textContent = 'Could not load practice dummy. Select Compare NPC to retry.';
         }
         return;
       }
@@ -1144,7 +1146,7 @@ async function start() {
   if (params.get('compare') === '1') void setComparison(true);
   const p = new THREE.Vector3();
   const head = actor.model.getObjectByName('head'), hips = actor.model.getObjectByName('hips');
-  const face = actor.model.getObjectByName('casual-walker');
+  const face = actor.model.getObjectByName('studio-runner');
   let portrait = 0, bank = 0;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let last = performance.now(), accumulated = 0, boom = aerobatics?15:distance;
@@ -1522,7 +1524,9 @@ async function start() {
     }
     actor.pose(display, simulationDt, shoeSurfaces, driving() || lot?.down || flight?.bailed || flight?.dead?undefined:carried,reaction);
     const canopy=flightView?.parachute.fill ?? 0;
-    if(flight?.bailed)actor.poseFreeFall(display,canopy,flightView.parachute.bank);
+    // Let the legs swing down before landing. Canopy tension still owns the harness.
+    const fallSpread = flight?.bailed ? THREE.MathUtils.smoothstep(display.y,21,36) : 0;
+    if(flight?.bailed)actor.poseFreeFall(display,canopy,flightView.parachute.bank,fallSpread);
     flightView?.parachute.draw(display);
     if(doors && shopView)actor.poseDoor(display,doorAction,doors,shopView.panels,accumulated/STEP);
     carView?.blendRelease(accumulated/STEP);
@@ -1539,7 +1543,7 @@ async function start() {
     const sight=carried && !driving() && !inspecting && view==='follow' ?
       Math.max(zoom,THREE.MathUtils.smoothstep(carried.ready,0,1)) : 0;
     controls?.render(inspecting || view!=='follow',comparison && !!npc);
-    if (inspecting && (display.action === HANG || display.action === WALL)) {
+    if (inspecting && (display.action === HANG || display.action === WALL || display.climbFace >= 0)) {
       // Stay on the outside of the supporting face. Orbiting through it
       // collapses the camera boom into the runner during a jump or shimmy.
       const outward = Math.atan2(-display.nx, -display.nz);
@@ -1742,6 +1746,7 @@ async function start() {
     }
     course?.updateView(focus, eye, boom, dt);
     if(doors || flight)actor.model.visible=boom>.72;
+    if(beamFinish)actor.model.visible=!reaction.fall;
     // An axial kick keeps the aim point and wall clearance intact.
     const recoil=carried && view==='follow' && !inspecting && !reducedMotion.matches ? carried.recoil : 0;
     camera.position.copy(focus).addScaledVector(eye, boom-Math.min(boom*.07,.35*Math.max(0,recoil)));
@@ -1802,17 +1807,19 @@ async function start() {
     renderer.setScissor(0, height - h, w, h);
     renderer.render(scene, camera);
     if (comparisonActor) {
-      comparisonActor.pose(display, simulationDt, shoeSurfaces, carried);
+      comparisonActor.pose(display, simulationDt, shoeSurfaces, flight?.bailed ? undefined : carried);
+      if(flight?.bailed)comparisonActor.poseFreeFall(display,canopy,flightView.parachute.bank,fallSpread);
       if(doors && shopView)comparisonActor.poseDoor(display,doorAction,doors,shopView.panels,accumulated/STEP);
-      if (gearView && carried) gearView.pose(comparisonActor.grip,carried);
+      const playerVisible = actor.model.visible;
+      if (gearView && carried) gearView.pose(comparisonActor.grip,carried,playerVisible);
       actor.model.visible = false;
-      comparisonActor.model.visible = true;
+      comparisonActor.model.visible = playerVisible;
       const x = stacked ? 0 : w, otherHeight = stacked ? height - h : h;
       renderer.setScissor(x, 0, width - x, otherHeight);
       renderer.setViewport(x, 0, width - x, otherHeight);
       renderer.render(scene, camera);
       comparisonActor.model.visible = false;
-      actor.model.visible = true;
+      actor.model.visible = playerVisible;
     }
   });
   Object.assign(window, { __walking: { render:renderer.info.render, sample: () => ({

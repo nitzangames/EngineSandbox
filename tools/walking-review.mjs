@@ -129,7 +129,7 @@ try {
   await page.keyboard.down('Alt');
   await page.keyboard.down('w');
   await page.waitForFunction(() => window.__walking.sample().speed > 1.3);
-  await page.screenshot({ path: out + '/anima-comparison.png' });
+  await page.screenshot({ path: out + '/dummy-comparison.png' });
   const npcDrift = await page.evaluate(async () => {
     const firstPhase = window.__walking.sample().phase;
     const anchors = [null, null], contacts = [0, 0];
@@ -150,7 +150,7 @@ try {
     return { contacts, worst };
   });
   assert.ok(npcDrift.contacts.every(count => count >= 2));
-  assert.ok(npcDrift.worst < 0.02, 'Anima supporting toe drifted ' + npcDrift.worst + ' m');
+  assert.ok(npcDrift.worst < 0.02, 'Practice dummy supporting toe drifted ' + npcDrift.worst + ' m');
   await page.keyboard.up('w');
   await page.getByRole('button', { name: 'Compare NPC' }).click();
   assert.equal((await sample()).comparison, false);
@@ -758,7 +758,7 @@ try {
   await touch.screenshot({ path: out + '/jump-touch.png' });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await touch.waitForFunction(() => window.__walking.sample().weight === 0);
-  await touch.screenshot({ path: out + '/anima-touch.png' });
+  await touch.screenshot({ path: out + '/dummy-touch.png' });
   await touch.getByRole('button', { name: 'Compare NPC' }).click();
   await touch.screenshot({ path: out + '/touch.png' });
   await touch.goto(slideURL.href);

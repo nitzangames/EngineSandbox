@@ -7,42 +7,16 @@ from pathlib import Path
 import numpy as np
 from numpy import abs, cos, pi, sin, sqrt, stack
 from scipy.interpolate import CubicSpline, PchipInterpolator
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 folder = Path(sys.argv[1])
 ref = json.loads((folder / 'data.json').read_text())
-pos = np.array(ref['pos']) * 1000
-tri = np.array(ref['tri']).reshape(-1, 3)
-# Identify the sewn pieces across UV splits in this specific fitted source.
-_, ix = np.unique(pos, axis=0, return_inverse=True)
-a, b = ix[tri].ravel(), ix[tri[:, [1, 2, 0]]].ravel()
-_, islands = connected_components(
-    coo_matrix((np.ones_like(a), (a, b)), shape=(ix.max() + 1,) * 2), directed=False
-)
-parts = np.argsort(np.argsort(-np.bincount(islands[ix])))[islands[ix]]
-assert (parts == 1).sum() == 4139
-joints = ref['bone']
-skin = np.zeros((len(pos), len(joints)))
-np.add.at(skin, (np.arange(len(pos))[:, None], ref['ids']), ref['wt'])
-skin /= skin.sum(1, keepdims=True)
+joints = [joint['name'] for joint in ref['joints']]
+centres = {joint['name']: np.array(joint['at']) * 1000 for joint in ref['joints']}
 
 
 def weights(name):
     return np.eye(len(joints))[joints.index(name)]
-
-
-def transfer(part):
-    ids = np.where(np.isin(parts, part))[0]
-    tree = cKDTree(pos[ids])
-
-    def sample(p):
-        dist, nearest = tree.query(p, k=8)
-        w = (1 + dist**2) ** -1.45
-        return (skin[ids[nearest]] * (w / w.sum(-1, keepdims=True))[..., None]).sum(-2)
-
-    return sample
 
 
 def ease(t, a=0, b=1):
@@ -162,7 +136,7 @@ def export():
     good = np.linalg.norm(normal, axis=1) > 1e-6
     used, f = np.unique(f[good], return_inverse=True)
     p, c, w, uv, oc = (q[used] for q in (p, c, w, uv, oc))
-    # Weld averaged normals at section seams (including the old UV islands).
+    # Weld averaged normals at section seams.
     _, ids = np.unique(p.round(3), axis=0, return_inverse=True)
     ns = np.zeros_like(p)
     for j in range(3):
@@ -194,16 +168,14 @@ def export():
     w = np.rint(w * 255 / w.sum(1, keepdims=True)).astype(int)
     w[:, 0] += 255 - w.sum(1)
     assert np.min(w) >= 0 and np.max(w) <= 255
-    p = (np.c_[p * 0.001, np.ones(len(p))] @ np.linalg.inv(np.array(ref['mat']).reshape(4, 4)))[:, :3].astype(
-        '<f4'
-    )
+    p = (p * 0.001).astype('<f4')
 
     def save(key, arr, dtype):
         assert np.isfinite(arr).all(), key
         arr.astype(dtype).tofile(folder / key)
 
     save('POSITION', p, '<f4')
-    delta = ((delta[used] * 0.001) @ np.linalg.inv(np.array(ref['mat']).reshape(4, 4)[:3, :3])).astype('<f4')
+    delta = (delta[used] * 0.001).astype('<f4')
     save('blink', delta, '<f4')
     save('NORMAL', np.rint(np.c_[n, np.zeros(len(n))] * 127), 'i1')
     save('COLOR_0', np.rint(np.c_[c, np.ones(len(n))] * 65535), '<u2')

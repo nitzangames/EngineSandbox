@@ -265,7 +265,7 @@ export function createBlockView(scene,grid,b,traffic,marks){
 export function pedestrianView(scene,p,actors){
   const palette=[0x49b398,0xf4c669,0x539cca,0xbe81cc,0xd35a5a,0x7a9ae0,0x97b565,0xd58f63];
   const poses=actors.map((a,i)=>{
-    const body=a.model.getObjectByName('casual-walker');
+    const body=a.model.getObjectByName('studio-runner');
     const geo=body.geometry=body.geometry.clone(),c=geo.attributes.color;
     const tint=new T.Color(palette[i]);
     const head=body.skeleton.bones.indexOf(a.model.getObjectByName('head'));

@@ -79,6 +79,11 @@ export function barTop(p) {
   return projectTop({kind:'landing',x:0,w:0,front:0,back:0,frontY:0,backY:0,travelFront:0,travelBack:0},p);
 }
 
+// Stable indices shared by the fixed-step contact probe and both rig views.
+export function climbFaces(parts) {
+  return parts.filter(p => p.highClimb).map(p => Object.assign(barTop(p), { platform: p }));
+}
+
 // Let the leading shoe take the landing just before the hips get there.
 // Never extend support behind the runner or beyond the body radius.
 export const BAR_TOE_MARGIN = .09;
@@ -143,8 +148,9 @@ export function viewDistance(x, y, z, dx, dy, dz, desired,
   parts = courseParts, surfaces = studioGround, enclosed = false) {
   let distance = desired;
   for (const p of parts) {
-    // Indoors the whole boom must stay on the player's side of a wall.
-    if(enclosed){
+    // A ladder's backing or the connecting deck can hide the runner
+    // even when the camera itself clears the far side of the solid.
+    if(enclosed || p.highClimb || p.kind==='walkway'){
       distance=Math.min(distance,cameraHit(p,x,y,z,dx,dy,dz)-.08);
       continue;
     }

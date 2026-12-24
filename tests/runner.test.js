@@ -29,7 +29,7 @@ test('the roster has distinct silhouettes and shared hand and shoe reach', async
     const path = runnerManifest(id).files.runtimeModel;
     const { scene } = await loadWalkerRig({ path, withMesh: true });
     scene.updateMatrixWorld(true);
-    const mesh = scene.getObjectByName('casual-walker');
+    const mesh = scene.getObjectByName('studio-runner');
     const p = new Vector3(), hands = new Box3(), shoes = new Box3(), thigh = new Box3();
     const { uv } = mesh.geometry.attributes;
     let shoulders = 0, waist = 0, hips = 0, chest = 0, ribs = 0;
@@ -75,7 +75,7 @@ test('both singlet straps share a continuous skinned seam from front to back', a
   for (const id of ['jules', 'mira']) {
     const { scene } = await loadWalkerRig({ path: runnerManifest(id).files.runtimeModel, withMesh: true });
     scene.updateMatrixWorld(true);
-    const mesh = scene.getObjectByName('casual-walker');
+    const mesh = scene.getObjectByName('studio-runner');
     const { uv, skinIndex, skinWeight } = mesh.geometry.attributes;
     // The upper edge of each fabric panel lies on atlas row 16. The
     // separate UVs must describe the same curve, even when the arm moves.
@@ -105,9 +105,9 @@ test('both singlet straps share a continuous skinned seam from front to back', a
 test('live switches preserve pose and seat rigs and refit the player and ghost contacts', async () => {
   const load = id => loadWalkerRig({ path: runnerManifest(id).files.runtimeModel, withMesh: true });
   const { scene, animations } = await load('breakwater');
-  const { animations: walking } = await loadWalkerRig({ path: 'public/characters/walking-07-01.glb' });
+  const { animations: walking } = await loadWalkerRig({ path: 'public/characters/walk.glb' });
   const roots = createWalkerModels(scene, 3);
-  const [player, seat, ghost] = roots.map(root => root.getObjectByName('casual-walker'));
+  const [player, seat, ghost] = roots.map(root => root.getObjectByName('studio-runner'));
   const transparent = ghost.material = ghost.material.clone();
   const actor = createWalkerPose(scene, animations, walking);
   const sole = studioSoleSampler(scene);
@@ -120,7 +120,7 @@ test('live switches preserve pose and seat rigs and refit the player and ghost c
     }
     const before = head.getWorldPosition(new Vector3());
     const next = await load(id);
-    const skin = next.scene.getObjectByName('casual-walker');
+    const skin = next.scene.getObjectByName('studio-runner');
     const last = contactSamples(player);
     replaceRunnerSkin(roots, next.scene);
     assert.ok(before.equals(head.getWorldPosition(new Vector3())));
@@ -143,7 +143,7 @@ for (const runner of runners) describe(runner.name, () => {
   test('the playable runner ships one finite, normalized skin and the recorded parkour actions', async () => {
     assert.equal(path, manifest.files.runtimeModel);
     const { scene, source, animations } = await loadWalkerRig({ path, withMesh: true });
-    const mesh = scene.getObjectByName('casual-walker');
+    const mesh = scene.getObjectByName('studio-runner');
     assert.ok(mesh instanceof SkinnedMesh);
     const { geometry, skeleton } = mesh;
     const { skinWeight, skinIndex, position } = geometry.attributes;
@@ -197,8 +197,8 @@ for (const runner of runners) describe(runner.name, () => {
 
   test('hair stays inside the collider and the lower back stays covered while sinking into a crouch and walking low', async () => {
     const { scene, animations } = await loadWalkerRig({ path, withMesh: true });
-    const walk = await loadWalkerRig({ path: 'public/characters/walking-07-01.glb' });
-    const mesh = scene.getObjectByName('casual-walker');
+    const walk = await loadWalkerRig({ path: 'public/characters/walk.glb' });
+    const mesh = scene.getObjectByName('studio-runner');
     const hips = mesh.skeleton.getBoneByName('hips');
     scene.updateMatrixWorld(true);
     const bind = hips.matrixWorld.clone();
@@ -240,7 +240,7 @@ for (const runner of runners) describe(runner.name, () => {
 
   test('a full blink closes both eyes, leaves the body fixed and reopens on the pose clock', async () => {
     const { scene, animations } = await loadWalkerRig({ path, withMesh: true });
-    const mesh = scene.getObjectByName('casual-walker');
+    const mesh = scene.getObjectByName('studio-runner');
     const channel = mesh.morphTargetDictionary.blink;
     const influence = mesh.morphTargetInfluences;
     const point = new Vector3();
@@ -291,7 +291,7 @@ for (const runner of runners) describe(runner.name, () => {
       assert.ok(matched >= 30, 'Expected samples across both eyes');
     }
     influence[channel] = 0;
-    const walk = await loadWalkerRig({ path: 'public/characters/walking-07-01.glb' });
+    const walk = await loadWalkerRig({ path: 'public/characters/walk.glb' });
     const actor = createWalkerPose(scene, animations, walk.animations);
     const state = createWalker();
     let closed = 0;

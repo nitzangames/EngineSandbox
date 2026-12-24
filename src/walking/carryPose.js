@@ -347,8 +347,8 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         desired.normalize();
         // Keep the trigger finger forward and wrap the thumb behind the grip.
         if(support<1 && (over || joint.name.startsWith('index'))){
-          if(joint.name.startsWith('index')) v.set(-sign*(base?.22:.82),base?.10:-.07,base?-1:-.55);
-          else if(thumb) v.set(-sign*(base?.9:.43),base?.35:.50,base?-.40:-.82);
+          if(joint.name.startsWith('index')) v.set(-sign*(base?.16:.53),base?.21:.04,base?-1:-.83);
+          else if(thumb) v.set(-sign*(base?1.3:1.1),base?.09:.12,base?-.10:-.16);
           else v.set(-sign,0,base ? (joint.name.startsWith('pinky')?-.25:-.86) : .52);
           desired.lerp(v.normalize(),(joint.name.startsWith('index')?1:over)*(1-support)).normalize();
         }

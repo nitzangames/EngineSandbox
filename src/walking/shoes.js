@@ -26,7 +26,8 @@ export function contactSamples(mesh) {
       hull.push(id);
     }
     if (point.y > 0.08) continue;
-    const cell = Math.floor(point.x / 0.022) + ',' + Math.floor(point.z / 0.022);
+    // A rounded block boot needs samples along the toe bevel on stairs.
+    const cell = mesh.name === 'humanoid' ? [point.x,point.y,point.z].join('/') : Math.floor(point.x / .022) + ',' + Math.floor(point.z / .022);
     if (point.y < (cells.get(cell)?.height ?? Infinity)) cells.set(cell, { id, height: point.y, left: point.x > 0 });
   }
   const soles = { both: [], L: [], R: [] };
@@ -41,7 +42,7 @@ export function contactSamples(mesh) {
 
 // Track the rounded heel and the upturned tip during push-off.
 export function studioSoleSampler(model, side = 'both') {
-  const mesh = model.getObjectByName('casual-walker');
+  const mesh = model.getObjectByName('studio-runner') ?? model.getObjectByName('humanoid');
   if (!(mesh instanceof SkinnedMesh)) return null;
   model.updateMatrixWorld(true);
   contactSamples(mesh);

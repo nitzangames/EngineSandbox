@@ -71,10 +71,10 @@ test('the fall steers clear of the rear wall and an elevated edge',()=>{
 
 test('the skinned runner lands on both sides, plants both heels and resets cleanly',async()=>{
   const {scene,animations}=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
-  const b=await readFile(new URL('../public/characters/walking-07-01.glb',import.meta.url));
+  const b=await readFile(new URL('../public/characters/walk.glb',import.meta.url));
   const motion=await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');
   const actor=createWalkerPose(scene,animations,motion.animations);
-  const mesh=scene.getObjectByName('casual-walker');
+  const mesh=scene.getObjectByName('studio-runner');
   const pos=new Vector3(),skin=mesh.geometry.attributes.skinIndex;
   const carry=createCarry();
   for(const hand of [-1,1]){

@@ -1,266 +1,272 @@
 {
+  "breakwater": {
+    "height": 1.788,
+    "vertices": 51568,
+    "triangles": 83746,
+    "runtimeBytes": 3142076
+  },
   "mira": {
-    "height": 1.813,
-    "vertices": 58814,
-    "triangles": 97970,
-    "runtimeBytes": 3177468
+    "height": 1.787,
+    "vertices": 50814,
+    "triangles": 84394,
+    "runtimeBytes": 2815868
   },
   "soren": {
-    "height": 1.817,
-    "vertices": 58001,
-    "triangles": 96158,
-    "runtimeBytes": 3815668
+    "height": 1.79,
+    "vertices": 50001,
+    "triangles": 82588,
+    "runtimeBytes": 3448144
   },
   "hana": {
-    "height": 1.807,
-    "vertices": 60023,
-    "triangles": 97874,
-    "runtimeBytes": 3151436
+    "height": 1.781,
+    "vertices": 52023,
+    "triangles": 84298,
+    "runtimeBytes": 2792184
   },
   "jules": {
-    "height": 1.824,
-    "vertices": 59665,
-    "triangles": 98674,
-    "runtimeBytes": 3712772
+    "height": 1.798,
+    "vertices": 51665,
+    "triangles": 85104,
+    "runtimeBytes": 3352120
   },
   "vega": {
-    "height": 1.804,
-    "vertices": 49396,
-    "triangles": 81580,
-    "runtimeBytes": 3133820
+    "height": 1.777,
+    "vertices": 41396,
+    "triangles": 68004,
+    "runtimeBytes": 2774592
   },
   "otis": {
-    "height": 1.805,
-    "vertices": 51458,
-    "triangles": 84330,
-    "runtimeBytes": 3040876
+    "height": 1.778,
+    "vertices": 43458,
+    "triangles": 70760,
+    "runtimeBytes": 2673380
   },
   "nia": {
-    "height": 1.803,
-    "vertices": 52488,
-    "triangles": 84406,
-    "runtimeBytes": 2956872
+    "height": 1.777,
+    "vertices": 44488,
+    "triangles": 70830,
+    "runtimeBytes": 2600596
   },
   "ren": {
-    "height": 1.803,
-    "vertices": 51695,
-    "triangles": 85038,
-    "runtimeBytes": 3104824
+    "height": 1.778,
+    "vertices": 43695,
+    "triangles": 71468,
+    "runtimeBytes": 2743800
   },
   "cleo": {
-    "height": 1.805,
-    "vertices": 55008,
-    "triangles": 90448,
-    "runtimeBytes": 3157624
+    "height": 1.779,
+    "vertices": 47008,
+    "triangles": 76872,
+    "runtimeBytes": 2792048
   },
   "dax": {
-    "height": 1.807,
-    "vertices": 51951,
-    "triangles": 85192,
-    "runtimeBytes": 3176888
+    "height": 1.782,
+    "vertices": 43951,
+    "triangles": 71622,
+    "runtimeBytes": 2816340
   },
   "inez": {
-    "height": 1.805,
-    "vertices": 52078,
-    "triangles": 85386,
-    "runtimeBytes": 3083048
+    "height": 1.777,
+    "vertices": 44078,
+    "triangles": 71810,
+    "runtimeBytes": 2724040
   },
   "finn": {
-    "height": 1.805,
-    "vertices": 50903,
-    "triangles": 83302,
-    "runtimeBytes": 2963092
+    "height": 1.779,
+    "vertices": 42903,
+    "triangles": 69732,
+    "runtimeBytes": 2600704
   },
   "lux": {
-    "height": 1.804,
-    "vertices": 52664,
-    "triangles": 86938,
-    "runtimeBytes": 3241964
+    "height": 1.777,
+    "vertices": 44664,
+    "triangles": 73362,
+    "runtimeBytes": 2883748
   },
   "bram": {
-    "height": 1.798,
-    "vertices": 54870,
-    "triangles": 90228,
-    "runtimeBytes": 3048256
+    "height": 1.772,
+    "vertices": 46870,
+    "triangles": 76658,
+    "runtimeBytes": 2681456
   },
   "mei": {
-    "height": 1.803,
-    "vertices": 51962,
-    "triangles": 85510,
-    "runtimeBytes": 3198984
+    "height": 1.777,
+    "vertices": 43962,
+    "triangles": 71934,
+    "runtimeBytes": 2838256
   },
   "rafi": {
-    "height": 1.805,
-    "vertices": 54249,
-    "triangles": 89786,
-    "runtimeBytes": 3274428
+    "height": 1.778,
+    "vertices": 46249,
+    "triangles": 76216,
+    "runtimeBytes": 2909500
   },
   "pippa": {
-    "height": 1.803,
-    "vertices": 52501,
-    "triangles": 85384,
-    "runtimeBytes": 3037052
+    "height": 1.777,
+    "vertices": 44501,
+    "triangles": 71808,
+    "runtimeBytes": 2681264
   },
   "cole": {
-    "height": 1.805,
-    "vertices": 50283,
-    "triangles": 82684,
-    "runtimeBytes": 2993788
+    "height": 1.779,
+    "vertices": 42283,
+    "triangles": 69114,
+    "runtimeBytes": 2633600
   },
   "aya": {
-    "height": 1.803,
-    "vertices": 53229,
-    "triangles": 87418,
-    "runtimeBytes": 3212232
+    "height": 1.777,
+    "vertices": 45229,
+    "triangles": 73842,
+    "runtimeBytes": 2845952
   },
   "hugo": {
-    "height": 1.804,
-    "vertices": 50575,
-    "triangles": 82980,
-    "runtimeBytes": 3023088
+    "height": 1.777,
+    "vertices": 42575,
+    "triangles": 69410,
+    "runtimeBytes": 2653852
   },
   "zuri": {
-    "height": 1.803,
-    "vertices": 54910,
-    "triangles": 89594,
-    "runtimeBytes": 3236952
+    "height": 1.777,
+    "vertices": 46910,
+    "triangles": 76018,
+    "runtimeBytes": 2874940
   },
   "kai": {
-    "height": 1.805,
-    "vertices": 52237,
-    "triangles": 85286,
-    "runtimeBytes": 3576112
+    "height": 1.777,
+    "vertices": 44237,
+    "triangles": 71716,
+    "runtimeBytes": 3222236
   },
   "tess": {
-    "height": 1.807,
-    "vertices": 53776,
-    "triangles": 86902,
-    "runtimeBytes": 3089720
+    "height": 1.78,
+    "vertices": 45776,
+    "triangles": 73326,
+    "runtimeBytes": 2728196
   },
   "ash": {
-    "height": 1.803,
-    "vertices": 54715,
-    "triangles": 89864,
-    "runtimeBytes": 3163328
+    "height": 1.777,
+    "vertices": 46715,
+    "triangles": 76294,
+    "runtimeBytes": 2803116
   },
   "banana": {
-    "height": 1.816,
-    "vertices": 50046,
-    "triangles": 80876,
-    "runtimeBytes": 2146436
+    "height": 1.79,
+    "vertices": 42046,
+    "triangles": 67306,
+    "runtimeBytes": 1786488
   },
   "hotdog": {
-    "height": 1.814,
-    "vertices": 53920,
-    "triangles": 88026,
-    "runtimeBytes": 2256688
+    "height": 1.787,
+    "vertices": 45920,
+    "triangles": 74456,
+    "runtimeBytes": 1894236
   },
   "sundae": {
-    "height": 1.832,
-    "vertices": 55197,
-    "triangles": 88760,
-    "runtimeBytes": 2288944
+    "height": 1.805,
+    "vertices": 47197,
+    "triangles": 75190,
+    "runtimeBytes": 1927000
   },
   "prickles": {
-    "height": 1.829,
-    "vertices": 52620,
-    "triangles": 83964,
-    "runtimeBytes": 2216588
+    "height": 1.801,
+    "vertices": 44620,
+    "triangles": 70394,
+    "runtimeBytes": 1857680
   },
   "kernel": {
-    "height": 1.805,
-    "vertices": 54918,
-    "triangles": 88812,
-    "runtimeBytes": 2265580
+    "height": 1.778,
+    "vertices": 46918,
+    "triangles": 75242,
+    "runtimeBytes": 1909116
   },
   "rewind": {
-    "height": 1.817,
-    "vertices": 52769,
-    "triangles": 86334,
-    "runtimeBytes": 2161992
+    "height": 1.791,
+    "vertices": 44769,
+    "triangles": 72764,
+    "runtimeBytes": 1805400
   },
   "ribbit": {
-    "height": 1.795,
-    "vertices": 48006,
-    "triangles": 78496,
-    "runtimeBytes": 2093584
+    "height": 1.768,
+    "vertices": 40006,
+    "triangles": 64926,
+    "runtimeBytes": 1732520
   },
   "pizza": {
-    "height": 1.801,
-    "vertices": 58728,
-    "triangles": 93182,
-    "runtimeBytes": 2327440
+    "height": 1.775,
+    "vertices": 50728,
+    "triangles": 79612,
+    "runtimeBytes": 1962600
   },
   "orbit": {
-    "height": 1.808,
-    "vertices": 55200,
-    "triangles": 91774,
-    "runtimeBytes": 2283624
+    "height": 1.782,
+    "vertices": 47200,
+    "triangles": 78204,
+    "runtimeBytes": 1919952
   },
   "mochi": {
-    "height": 1.791,
-    "vertices": 50980,
-    "triangles": 82770,
-    "runtimeBytes": 2148868
+    "height": 1.765,
+    "vertices": 42980,
+    "triangles": 69200,
+    "runtimeBytes": 1795800
   },
   "snaps": {
-    "height": 1.809,
-    "vertices": 46913,
-    "triangles": 75226,
-    "runtimeBytes": 2055948
+    "height": 1.782,
+    "vertices": 38913,
+    "triangles": 61656,
+    "runtimeBytes": 1697956
   },
   "fizz": {
-    "height": 1.83,
-    "vertices": 50691,
-    "triangles": 82544,
-    "runtimeBytes": 2145688
+    "height": 1.803,
+    "vertices": 42691,
+    "triangles": 68974,
+    "runtimeBytes": 1787332
   },
   "duster": {
-    "height": 1.814,
-    "vertices": 50571,
-    "triangles": 81124,
-    "runtimeBytes": 2160364
+    "height": 1.787,
+    "vertices": 42571,
+    "triangles": 67554,
+    "runtimeBytes": 1803312
   },
   "yolk": {
-    "height": 1.813,
-    "vertices": 48478,
-    "triangles": 77608,
-    "runtimeBytes": 2102984
+    "height": 1.787,
+    "vertices": 40478,
+    "triangles": 64038,
+    "runtimeBytes": 1744600
   },
   "bubbles": {
-    "height": 1.808,
-    "vertices": 47919,
-    "triangles": 77364,
-    "runtimeBytes": 2074856
+    "height": 1.781,
+    "vertices": 39919,
+    "triangles": 63794,
+    "runtimeBytes": 1716904
   },
   "radar": {
-    "height": 1.795,
-    "vertices": 52275,
-    "triangles": 85680,
-    "runtimeBytes": 2185188
+    "height": 1.768,
+    "vertices": 44275,
+    "triangles": 72110,
+    "runtimeBytes": 1826500
   },
   "splash": {
-    "height": 1.813,
-    "vertices": 48322,
-    "triangles": 78594,
-    "runtimeBytes": 2126296
+    "height": 1.786,
+    "vertices": 40322,
+    "triangles": 65024,
+    "runtimeBytes": 1763632
   },
   "shiitake": {
-    "height": 1.805,
-    "vertices": 53042,
-    "triangles": 87054,
-    "runtimeBytes": 2221472
+    "height": 1.779,
+    "vertices": 45042,
+    "triangles": 73484,
+    "runtimeBytes": 1864988
   },
   "bolt": {
-    "height": 1.799,
-    "vertices": 47758,
-    "triangles": 77234,
-    "runtimeBytes": 2085504
+    "height": 1.773,
+    "vertices": 39758,
+    "triangles": 63664,
+    "runtimeBytes": 1730400
   },
   "bonbon": {
-    "height": 1.812,
-    "vertices": 57405,
-    "triangles": 89132,
-    "runtimeBytes": 2316080
+    "height": 1.785,
+    "vertices": 49405,
+    "triangles": 75562,
+    "runtimeBytes": 1949548
   }
 }

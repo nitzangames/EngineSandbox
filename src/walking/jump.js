@@ -3,7 +3,7 @@ import { BAR_TOE_MARGIN, barSupport, insidePart, onBarTop, partHit, RADIUS, STAN
 import { JUMP_LOAD, JUMP_FLIGHT, JUMP_LAND, JUMP_END, LANDING_LOOKAHEAD } from './walkerData.js';
 export { JUMP_LOAD, JUMP_FLIGHT, JUMP_LAND, JUMP_END, LANDING_LOOKAHEAD } from './walkerData.js';
 
-// Keep the captured poses on their source clock. Only the time between
+// Keep the animated poses on their source clock. Only the time between
 // physical contacts changes in weapon drills, including when holstered.
 export const COMBAT_LOAD = .095, COMBAT_FLIGHT = .80, EDGE_FLIGHT = .94;
 export const HIGH_JUMP_RISE = 2.24, JUMP_GRIP_HEIGHT = 2.16;
@@ -209,20 +209,17 @@ export function anticipateLanding(w, surfaces, parts) {
 }
 
 // Zero-based frames of the 120 Hz source takes, measured from the soles.
-export const JUMP_TAKES = {
-  jump: { first: 120, launch: 181, land: 251, last: 292 },
-  leap: { first: 40, launch: 64, land: 132, last: 162 }
-};
+// The two authored actions load for a quarter of their cycle, launch,
+// touch down at 75% and spend the last quarter absorbing the landing.
+export const JUMP_TAKES = { jump: 1.2, leap: 1 };
 
 export function jumpHeight(time) {
   const flight = Math.max(0, Math.min(JUMP_FLIGHT, time - JUMP_LOAD));
   return 0.5 * 9.81 * flight * (JUMP_FLIGHT - flight);
 }
 
-export function jumpClipTime(time, take) {
-  let frame;
-  if (time < JUMP_LOAD) frame = take.first + (take.launch - take.first) * time / JUMP_LOAD;
-  else if (time < JUMP_LAND) frame = take.launch + (take.land - take.launch) * (time - JUMP_LOAD) / JUMP_FLIGHT;
-  else frame = take.land + (take.last - take.land) * (time - JUMP_LAND) / (JUMP_END - JUMP_LAND);
-  return (frame - take.first) / 120;
+export function jumpClipTime(time, duration) {
+  if (time < JUMP_LOAD) return duration * .25 * time / JUMP_LOAD;
+  if (time < JUMP_LAND) return duration * (.25 + .5 * (time - JUMP_LOAD) / JUMP_FLIGHT);
+  return duration * (.75 + .25 * (time - JUMP_LAND) / (JUMP_END - JUMP_LAND));
 }

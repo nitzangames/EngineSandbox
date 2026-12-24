@@ -2,20 +2,21 @@ import { createEquipment, equipmentInput, stepEquipment, weapons } from '../src/
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { TURN_END, wallSteering } from '../src/walking/wallTurn.js';
 import { runnerFile } from '../src/walking/runner.js';
-import { drills, momentumDeck, momentumGate, momentumMarks, practiceParts, practiceSurfaces, yardRails, yardHeight } from '../src/parkour/layout.js';
+import { climbParts, drills, momentumDeck, momentumGate, momentumMarks, practiceParts, practiceSurfaces, yardRails, yardHeight } from '../src/parkour/layout.js';
 import { HANG, WALL, UP, SWING, ROLL, SHOULDER, PRECISION, SOFT, STUMBLE } from '../src/walking/traversal.js';
 import { groundAt, jumpDecks, jumpLineInset, jumpHurdle, tallPlatform, stairCourse, studioGround, studioRamp } from '../src/walking/ground.js';
 import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, SPRINT_HURDLE, STEP_VAULT, VAULT_END } from '../src/walking/vault.js';
-import { beam, courseParts, vaultRail, bodyHeight } from '../src/walking/course.js';
+import { barTop, beam, climbFaces, courseParts, vaultRail, bodyHeight } from '../src/walking/course.js';
+import { WALL_STEP } from '../src/walking/highClimb.js';
+import { contactSamples } from '../src/walking/shoes.js';
 import { JUMP_END, JUMP_LAND, JUMP_LOAD } from '../src/walking/jump.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { measureFootSkate } from 'anima3d';
-import { AnimationClip, Line3, Vector3 } from 'three';
+import { AnimationMixer, AnimationClip, Line3, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createWalker, interpolateWalker, stepWalker, STEP, STRIDE, WALK_CONTACT, JOG_SPEED, RUN_SPEED, JOG_STRIDE, JOG_CONTACT, RUN_STRIDE, RUN_CONTACT } from '../src/walking/controller.js';
-import { createAnimaPose, createWalkerPose } from '../src/walking/pose.js';
+import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { loadWalkerRig } from '../tools/walker-glb.mjs';
 import { createBlock, narrowWindowX, windowHead } from '../src/walking/block.js';
 
@@ -25,38 +26,43 @@ async function loadGLB(name) {
 }
 
 for (const { gait, file, schedule, stride } of [
-  { gait: 'walk', file: 'walking-07-01.glb', schedule: WALK_CONTACT, stride: STRIDE },
-  { gait: 'jog', file: 'jogging-35-17.glb', schedule: JOG_CONTACT, stride: JOG_STRIDE },
-  { gait: 'run', file: 'running-16-46.glb', schedule: RUN_CONTACT, stride: RUN_STRIDE }
+  { gait: 'walk', file: 'walk.glb', schedule: WALK_CONTACT, stride: STRIDE },
+  { gait: 'jog', file: 'jog.glb', schedule: JOG_CONTACT, stride: JOG_STRIDE },
+  { gait: 'run', file: 'run.glb', schedule: RUN_CONTACT, stride: RUN_STRIDE }
 ]) {
   test('both ' + gait + ' clips match the distance driven during each foot contact', async t => {
     const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile });
     const capture = await loadGLB(file);
-    const npc = await loadGLB('anima-walker.glb');
-    for (const { name, object, clips, feet, body } of [
-      { name: 'Studio walker', object: studio.scene, clips: capture.animations, feet: ['toe_L', 'toe_R'], body: 'hips' },
-      { name: 'Anima NPC', object: npc.scene, clips: npc.animations, feet: ['LeftToe', 'RightToe'], body: 'Hips' }
+    const npc = await loadGLB('practice-dummy.glb');
+    for (const { name, object, clips, feet } of [
+      { name: 'Studio walker', object: studio.scene, clips: capture.animations, feet: ['toe_L', 'toe_R'] },
+      { name: 'Practice dummy', object: npc.scene, clips: npc.animations, feet: ['LeftToe', 'RightToe'] }
     ]) {
-      const clip = AnimationClip.findByName(clips, 'captured-' + gait);
-      const bones = {};
-      for (const key of [...feet, body]) bones[key] = object.getObjectByName(key);
-      const contact = { [feet[0]]: schedule.left, [feet[1]]: schedule.right };
-      const speed = stride / clip.duration;
-      for (const foot of feet) {
-        const report = measureFootSkate({ object, bones }, clip, {
-          speed, feet: [foot], body, contact, duty: schedule.duration
-        });
-        t.diagnostic(name + ' ' + foot + ' — ' + (report.stride * 100).toFixed(1) + ' cm measured, '
-          + (speed * report.stepDuration * 100).toFixed(1) + ' cm expected');
-        assert.ok(Math.abs(report.slipPerStep) < 0.02, name + ' ' + foot + ' stride mismatch exceeds 2 cm');
+      const clip = AnimationClip.findByName(clips, gait);
+      const mixer = new AnimationMixer(object);
+      mixer.clipAction(clip).play();
+      for (const [side, foot] of feet.entries()) {
+        const joint = object.getObjectByName(foot);
+        const start = schedule[side ? 'right' : 'left'];
+        const toe = new Vector3();
+        let anchor = 0, worst = 0;
+        for (let frame = 0; frame <= 30; frame++) {
+          const phase = frame / 30 * schedule.duration;
+          mixer.setTime((start + phase) * clip.duration);
+          const z = joint.getWorldPosition(toe).z + phase * stride;
+          if (!frame) anchor = z;
+          worst = Math.max(worst, Math.abs(z - anchor));
+        }
+        t.diagnostic(name + ' ' + foot + ' maximum slip ' + (worst * 100).toFixed(2) + ' cm');
+        assert.ok(worst < .02, name + ' ' + foot + ' stride mismatch exceeds 2 cm');
       }
     }
   });
 }
 
-test('the retargeted NPC lowers its arms and keeps its supporting foot through starts, turns and stops', async () => {
-  const { scene, animations } = await loadGLB('anima-walker.glb');
-  const actor = createAnimaPose(scene, animations);
+test('the practice dummy lowers its arms and keeps its supporting foot through starts, turns and stops', async () => {
+  const { scene, animations } = await loadGLB('practice-dummy.glb');
+  const actor = createDummyPose(scene, animations);
   const state = createWalker();
   state.yaw = 0;
   const point = new Vector3(), shoulder = new Vector3();
@@ -97,12 +103,12 @@ test('the retargeted NPC lowers its arms and keeps its supporting foot through s
 for (const gait of ['jog', 'run']) {
   test(gait + ' rolls off each sole into flight and keeps the knees tracking forward on both rigs', async t => {
     const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-    const walk = await loadGLB('walking-07-01.glb'), jog = await loadGLB('jogging-35-17.glb');
-    const run = await loadGLB('running-16-46.glb');
-    const npc = await loadGLB('anima-walker.glb');
+    const walk = await loadGLB('walk.glb'), jog = await loadGLB('jog.glb');
+    const run = await loadGLB('run.glb');
+    const npc = await loadGLB('practice-dummy.glb');
     const hero = createWalkerPose(studio.scene, studio.animations, [...walk.animations, ...jog.animations, ...run.animations]);
-    const guest = createAnimaPose(npc.scene, npc.animations);
-    for (const [actor, meshName] of [[hero, 'casual-walker'], [guest, 'humanoid']]) {
+    const guest = createDummyPose(npc.scene, npc.animations);
+    for (const [actor, meshName] of [[hero, 'studio-runner'], [guest, 'humanoid']]) {
       const mesh = actor.model.getObjectByName(meshName);
       const point = new Vector3();
       const shoes = [];
@@ -192,12 +198,12 @@ for (const gait of ['jog', 'run']) {
 
 test('both rigs clear the floor, release their feet in flight, and absorb touchdown at each pace', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const captures = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46', 'jump-16-03', 'leap-127-25']
+  const captures = await Promise.all(['walk', 'jog', 'run', 'jump', 'leap']
     .map(file => loadGLB(file + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, captures.flatMap(c => c.animations));
-  const guest = createAnimaPose(npc.scene, npc.animations);
-  for (const [actor, meshName, hipName] of [[hero, 'casual-walker', 'hips'], [guest, 'humanoid', 'Hips']]) {
+  const guest = createDummyPose(npc.scene, npc.animations);
+  for (const [actor, meshName, hipName] of [[hero, 'studio-runner', 'hips'], [guest, 'humanoid', 'Hips']]) {
     const mesh = actor.model.getObjectByName(meshName);
     const hip = actor.model.getObjectByName(hipName);
     const point = new Vector3(), soles = [];
@@ -268,14 +274,14 @@ test('both rigs clear the floor, release their feet in flight, and absorb touchd
 
 test('both rigs reach sideways, fold their feet back on reverse jumps and clear the floor on steering and braking', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const captures = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46', 'jump-16-03', 'leap-127-25',
+  const captures = await Promise.all(['walk', 'jog', 'run', 'jump', 'leap',
     'strafe-left', 'strafe-right', 'backpedal'].map(file => loadGLB(file + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, captures.flatMap(c => c.animations));
-  const guest = createAnimaPose(npc.scene, npc.animations);
+  const guest = createDummyPose(npc.scene, npc.animations);
   const point = new Vector3(), left = new Vector3(), right = new Vector3();
   for (const actor of [hero, guest]) {
-    const mesh = actor.model.getObjectByName(actor === hero ? 'casual-walker' : 'humanoid');
+    const mesh = actor.model.getObjectByName(actor === hero ? 'studio-runner' : 'humanoid');
     const soles = [];
     mesh.updateWorldMatrix(true, false);
     for (let i = 0; i < mesh.geometry.attributes.position.count; i++)
@@ -301,18 +307,101 @@ test('both rigs reach sideways, fold their feet back on reverse jumps and clear 
   }
 });
 
+test('both rigs load alternate toes and hands on fixed wall seams and ladder rungs through a speed change', async () => {
+  const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
+  const walk = await loadGLB('walk.glb'), npc = await loadGLB('practice-dummy.glb');
+  const hero = createWalkerPose(studio.scene, studio.animations, walk.animations);
+  const guest = createDummyPose(npc.scene, npc.animations);
+  const ground = Object.assign([], { climbs:climbFaces(climbParts) });
+  const tops = Object.assign(climbParts.map(barTop), { climbs:ground.climbs });
+  const point = new Vector3();
+  for (const actor of [hero,guest]) {
+    const mesh = actor.model.getObjectByName(actor===hero ? 'studio-runner' : 'humanoid');
+    const hands = (actor===hero ? ['hand_L','hand_R'] : ['LeftHand','RightHand']).map(n=>actor.model.getObjectByName(n));
+    const fingers = hands.map(hand=>{
+      const bones = new Set(), indices=[];
+      hand.traverse(bone=>bones.add(mesh.skeleton.bones.indexOf(bone)));
+      const skin = mesh.geometry.attributes.skinIndex;
+      for (let j=0; j<skin.count; j++) if (bones.has(skin.getX(j))) indices.push(j);
+      return indices;
+    });
+    const {shoes} = contactSamples(mesh);
+    for (const {platform:p} of ground.climbs) {
+      const lip = p.z+p.d/2;
+      const w = Object.assign(createWalker(Math.PI), { x:p.x, z:lip+.37, forwardMantle:1 });
+      const old = {...w}, view = createWalker();
+      const contacts = [new Map(),new Map(),new Map(),new Map()];
+      const lift = [0,0,0,0];
+      actor.releaseContacts();
+      for (let tick=0; tick<300; tick++) {
+        Object.assign(old,w);
+        stepWalker(w,0,0,STEP,tick<80?'jog':'run',!tick,Math.PI,false,climbParts,ground,false,false,true);
+        for (const alpha of [.5,1]) {
+          interpolateWalker(old,w,alpha,view);
+          actor.pose(view,STEP/2,tops);
+          actor.model.updateMatrixWorld(true);
+          if (!view.action || view.y<.55 || view.y>4.4) continue;
+          for (let side=0; side<2; side++) {
+            let toe=Infinity, sole=Infinity, toeHeight=0;
+            for (const id of shoes[side]) {
+              mesh.getVertexPosition(id,point).applyMatrix4(mesh.matrixWorld);
+              if (point.z-lip<toe) { toe=point.z-lip; toeHeight=point.y; }
+              sole = Math.min(sole,point.y);
+            }
+            if (!p.rungs) {
+              let fingertip=Infinity, gripHeight=0;
+              for (const id of fingers[side]) {
+                mesh.getVertexPosition(id,point).applyMatrix4(mesh.matrixWorld);
+                if (point.z-lip<fingertip) { fingertip=point.z-lip; gripHeight=point.y; }
+              }
+              assert.ok(actor.feet[side].knee.getWorldPosition(point).z > lip+.085);
+              for (const hand of [true,false]) {
+                const limb=side+(hand?0:2), distance=hand?fingertip:toe;
+                assert.ok(distance>-.004, 'Wall penetration ' + distance);
+                lift[limb]=Math.max(lift[limb],distance);
+                const height=(hand?gripHeight:toeHeight)-p.h, seam=Math.round(height/WALL_STEP);
+                if (distance>.005 || Math.abs(height-seam*WALL_STEP)>.012) continue;
+                const holds=contacts[limb];
+                holds.set(seam,(holds.get(seam)??0)+1);
+              }
+              continue;
+            }
+            hands[side].getWorldPosition(point);
+            // Count only holds at the actual rung face, excluding passing limbs.
+            for (const hand of [true,false]) {
+              const height = (hand ? point.y : sole) - p.y - p.rungHeight/2;
+              const rung = Math.round(height/p.rungStep);
+              if (Math.abs(height-rung*p.rungStep)>.006 || (hand ? Math.abs(point.z-lip-.048)>.006 : toe>0)) continue;
+              const holds = contacts[side+(hand?0:2)];
+              holds.set(rung,(holds.get(rung) ?? 0)+1);
+            }
+          }
+        }
+        if (!w.action && w.vaultTime===VAULT_END) break;
+      }
+      assert.equal(w.groundY,p.h);
+      if (!p.rungs) assert.ok(lift.every(gap=>gap>.085), 'Unloaded limbs must clear the wall');
+      for (const limb of contacts) {
+        const planted = [...limb.keys()].filter(rung=>limb.get(rung)>=(p.rungs?12:20));
+        assert.ok(planted.length>=(p.rungs?5:3), 'Sustained grip or step on ' + planted);
+        for (let i=1; i<planted.length; i++) assert.equal(planted[i]-planted[i-1],2);
+      }
+    }
+  }
+});
+
 test('both rigs swing opposite the high knee and gather both hands before an angled deck catch', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const clips = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46', 'jump-16-03', 'leap-127-25']
+  const clips = await Promise.all(['walk', 'jog', 'run', 'jump', 'leap']
     .map(n => loadGLB(n + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, clips.flatMap(c => c.animations));
-  const guest = createAnimaPose(npc.scene, npc.animations);
+  const guest = createDummyPose(npc.scene, npc.animations);
   const [low, high] = practiceSurfaces;
   const lip = high.x - high.w / 2;
   const point = new Vector3(), shoulder = new Vector3();
   for (const actor of [hero, guest]) {
-    const mesh = actor.model.getObjectByName(actor === hero ? 'casual-walker' : 'humanoid');
+    const mesh = actor.model.getObjectByName(actor === hero ? 'studio-runner' : 'humanoid');
     const hands = (actor === hero ? ['hand_L','hand_R'] : ['LeftHand','RightHand']).map(n => actor.model.getObjectByName(n));
     const pushes = new Set();
     for (const route of ['standing', 'early', 'late', 'drop', 'catch']) {
@@ -378,14 +467,14 @@ test('both rigs swing opposite the high knee and gather both hands before an ang
 
 test('both rigs lead with the free knee, land on it, and fit both shoes to a precision block', async t => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const captures = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46', 'jump-16-03', 'leap-127-25']
+  const captures = await Promise.all(['walk', 'jog', 'run', 'jump', 'leap']
     .map(file => loadGLB(file + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, captures.flatMap(c => c.animations));
-  const guest = createAnimaPose(npc.scene, npc.animations);
+  const guest = createDummyPose(npc.scene, npc.animations);
   const point = new Vector3(), other = new Vector3();
   for (const actor of [hero, guest]) {
-    const mesh = actor.model.getObjectByName(actor === hero ? 'casual-walker' : 'humanoid');
+    const mesh = actor.model.getObjectByName(actor === hero ? 'studio-runner' : 'humanoid');
     const sneakers = [[], []];
     mesh.updateWorldMatrix(true, false);
     for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
@@ -455,10 +544,10 @@ test('both rigs lead with the free knee, land on it, and fit both shoes to a pre
 
 test('both rigs absorb a sprint stop and take alternating, planted steps to turn in place', async t => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const motion = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46'].map(name => loadGLB(name + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const motion = await Promise.all(['walk', 'jog', 'run'].map(name => loadGLB(name + '.glb')));
+  const npc = await loadGLB('practice-dummy.glb');
   const actors = [createWalkerPose(studio.scene, studio.animations, motion.flatMap(m => m.animations)),
-    createAnimaPose(npc.scene, npc.animations)];
+    createDummyPose(npc.scene, npc.animations)];
   for (const actor of actors) {
     const head = actor.model.getObjectByName('head') ?? actor.model.getObjectByName('Head');
     const point = new Vector3(), support = new Vector3();
@@ -515,16 +604,16 @@ test('both rigs absorb a sprint stop and take alternating, planted steps to turn
 
 test('both rigs plant alternating feet through lateral, diagonal and backward movement', async t => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const motion = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46',
+  const motion = await Promise.all(['walk', 'jog', 'run',
     'strafe-left', 'strafe-right', 'backpedal'].map(name => loadGLB(name + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const npc = await loadGLB('practice-dummy.glb');
   const actors = [createWalkerPose(studio.scene, studio.animations, motion.flatMap(m => m.animations)),
-    createAnimaPose(npc.scene, npc.animations)];
+    createDummyPose(npc.scene, npc.animations)];
   for (const actor of actors) {
     const w = createWalker(0);
     const p = new Vector3(), q = new Vector3();
     let drift = 0, minWidth = Infinity, maxSoleError = 0;
-    const mesh = (actor.model.getObjectByName('humanoid') ?? actor.model.getObjectByName('casual-walker'));
+    const mesh = (actor.model.getObjectByName('humanoid') ?? actor.model.getObjectByName('studio-runner'));
     const shoes = [];
     actor.model.updateMatrixWorld(true);
     for (let id = 0; id < mesh.geometry.attributes.position.count; id++) {
@@ -565,13 +654,13 @@ test('both rigs plant alternating feet through lateral, diagonal and backward mo
 
 test('both rigs clear the beam, plant crouching steps and slide heel first', async t => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const clips = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46', 'strafe-left', 'strafe-right', 'backpedal'].map(n => loadGLB(n + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const clips = await Promise.all(['walk', 'jog', 'run', 'strafe-left', 'strafe-right', 'backpedal'].map(n => loadGLB(n + '.glb')));
+  const npc = await loadGLB('practice-dummy.glb');
   for (const actor of [createWalkerPose(studio.scene, studio.animations, clips.flatMap(c => c.animations)),
-    createAnimaPose(npc.scene, npc.animations)]) {
+    createDummyPose(npc.scene, npc.animations)]) {
     const w = createWalker(0);
     const npcMesh = actor.model.getObjectByName('humanoid');
-    const mesh = (npcMesh ?? actor.model.getObjectByName('casual-walker'));
+    const mesh = (npcMesh ?? actor.model.getObjectByName('studio-runner'));
     const crown = [], soles = [];
     const p = new Vector3(), a = new Vector3(), b = new Vector3();
     actor.model.updateMatrixWorld(true);
@@ -675,9 +764,9 @@ test('both rigs clear the beam, plant crouching steps and slide heel first', asy
 
 test('idle elbow motion stays continuous between ticks and through both ends of the vault layer', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const walk = await loadGLB('walking-07-01.glb'), npc = await loadGLB('anima-walker.glb');
+  const walk = await loadGLB('walk.glb'), npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, walk.animations);
-  const guest = createAnimaPose(npc.scene, npc.animations);
+  const guest = createDummyPose(npc.scene, npc.animations);
   for (const [actor, names] of [[hero, ['forearm_L', 'forearm_R']], [guest, ['LeftForeArm', 'RightForeArm']]]) {
     const elbows = names.map(name => actor.model.getObjectByName(name));
     const idle = createWalker(Math.PI), display = { ...idle };
@@ -708,12 +797,12 @@ test('idle elbow motion stays continuous between ticks and through both ends of 
 test('both rigs gather the hands on one step and lift them clear of the uphill riser',async()=>{
   const b=createBlock();
   const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
-  const clips=await Promise.all(['walking-07-01.glb','jogging-35-17.glb','running-16-46.glb',
-    'jump-16-03.glb','leap-127-25.glb','strafe-left.glb','strafe-right.glb','backpedal.glb'].map(loadGLB));
-  const npc=await loadGLB('anima-walker.glb'),point=new Vector3();
+  const clips=await Promise.all(['walk.glb','jog.glb','run.glb',
+    'jump.glb','leap.glb','strafe-left.glb','strafe-right.glb','backpedal.glb'].map(loadGLB));
+  const npc=await loadGLB('practice-dummy.glb'),point=new Vector3();
   for(const [actor,name] of [
-    [createWalkerPose(studio.scene,studio.animations,clips.flatMap(c=>c.animations)),'casual-walker'],
-    [createAnimaPose(npc.scene,npc.animations),'humanoid']
+    [createWalkerPose(studio.scene,studio.animations,clips.flatMap(c=>c.animations)),'studio-runner'],
+    [createDummyPose(npc.scene,npc.animations),'humanoid']
   ]){
     const mesh=actor.model.getObjectByName(name);
     const hands=[];
@@ -751,12 +840,12 @@ test('both rigs gather the hands on one step and lift them clear of the uphill r
 test('both rigs plant on the window sill and carry both shoes and head through the opening',async()=>{
   const b=createBlock(),sill=b.house.windows.find(p=>p.x===narrowWindowX && p.z===-4);
   const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
-  const clips=await Promise.all(['walking-07-01.glb','jogging-35-17.glb','running-16-46.glb',
-    'jump-16-03.glb','leap-127-25.glb','strafe-left.glb','strafe-right.glb','backpedal.glb'].map(loadGLB));
-  const npc=await loadGLB('anima-walker.glb'),point=new Vector3();
+  const clips=await Promise.all(['walk.glb','jog.glb','run.glb',
+    'jump.glb','leap.glb','strafe-left.glb','strafe-right.glb','backpedal.glb'].map(loadGLB));
+  const npc=await loadGLB('practice-dummy.glb'),point=new Vector3();
   for(const [actor,name] of [
-    [createWalkerPose(studio.scene,studio.animations,clips.flatMap(c=>c.animations)),'casual-walker'],
-    [createAnimaPose(npc.scene,npc.animations),'humanoid']
+    [createWalkerPose(studio.scene,studio.animations,clips.flatMap(c=>c.animations)),'studio-runner'],
+    [createDummyPose(npc.scene,npc.animations),'humanoid']
   ]){
     const mesh=actor.model.getObjectByName(name);
     const hands=[],shoes=[],head=[];
@@ -767,7 +856,7 @@ test('both rigs plant on the window sill and carry both shoes and head through t
       if(y<.175)shoes.push(i);
       if(y>1.45 && i%8===0)head.push(i);
     }
-    const rightHand=actor.model.getObjectByName(name==='casual-walker'?'hand_R':'RightHand');
+    const rightHand=actor.model.getObjectByName(name==='studio-runner'?'hand_R':'RightHand');
     const wrist=new Vector3();
     for(const approach of ['early','late','standing','auto','left','right']){
       const offset=approach==='left'?-.4:approach==='right'?.4:0;
@@ -821,13 +910,13 @@ test('both rigs plant on the window sill and carry both shoes and head through t
 
 test('both characters plant the right hand and clear the rail at walking, jogging and running approaches', async t => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const captures = await Promise.all(['walking-07-01.glb', 'jogging-35-17.glb', 'running-16-46.glb',
-    'jump-16-03.glb', 'leap-127-25.glb', 'strafe-left.glb', 'strafe-right.glb', 'backpedal.glb'].map(loadGLB));
-  const npc = await loadGLB('anima-walker.glb');
+  const captures = await Promise.all(['walk.glb', 'jog.glb', 'run.glb',
+    'jump.glb', 'leap.glb', 'strafe-left.glb', 'strafe-right.glb', 'backpedal.glb'].map(loadGLB));
+  const npc = await loadGLB('practice-dummy.glb');
   const studioActor = createWalkerPose(studio.scene, studio.animations, captures.flatMap(c => c.animations));
-  const npcActor = createAnimaPose(npc.scene, npc.animations);
+  const npcActor = createDummyPose(npc.scene, npc.animations);
   const railTop = vaultRail.y + vaultRail.h;
-  for (const [actor, meshName, handName] of [[studioActor, 'casual-walker', 'hand_R'], [npcActor, 'humanoid', 'RightHand']]) {
+  for (const [actor, meshName, handName] of [[studioActor, 'studio-runner', 'hand_R'], [npcActor, 'humanoid', 'RightHand']]) {
     const mesh = actor.model.getObjectByName(meshName);
     const hand = actor.model.getObjectByName(handName);
     const point = new Vector3(), plant = new Vector3();
@@ -937,10 +1026,10 @@ test('both characters plant the right hand and clear the rail at walking, joggin
 
 test('each rig seats its planted shoes on the visible ramp and individual treads in both directions', async t => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const walk = await loadGLB('walking-07-01.glb'), npc = await loadGLB('anima-walker.glb');
+  const walk = await loadGLB('walk.glb'), npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, walk.animations);
-  const guest = createAnimaPose(npc.scene, npc.animations);
-  for (const [actor, meshName] of [[hero, 'casual-walker'], [guest, 'humanoid']]) {
+  const guest = createDummyPose(npc.scene, npc.animations);
+  for (const [actor, meshName] of [[hero, 'studio-runner'], [guest, 'humanoid']]) {
     const mesh = actor.model.getObjectByName(meshName);
     const p = new Vector3(), shoes = [[], []];
     const ankles = actor.feet.map(f => f.ankle.getWorldPosition(new Vector3()));
@@ -992,12 +1081,12 @@ test('each rig seats its planted shoes on the visible ramp and individual treads
 
 test('both rigs clear stair, ramp and deck edges, plant the right palm and keep the free elbow flexing forward', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const walk = await loadGLB('walking-07-01.glb'), npc = await loadGLB('anima-walker.glb');
+  const walk = await loadGLB('walk.glb'), npc = await loadGLB('practice-dummy.glb');
   const deck = studioGround.find(p => p.kind === 'landing');
-  const motions = await Promise.all(['jump-16-03.glb', 'leap-127-25.glb'].map(loadGLB));
+  const motions = await Promise.all(['jump.glb', 'leap.glb'].map(loadGLB));
   const hero = createWalkerPose(studio.scene, studio.animations, [...walk.animations, ...motions.flatMap(m => m.animations)]);
-  const guest = createAnimaPose(npc.scene, npc.animations);
-  for (const [actor, name, handName] of [[hero, 'casual-walker', 'hand_R'], [guest, 'humanoid', 'RightHand']]) {
+  const guest = createDummyPose(npc.scene, npc.animations);
+  for (const [actor, name, handName] of [[hero, 'studio-runner', 'hand_R'], [guest, 'humanoid', 'RightHand']]) {
     const mesh = actor.model.getObjectByName(name);
     const hand = actor.model.getObjectByName(handName);
     const leftElbow = actor.model.getObjectByName(name === 'humanoid' ? 'LeftForeArm' : 'forearm_L');
@@ -1093,10 +1182,10 @@ test('both rigs clear stair, ramp and deck edges, plant the right palm and keep 
 
 test('both rigs carry their finishing climb pose into a queued jump after a sprint', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const clips = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46', 'jump-16-03', 'leap-127-25'].map(n => loadGLB(n + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const clips = await Promise.all(['walk', 'jog', 'run', 'jump', 'leap'].map(n => loadGLB(n + '.glb')));
+  const npc = await loadGLB('practice-dummy.glb');
   for (const [actor, wrist] of [[createWalkerPose(studio.scene, studio.animations, clips.flatMap(c => c.animations)), 'hand_L'],
-    [createAnimaPose(npc.scene, npc.animations), 'LeftHand']]) {
+    [createDummyPose(npc.scene, npc.animations), 'LeftHand']]) {
     const joints = [actor.model.getObjectByName(wrist), ...actor.feet.map(f => f.toe)];
     for (const [x, front] of [[tallPlatform.x, tallPlatform.front], [beam.x, beam.z + beam.depth / 2]]) {
       actor.releaseContacts();
@@ -1127,14 +1216,14 @@ test('both rigs carry their finishing climb pose into a queued jump after a spri
 
 test('both rigs clear a short running plant and keep taking steps during moving landings', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const motions = await Promise.all(['walking-07-01.glb', 'jogging-35-17.glb', 'running-16-46.glb',
-    'jump-16-03.glb', 'leap-127-25.glb'].map(loadGLB));
-  const npc = await loadGLB('anima-walker.glb');
+  const motions = await Promise.all(['walk.glb', 'jog.glb', 'run.glb',
+    'jump.glb', 'leap.glb'].map(loadGLB));
+  const npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, motions.flatMap(m => m.animations));
-  const guest = createAnimaPose(npc.scene, npc.animations);
+  const guest = createDummyPose(npc.scene, npc.animations);
   const top = studioGround.find(p => p.kind === 'landing');
   const edge = top.x - top.w/2, z = (top.front + top.back)/2;
-  for (const [actor, name, wrist] of [[hero, 'casual-walker', 'hand_R'], [guest, 'humanoid', 'RightHand']]) {
+  for (const [actor, name, wrist] of [[hero, 'studio-runner', 'hand_R'], [guest, 'humanoid', 'RightHand']]) {
     const mesh = actor.model.getObjectByName(name);
     const p = new Vector3(), hand = actor.model.getObjectByName(wrist);
     const legs = [], palm = [];
@@ -1198,12 +1287,12 @@ test('both rigs clear a short running plant and keep taking steps during moving 
 
 test('both rigs plant hands and feet when climbing over the beam and up onto the tall deck', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const motions = await Promise.all(['walking-07-01.glb', 'jogging-35-17.glb', 'running-16-46.glb',
-    'jump-16-03.glb', 'leap-127-25.glb', 'strafe-left.glb', 'strafe-right.glb'].map(loadGLB));
-  const npc = await loadGLB('anima-walker.glb');
+  const motions = await Promise.all(['walk.glb', 'jog.glb', 'run.glb',
+    'jump.glb', 'leap.glb', 'strafe-left.glb', 'strafe-right.glb'].map(loadGLB));
+  const npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, motions.flatMap(m => m.animations));
-  const guest = createAnimaPose(npc.scene, npc.animations);
-  for (const [actor, name, handNames] of [[hero, 'casual-walker', ['hand_L', 'hand_R']], [guest, 'humanoid', ['LeftHand', 'RightHand']]]) {
+  const guest = createDummyPose(npc.scene, npc.animations);
+  for (const [actor, name, handNames] of [[hero, 'studio-runner', ['hand_L', 'hand_R']], [guest, 'humanoid', ['LeftHand', 'RightHand']]]) {
     const mesh = actor.model.getObjectByName(name);
     const hands = handNames.map(n => actor.model.getObjectByName(n));
     const p = new Vector3(), plant = hands.map(() => new Vector3());
@@ -1338,12 +1427,12 @@ test('both rigs plant hands and feet when climbing over the beam and up onto the
 
 test('both rigs keep contact through rolls, beam landings, wall steps, safety vaults and a bar swing', async t => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const motions = await Promise.all(['walking-07-01', 'jogging-35-17', 'running-16-46', 'jump-16-03', 'leap-127-25',
+  const motions = await Promise.all(['walk', 'jog', 'run', 'jump', 'leap',
     'strafe-left', 'strafe-right', 'backpedal'].map(n => loadGLB(n + '.glb')));
-  const npc = await loadGLB('anima-walker.glb');
+  const npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, motions.flatMap(m => m.animations));
-  const guest = createAnimaPose(npc.scene, npc.animations);
-  for (const [actor, name, handNames] of [[hero, 'casual-walker', ['hand_L', 'hand_R']], [guest, 'humanoid', ['LeftHand', 'RightHand']]]) {
+  const guest = createDummyPose(npc.scene, npc.animations);
+  for (const [actor, name, handNames] of [[hero, 'studio-runner', ['hand_L', 'hand_R']], [guest, 'humanoid', ['LeftHand', 'RightHand']]]) {
     const mesh = actor.model.getObjectByName(name);
     const hands = handNames.map(n => actor.model.getObjectByName(n));
     const p = new Vector3(), skin = mesh.geometry.attributes.skinIndex;
@@ -1598,12 +1687,12 @@ test('both rigs keep contact through rolls, beam landings, wall steps, safety va
 
 test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard obstacles', async t => {
   const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
-  const motions=await Promise.all(['walking-07-01','jogging-35-17','running-16-46','jump-16-03','leap-127-25',
+  const motions=await Promise.all(['walk','jog','run','jump','leap',
     'strafe-left','strafe-right','backpedal'].map(n=>loadGLB(n+'.glb')));
-  const npc=await loadGLB('anima-walker.glb');
+  const npc=await loadGLB('practice-dummy.glb');
   const hero=createWalkerPose(studio.scene,studio.animations,motions.flatMap(m=>m.animations));
-  const guest=createAnimaPose(npc.scene,npc.animations);
-  for (const [actor,name,names] of [[hero,'casual-walker',['hand_L','hand_R']],[guest,'humanoid',['LeftHand','RightHand']]]) {
+  const guest=createDummyPose(npc.scene,npc.animations);
+  for (const [actor,name,names] of [[hero,'studio-runner',['hand_L','hand_R']],[guest,'humanoid',['LeftHand','RightHand']]]) {
     const mesh=actor.model.getObjectByName(name);
     const hands=names.map(n=>actor.model.getObjectByName(n));
     const point=new Vector3(), soles=[], palms=[[],[]];
@@ -1707,13 +1796,13 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
 
 test('the two-hand layer follows both sockets without changing either rig’s footwork',async t=>{
   const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
-  const motions=await Promise.all(['walking-07-01','jogging-35-17','running-16-46','jump-16-03',
-    'leap-127-25','strafe-left','strafe-right','backpedal'].map(n=>loadGLB(n+'.glb')));
+  const motions=await Promise.all(['walk','jog','run','jump',
+    'leap','strafe-left','strafe-right','backpedal'].map(n=>loadGLB(n+'.glb')));
   const clips=motions.flatMap(m=>m.animations);
-  const npc=await loadGLB('anima-walker.glb');
+  const npc=await loadGLB('practice-dummy.glb');
   for(const detailed of [true,false]) for(const spec of weapons) {
     const build=()=> detailed ? createWalkerPose(clone(studio.scene),studio.animations,clips)
-      : createAnimaPose(clone(npc.scene),npc.animations);
+      : createDummyPose(clone(npc.scene),npc.animations);
     const original=build(), actor=build();
     const input=equipmentInput(), kit=createEquipment(false,true), w=createWalker(Math.PI);
     const hands=(detailed ? ['hand_L','hand_R'] : ['LeftHand','RightHand']).map(name=>actor.model.getObjectByName(name));
@@ -1765,11 +1854,11 @@ test('the two-hand layer follows both sockets without changing either rig’s fo
 
 test('both rigs load the outside shoe through armed reversals on either side', async t=>{
   const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
-  const motion=await Promise.all(['walking-07-01','jogging-35-17','running-16-46',
+  const motion=await Promise.all(['walk','jog','run',
     'strafe-left','strafe-right','backpedal'].map(name=>loadGLB(name+'.glb')));
-  const npc=await loadGLB('anima-walker.glb');
+  const npc=await loadGLB('practice-dummy.glb');
   for(const actor of [createWalkerPose(studio.scene,studio.animations,motion.flatMap(m=>m.animations)),
-    createAnimaPose(npc.scene,npc.animations)]){
+    createDummyPose(npc.scene,npc.animations)]){
     const p=new Vector3(), anchor=new Vector3(), other=new Vector3();
     let peak=0,minGap=1;
     for(const mode of ['aim','combat','sprint'])for(const dir of [1,-1])for(const lead of [64,78,89]){

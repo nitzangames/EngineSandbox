@@ -7,7 +7,7 @@ import { balancingAfterJump, ROLL, SHOULDER, HARD, SOFT, PRECISION, STUMBLE, WAL
 
 const ease = THREE.MathUtils.smootherstep;
 
-// Toe-off follows the captured clip. The knees trade places on the
+// Toe-off follows the animated clip. The knees trade places on the
 // ballistic clock, which can run much longer over a drop.
 export function jumpArmWeight(w) {
   if (!w.y || (!w.launchFoot && w.airSpeed < 0) || w.action || w.vaultTime < VAULT_END) return 0;
@@ -67,7 +67,7 @@ export function createParkourPose(
   const center = new THREE.Vector3(),
     saved = new THREE.Vector3(),
     vertex = new THREE.Vector3();
-  const mesh = (model.getObjectByName('casual-walker') ?? model.getObjectByName('humanoid'));
+  const mesh = (model.getObjectByName('studio-runner') ?? model.getObjectByName('humanoid'));
   const soles = legs.map(() => new THREE.Quaternion());
   const parent = new THREE.Quaternion();
   model.updateMatrixWorld(true);

@@ -64,6 +64,7 @@ const traversalState = {
   wallArc: 1,
   kickAim: 0,
   wallRise: 0,
+  climbFace: -1,
   wallApproach: 0,
   wallShift: 0,
   wallKick: 0,

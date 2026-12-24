@@ -1,10 +1,11 @@
+import { MeshStandardMaterial } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mannequin } from '../art/mannequin.js';
 import { finishRunner } from './runnerMaterial.js';
 import { runners } from './runner.js';
-import { createAnimaPose, createWalkerPose } from './pose.js';
+import { createDummyPose, createWalkerPose } from './pose.js';
 import { contactSamples } from './shoes.js';
 
 export async function loadWalker(runner) {
@@ -20,8 +21,8 @@ function disposeSkin({ geometry, material }) {
 // Keep the live mixer, bones, attachments and IK state. The player, seat rigs
 // and ghost share geometry, but the ghost keeps its own translucent material.
 export function replaceRunnerSkin(roots, source, retainOld = false) {
-  const skins = roots.map(root => root.getObjectByName('casual-walker'));
-  const skin = source.getObjectByName('casual-walker');
+  const skins = roots.map(root => root.getObjectByName('studio-runner'));
+  const skin = source.getObjectByName('studio-runner');
   const { geometry, material, skeleton } = skins[0];
   if (skin?.morphTargetDictionary?.blink !== skins[0].morphTargetDictionary?.blink ||
       skin.skeleton.bones.length !== skeleton.bones.length ||
@@ -45,7 +46,7 @@ export function runnerSwitcher(roots, hasTraffic = false) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   return async (runner, signal) => {
     const { scene } = await loader.loadAsync(import.meta.env.BASE_URL + 'characters/' + runner.id + '.glb');
-    if (signal.aborted) return disposeSkin(scene.getObjectByName('casual-walker'));
+    if (signal.aborted) return disposeSkin(scene.getObjectByName('studio-runner'));
     finishRunner(scene);
     replaceRunnerSkin(roots, scene, retainOld);
     retainOld = false;
@@ -55,7 +56,7 @@ export function runnerSwitcher(roots, hasTraffic = false) {
 // Clone before posing so each actor starts with an independent rest skeleton.
 // The replay ghost shares the runner's mesh. Only NPCs use the practice skin.
 export function createWalkerModels(player, count, { mannequinNPCs = false } = {}) {
-  player.getObjectByName('casual-walker').castShadow = true;
+  player.getObjectByName('studio-runner').castShadow = true;
   const models = [player];
   if (count > 1) {
     const extra = clone(player);
@@ -71,20 +72,22 @@ export async function loadWalkerCast(count, { runner = runners[0], mannequinNPCs
   const assetPath = import.meta.env.BASE_URL + 'characters/';
   const [gltf, ...motions] = await Promise.all([
     loader.loadAsync(assetPath + runner.id + '.glb'),
-    loader.loadAsync(assetPath + 'walking-07-01.glb'),
-    loader.loadAsync(assetPath + 'jogging-35-17.glb'),
-    loader.loadAsync(assetPath + 'running-16-46.glb'), loader.loadAsync(assetPath + 'jump-16-03.glb'),
-    loader.loadAsync(assetPath + 'leap-127-25.glb'), loader.loadAsync(assetPath + 'strafe-left.glb'),
+    loader.loadAsync(assetPath + 'walk.glb'),
+    loader.loadAsync(assetPath + 'jog.glb'),
+    loader.loadAsync(assetPath + 'run.glb'), loader.loadAsync(assetPath + 'jump.glb'),
+    loader.loadAsync(assetPath + 'leap.glb'), loader.loadAsync(assetPath + 'strafe-left.glb'),
     loader.loadAsync(assetPath + 'strafe-right.glb'), loader.loadAsync(assetPath + 'backpedal.glb')
   ]);
   finishRunner(gltf.scene);
   const models = createWalkerModels(gltf.scene, count, { mannequinNPCs });
-  const captures = motions.flatMap(asset => asset.animations);
-  return models.map(root => createWalkerPose(root, gltf.animations, captures));
+  const clips = motions.flatMap(asset => asset.animations);
+  return models.map(root => createWalkerPose(root, gltf.animations, clips));
 }
 
-export async function loadAnimaWalker() {
-  const gltf = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'characters/anima-walker.glb');
-  mannequin(gltf.scene,true);
-  return createAnimaPose(gltf.scene, gltf.animations);
+export async function loadPracticeDummy() {
+  const gltf = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'characters/practice-dummy.glb');
+  const body = gltf.scene.getObjectByName('humanoid');
+  body.material = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  body.castShadow = true;
+  return createDummyPose(gltf.scene, gltf.animations);
 }

@@ -35,7 +35,7 @@ async function open(device,drill='rival'){
       return window.__walking.sample();
     };
   },device==='pad');
-  await p.goto(base+'?start='+drill);
+  await p.goto(base+'?start='+drill+(process.env.ELIMINATION==='beam'?'&elimination=beam':''));
   await p.waitForFunction(()=>!!window.__walking,undefined,{polling:100});
   const step=async(n,name)=>{
     const s=await p.evaluate(n=>window.framesForTest(n),n);

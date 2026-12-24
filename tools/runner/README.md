@@ -59,7 +59,7 @@ Select **Mascots ↓** to jump to Banana Joe in the same grid. Each costume is a
 | [Bolt](http://127.0.0.1:5190/?view=portrait&character=bolt) | Storm cloud | Cloud crown, gold cheek stars, electric violet suit and lightning emblems |
 | [Bonbon](http://127.0.0.1:5190/?view=portrait&character=bonbon) | Piñata | Donkey muzzle, bright paper mane and overlapping strips of fringe |
 
-The faces, hair, insignia, garments, accessories and footwear uppers are generated here. The underlying rig, finger surfaces, sole contacts, fitted inseam and body motion come from the existing studio character. See [credits](../../THIRD_PARTY.md) and [asset metadata](character.json). The only facial motion is blinking.
+Every runner uses the joint layout authored in `rig.mjs`. Local recipes generate the rest surfaces, skin weights, outfits, hands, soles and blink. Motion curves are calculated from distances, joint limits and the controller’s contact schedule.
 
 ## Rebuild
 
@@ -68,12 +68,15 @@ Node and Python are needed for asset authoring. The game loads the baked GLB dir
 ```sh
 uv venv --python 3.12 /tmp/breakwater-env
 uv pip install --python /tmp/breakwater-env/bin/python -r tools/runner/requirements.txt
+npm run walk:bake
 PYTHON=/tmp/breakwater-env/bin/python node tools/runner/build.mjs vega nia
 node tools/runner/measure.mjs
 # With the Vite dev server running
 node tools/runner/review.mjs vega nia
+# Refresh the README sheets when the mascot portraits change
+node tools/runner/catalog.mjs
 /tmp/breakwater-env/bin/python tools/runner/thumbnails.py
-node --test tests/runner.test.js tests/walking-pose.test.js tests/anima-walk.test.js tests/car-entry.test.js tests/aircraft-entry.test.js
+node --test tests/runner.test.js tests/walking-pose.test.js tests/studio-motion.test.js tests/car-entry.test.js tests/aircraft-entry.test.js
 ```
 
 Pass only the IDs you need to rebuild. The build and review commands default to Breakwater. After changing a GLB, run `measure.mjs` to measure every non-default model at idle frame zero. Breakwater’s measurements live in `character.json`. The review command generates full-size transparent PNGs, and `thumbnails.py` exports the smaller WebP images used by the picker. Add `--video` to the review command for a complete orbit, walk, jog, sprint and jump in `artifacts/<id>/turntable.mp4`. This uses Chrome and FFmpeg. The turntable uses its own lighting. Use `RINGS=1 REPLAY=1 VIDEO=1 node tools/parkour-review.mjs` to see actual rooftop lighting and the chase camera.
@@ -85,8 +88,8 @@ Pass only the IDs you need to rebuild. The build and review commands default to 
 - For a mascot face, pass `features` to the head `Form` and define the corresponding `Expression` in [mascot_faces.py](mascot_faces.py). Measurements are in bind-space millimetres. The front surface follows the socket, cheek and muzzle contours. Each opening shares its outer edge with the surrounding skin. When the eyes or mouth sit on a separate shape, put the expression on that shape. See Ribbit’s eye sockets and Splash’s bill.
 - Keep moving eyelid margins and the cornea on one closed curve per eye. The iris occupies the atlas rectangle from (1360, 1542) to (1960, 1882). The blink test samples this region in the exported mesh. Run `node tools/runner/review.mjs --faces ribbit snaps` to save `artifacts/<id>/faces.jpg`. The columns show blink weights 0, 0.5 and 1. The rows show the front, three-quarter view and profile. Check any teeth, eyewear and other details against the moving surface.
 - The picker loads the other thumbnails on first open. Arrows and the directional pad travel by card and row. Test the last row at desktop and phone widths, then reopen with a character from that row selected.
-- `build.mjs` reads the fitted `studio-walker.glb` using the bind transform. Keep this input and the earlier CC0 source intact. Its original mesh name, socket hierarchy, inverse binds and clip samplers are preserved. The buffer layout and shell labels target this source revision.
-- `mesh.py` works in millimetres, +Y up, +Z forward. It welds seams for shading, bakes short-range occlusion with Embree, packs four joint weights per vertex and transforms everything back into the source bind space.
+- `build.mjs` assembles the skeleton and inverse bind matrices from joint centres. The only animation in each outfit is idle. `bake-motion.mjs` generates the movement clips and the practice dummy. Regenerate all outfits, shared motion and portraits after a change to the joints. Never seed a build with an existing GLB.
+- `mesh.py` works in millimetres, +Y up, +Z forward. It welds seams for shading, bakes short-range occlusion with Embree, packs four joint weights per vertex and exports positions in metres.
 - `physique.py` sets widths and depths along the torso, limb radii and shoulder offsets. The top and trousers share the seat dimensions. Fit the pockets, shorts and trousers together after sampling their weights. Taper the sleeves back to the common cuffs and keep the hands and shoes fixed. Compare the full-body shots in `artifacts/characters/*-body.jpg` from the roster playtest at the same zoom.
 - Mira and Hana use `fitted_sections` to set the curve from the hips to the shoulders. The front of the singlet follows the chest closely. The hoodie hangs lower before tapering into the waist. Fit the necklace, cords and strap to that same surface. Check the armhole binding in profile and the waistband under the sloped hem in a crouch.
 - `style.py` contains the palettes. `hair.py` fits the hair to the head. `portrait.py` shapes the face and eyes. The curved eye surface samples the iris tile in the atlas. It closes with both eyelids using one relative morph. Inspect at full weight as well as at rest. Check the crown of the hair at peak crouch and while swinging.

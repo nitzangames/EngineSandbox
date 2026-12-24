@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createWalker, STEP, stepWalker } from '../src/walking/controller.js';
 import { readMovement } from '../src/walking/movementTrace.js';
 import { studioGround } from '../src/walking/ground.js';
-import { courseParts } from '../src/walking/course.js';
+import { climbFaces, courseParts } from '../src/walking/course.js';
 import { practiceParts, practiceSurfaces } from '../src/parkour/layout.js';
 import { SOFT, DEEP, ROLL, SHOULDER, HARD, PRECISION, STUMBLE } from '../src/walking/traversal.js';
 
@@ -12,6 +12,7 @@ const impacts = {0:'stride', [SOFT]:'soft', [DEEP]:'deep', [ROLL]:'roll', [SHOUL
   [HARD]:'hard', [PRECISION]:'precision', [STUMBLE]:'stumble'};
 const paces = ['walk','jog','run'], modes = ['adventure','strafe','combat','aim','sprint'];
 const parts = [...courseParts,...practiceParts], surfaces = [...studioGround,...practiceSurfaces];
+surfaces.climbs = climbFaces(parts);
 
 if (!process.argv[2]) throw new Error('Pass a saved JSON file from artifacts/walking/movements');
 for (const file of process.argv.slice(2)) {

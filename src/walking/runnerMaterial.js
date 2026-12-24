@@ -2,7 +2,7 @@
 // Keep the scene's PBR lighting and use the same draw and texture lookup for
 // soft skin fill, rim light and the broad sheen across the hair.
 export function finishRunner(root) {
-  const { material } = root.getObjectByName('casual-walker');
+  const { material } = root.getObjectByName('studio-runner');
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`
       #ifdef USE_ROUGHNESSMAP

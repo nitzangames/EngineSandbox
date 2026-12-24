@@ -159,6 +159,8 @@ try{
   const falling=await page.evaluate(()=>window.__walking.sample());
   assert.ok(falling.y>80 && falling.verticalVelocity<-15 && falling.flight.z[0]<jump.z[0]-30);
   await shot('airplane-freefall');
+  await until(()=>window.__walking.sample().y<21);
+  await shot('airplane-feet-down');
   await until(()=>{const f=window.__walking.sample().flight;return f.dead && f.fall>1.16;});
   assert.equal(await page.locator('#car-alert').innerText().then(t=>t.toLowerCase()),'you died');
   const down=await page.evaluate(()=>window.__walking.sample().z);

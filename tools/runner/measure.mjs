@@ -6,7 +6,7 @@ import { runners } from '../../src/walking/runner.js';
 import { loadWalkerRig } from '../walker-glb.mjs';
 
 const table = {};
-for (const { id } of runners.slice(1)) {
+for (const { id } of runners) {
   const path = 'public/characters/' + id + '.glb';
   const { scene, animations } = await loadWalkerRig({ path, withMesh: true });
   const mixer = new AnimationMixer(scene);
@@ -14,7 +14,7 @@ for (const { id } of runners.slice(1)) {
   mixer.update(0);
   scene.updateMatrixWorld(true);
   const box = new Box3().setFromObject(scene, true);
-  const mesh = scene.getObjectByName('casual-walker');
+  const mesh = scene.getObjectByName('studio-runner');
   table[id] = {
     height: Number((box.max.y - box.min.y).toFixed(3)),
     vertices: mesh.geometry.attributes.position.count,

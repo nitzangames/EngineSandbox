@@ -368,8 +368,8 @@ test('a blocked lane offers no dash and a long hold cannot send the runner out o
 
 async function coverRig(){
   const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
-  const motions=await Promise.all(['walking-07-01','jogging-35-17','running-16-46','jump-16-03',
-    'leap-127-25','strafe-left','strafe-right','backpedal'].map(name=>loadWalkerRig({path:'public/characters/'+name+'.glb'})));
+  const motions=await Promise.all(['walk','jog','run','jump',
+    'leap','strafe-left','strafe-right','backpedal'].map(name=>loadWalkerRig({path:'public/characters/'+name+'.glb'})));
   return {studio,clips:motions.flatMap(m=>m.animations)};
 }
 

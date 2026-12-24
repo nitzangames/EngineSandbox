@@ -4,7 +4,7 @@ import { rayBox } from '../rayBox.js';
 import { JUMP_END, JUMP_FLIGHT, JUMP_LAND, JUMP_LOAD, JUMP_GRIP_HEIGHT } from './jump.js';
 import { VAULT_END } from './walkerData.js';
 export { VAULT_END } from './walkerData.js';
-export const SPEED_VAULT = 1, KONG_VAULT = 2, LAZY_VAULT = 3, SPRINT_HURDLE = 4, WINDOW_VAULT = 5, STAIR_MANTLE = 6;
+export const SPEED_VAULT = 1, KONG_VAULT = 2, LAZY_VAULT = 3, SPRINT_HURDLE = 4, WINDOW_VAULT = 5, STAIR_MANTLE = 6, WALL_PULL = 7;
 export const RUNNING_PLANT = .46;
 const RUN_STEP_DEPTH = 1.06, RUN_STEP_RISE = .48;
 function clearsOnFoot(w) {
@@ -33,6 +33,7 @@ function barFlight(w) {
   return Math.sqrt(2 * (w.vaultTop - w.vaultStartY - .06) / 9.81);
 }
 export function climbDuration(w) {
+  if (w.vaultStyle === WALL_PULL) return 1.14;
   if (w.vaultOnto === HAND_VAULT) return vaultDuration(w);
   if (w.movingClimb && w.vaultOnto === CLIMB_OVER) return BAR_PULL + barFlight(w) + BAR_LAND;
   if (w.movingClimb) return w.wallRise ? .74 : .66;
@@ -435,7 +436,7 @@ export function checkClimb(w, dx, dz, course, start,
   return 0;
 }
 
-function commitAscent(w, kind, dx, dz, length, crossing,
+export function commitAscent(w, kind, dx, dz, length, crossing,
   handX, handZ, input, surfaces, handPitch = 0, windowOffset = 0) {
   w.vaultJumpTime = 0; w.vaultTime = 0; w.vaultOnto = kind;
   w.windowOffset = windowOffset;

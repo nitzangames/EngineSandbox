@@ -31,7 +31,7 @@ for (const runner of runners) test(runner.name + ' — entry and exit maintain k
   const mixer=new AnimationMixer(scene);
   mixer.clipAction(animations.find(a=>a.name==='idle')).play();mixer.update(0);
   const rig=createEntryRig(scene,practiceCars.map(c=>c.body));
-  const mesh=rig.model.getObjectByName('casual-walker');
+  const mesh=rig.model.getObjectByName('studio-runner');
   const p=new Vector3(),head=[];
   for(let j=0;j<mesh.geometry.attributes.position.count;j+=12){
     mesh.getVertexPosition(j,p);

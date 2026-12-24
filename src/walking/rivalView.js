@@ -154,7 +154,7 @@ function arena(scene,grid,opacity) {
 }
 
 function rivalMaterial(model,color) {
-  const body=model.getObjectByName('casual-walker');
+  const body=model.getObjectByName('studio-runner');
   const mat=body.material=body.material.clone();
   // Use team colours on the mannequin’s shoulder caps and back stripe.
   mat.onBeforeCompile=shader=>{
@@ -203,7 +203,35 @@ function droppedItem(items,space=yardSpace) {
   },{reset:()=>{flight=0;}});
 }
 
-function opponent(scene,actor,match,i,items){
+// ThePit's rising fragments, sampled from the same fall clock as the
+// default finish. No separate timer or particle state survives a rematch.
+function eliminationBeam(scene){
+  const bits=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0x81fcff}),74);
+  bits.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  bits.boundingSphere=new T.Sphere(new T.Vector3(0,4,0),4.3);
+  // Alpha blending keeps the fragments distinct over the bright home deck.
+  const beam=new T.Mesh(new T.CylinderGeometry(.02,.54,6,20),new T.MeshBasicMaterial({
+    color:0x1cdcff,transparent:true,depthWrite:false,toneMapped:false}));
+  const transform=new T.Object3D(),group=new T.Group();
+  group.add(beam,bits);scene.add(group);group.visible=false;
+  return Object.assign((w,_carry,t)=>{
+    group.visible=t>0 && t<SETTLED;
+    if(!group.visible)return;
+    const fade=1-t/SETTLED;
+    group.position.set(w.x,w.groundY+w.y,w.z);
+    beam.position.y=3+t;beam.material.opacity=.56*fade;
+    transform.scale.setScalar(.084*fade);
+    for(let j=0;j<bits.count;j++){
+      const r=(.17+.78*t)*Math.cos(j*8),phase=j*2.4+t*3;
+      transform.position.set(Math.sin(phase)*r,j*.024+t*t*(1+j%4),Math.cos(phase)*r);
+      transform.rotation.set(phase,t,0);
+      transform.updateMatrix();bits.setMatrixAt(j,transform.matrix);
+    }
+    bits.instanceMatrix.needsUpdate=true;
+  },{reset:()=>{group.visible=false;}});
+}
+
+function opponent(scene,actor,match,i,items,beam){
   const team='actors' in match;
   const space=team?match.space:yardSpace;
   const {parts:duelParts,surfaces:duelDecks}=space;
@@ -217,7 +245,7 @@ function opponent(scene,actor,match,i,items){
   // drop poses remain attached to their original owner after a takedown.
   const view=createItemView(prop,team?items.map(item=>item.clone()):[buildWeapon(PISTOL)],gun,duelDecks);
   const pose=createWalker(0),carry=createCarry(),reaction=createReaction();
-  const drop=droppedItem(view.items,space);
+  const finish=beam?eliminationBeam(scene):droppedItem(view.items,space);
   const mark=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false,toneMapped:false,
     map:print(96,72,c=>{
       c.beginPath();c.moveTo(1,3);c.lineTo(95,3);c.lineTo(48,68);c.closePath();
@@ -229,28 +257,28 @@ function opponent(scene,actor,match,i,items){
     interpolateCarry(carry,gun.previous,gun.carry,alpha);
     actor.pose(pose,dt,duelDecks,carry,sampleReaction(hit,alpha,reaction));
     view.pose(actor.grip,carry);
-    drop(pose,carry,reaction.fall);
+    finish(pose,carry,reaction.fall);
     const warning=team?match.warning[i]:match.warning;
     material.emissiveIntensity=(team?match.stagger[i]:match.stagger)*1.25;
     const y=focusHeight(pose),p=camera.position;
     const dist=Math.hypot(p.x-pose.x,p.y-y,p.z-pose.z);
     const clear=obstruction(p.x,p.y,p.z,pose.x-p.x,y-p.y,pose.z-p.z,1,duelParts,duelDecks)>=.999;
     const behind=(pose.x-player.x)*camera.matrix.elements[8]+(pose.z-player.z)*camera.matrix.elements[10]>0;
-    actor.model.visible=prop.visible=!behind || clear;
+    actor.model.visible=prop.visible=(!beam || !reaction.fall) && (!behind || clear);
     mark.visible=!match.result && clear && (!team || match.health[i]>0);
     mark.position.set(pose.x,y+.54,pose.z);
     const width=Math.min(.46,dist*.022)*(1+.36*warning);
     mark.scale.set(width,width*.75,1);
     mark.material.color.setHex(warning>.12?0xff5126:team?color:0x47fff3);
   }
-  return {show,reset:()=>{actor.releaseContacts();drop.reset();}};
+  return {show,reset:()=>{actor.releaseContacts();finish.reset();}};
 }
 
-export function createRivalView(scene,grid,actors,match,items,opacity,retry,roam=false) {
+export function createRivalView(scene,grid,actors,match,items,opacity,retry,roam=false,beam=false) {
   if(opacity)arena(scene,grid,opacity);
   const team='actors' in match;
-  const opponents=actors.map((actor,i)=>opponent(scene,actor,match,i,items));
-  const dropPlayer=droppedItem(items,team?match.space:yardSpace);
+  const opponents=actors.map((actor,i)=>opponent(scene,actor,match,i,items,beam));
+  const finishPlayer=beam?eliminationBeam(scene):droppedItem(items,team?match.space:yardSpace);
   const panel=document.createElement('div');
   panel.id='duel';
   if(team)panel.className='squad';
@@ -283,7 +311,7 @@ export function createRivalView(scene,grid,actors,match,items,opacity,retry,roam
   function show(alpha,dt,camera,player,carried,pad,touch) {
     for(const rival of opponents)rival.show(alpha,dt,camera,player);
     const fall=match.playerHit;
-    dropPlayer(player,carried,T.MathUtils.lerp(fall.previous.fall,fall.current.fall,alpha));
+    finishPlayer(player,carried,T.MathUtils.lerp(fall.previous.fall,fall.current.fall,alpha));
     health(0,match.hp);
     injury.style.opacity=match.result?'0':String(match.hurt*2.8);
     panel.hidden=roam && (!match.live || match.result>0 || document.body.classList.contains('driving'));
@@ -325,7 +353,7 @@ export function createRivalView(scene,grid,actors,match,items,opacity,retry,roam
   }
   return {show,begin:()=>start,reset:()=>{
     start=false;
-    dropPlayer.reset();
+    finishPlayer.reset();
     for(const r of opponents)r.reset();
   }};
 }

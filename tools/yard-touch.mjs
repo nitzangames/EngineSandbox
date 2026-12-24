@@ -81,19 +81,38 @@ try {
   await page.waitForFunction(()=>window.__walking);
   await send('touchStart',stick);
   await page.waitForFunction(()=>window.__walking.sample().climbReady);
-  await tap();
+  // Release both controls at the lip. Keeping forward requests a pull-up.
+  await send('touchStart',stick,button);
+  await send('touchEnd');
   await page.waitForFunction(mode=>window.__walking.sample().action===mode,HANG);
   const right=await point('#stick');
   right.x+=34;
-  await send('touchMove',right);
+  await send('touchStart',right);
   await page.waitForFunction(x=>window.__walking.sample().x>x+.64,drills.hang.x);
   await send('touchEnd');
   await snap('ledge-shimmy');
   assert.equal(await page.evaluate(()=>window.__walking.sample().action),HANG);
   await page.tap('#jump');
   await page.waitForFunction(()=>window.__walking.sample().groundY>1.76);
+  for (const start of ['ladder','high-wall']) {
+    route.searchParams.set('start',start);
+    await page.goto(route.href);
+    await page.waitForFunction(()=>window.__walking);
+    const forward = await point('#stick',0,-33), climb = await point('#jump',1);
+    await send('touchStart',forward);
+    await page.waitForFunction(()=>window.__walking.sample().climbReady);
+    await send('touchStart',forward,climb);
+    await page.waitForFunction(()=>window.__walking.sample().climbFace>=0);
+    await send('touchEnd',forward);
+    await page.waitForFunction(()=>window.__walking.sample().y>1);
+    await snap(start);
+    await page.waitForFunction(()=>window.__walking.sample().vaultTime<.5);
+    await send('touchEnd');
+    await page.waitForFunction(()=>window.__walking.sample().groundY>6 && !window.__walking.sample().y);
+    await snap(start+'-top');
+  }
   assert.deepEqual(errors,[]);
-  console.log('PASS touch wall transfers, held pull-up, timed vaults, restart, ledge shuffle and climb');
+  console.log('PASS touch wall transfers, held pull-up, timed vaults, restart, ledge shuffle, ladder and high wall');
 } finally {
   await browser.close();
 }

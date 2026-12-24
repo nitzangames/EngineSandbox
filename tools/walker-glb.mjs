@@ -12,7 +12,7 @@ export function glb(json, binary) {
   return out;
 }
 
-export async function loadWalkerRig({ path = 'public/characters/casual-walker-v1.glb', withMesh = false } = {}) {
+export async function loadWalkerRig({ path = 'public/characters/breakwater.glb', withMesh = false } = {}) {
   const file = await fs.readFile(path);
   const size = file.readUInt32LE(12);
   const source = JSON.parse(file.subarray(20,20+size));
@@ -25,7 +25,7 @@ export async function loadWalkerRig({ path = 'public/characters/casual-walker-v1
     delete target.meshes; delete target.skins;
   }
   delete target.images; delete target.textures; delete target.materials;
-  target.extensionsUsed = target.extensionsRequired = ['EXT_meshopt_compression'];
+
   const stripped = glb(target,binary);
   const rig = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(
     stripped.buffer.slice(stripped.byteOffset,stripped.byteOffset+stripped.length), '');

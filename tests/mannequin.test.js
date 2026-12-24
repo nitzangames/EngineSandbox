@@ -9,7 +9,7 @@ import { loadWalkerRig } from '../tools/walker-glb.mjs';
 
 test('the player and replay keep Breakwater when practice NPCs use mannequins', async () => {
   const { scene } = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
-  const body = model => model.getObjectByName('casual-walker');
+  const body = model => model.getObjectByName('studio-runner');
   const { geometry, material, skeleton } = body(scene);
   const [player, rival, pedestrian] = createWalkerModels(scene, 3, { mannequinNPCs: true });
   assert.equal(body(player).geometry, geometry);
@@ -25,10 +25,10 @@ test('the player and replay keep Breakwater when practice NPCs use mannequins', 
 });
 
 for(const comparison of [false,true]){
-  const file=comparison?'anima-walker.glb':runnerFile;
+  const file=comparison?'practice-dummy.glb':runnerFile;
   test(file+' practice skin keeps the original joints and fits the standing capsule',async()=>{
     const {scene,animations}=await loadWalkerRig({path:'public/characters/'+file,withMesh:true});
-    const skin=scene.getObjectByName(comparison?'humanoid':'casual-walker');
+    const skin=scene.getObjectByName(comparison?'humanoid':'studio-runner');
     assert.ok(skin instanceof SkinnedMesh);
     const skeleton=skin.skeleton;
     mannequin(scene,comparison);

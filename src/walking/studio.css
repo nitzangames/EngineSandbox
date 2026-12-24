@@ -52,7 +52,7 @@ kbd { color:var(--gold); font:700 13px "Helvetica Neue",Arial,sans-serif; margin
 #panels::before { content:''; position:absolute; left:50%; top:0; bottom:0; border-left:1px solid #183a6380 }
 #panels span { position:absolute; top:88px; font-size:12px; padding:4px 9px; border-radius:5px; background:#102b4ccb }
 .studio-label { left:var(--pad) }
-.anima-label { left:calc(50% + var(--pad)) }
+.dummy-label { left:calc(50% + var(--pad)) }
 #stick { display:none; position:fixed; bottom:42px; left:22px; width:94px; height:94px; border:2px solid #fff9; background:#132c586b; border-radius:50%; touch-action:none }
 #stick i { position:absolute; inset:30px; border-radius:50%; background:white; pointer-events:none }
 @media(max-width:1200px) {
@@ -75,7 +75,7 @@ kbd { color:var(--gold); font:700 13px "Helvetica Neue",Arial,sans-serif; margin
 }
 @media(max-aspect-ratio:1/1) {
   #panels::before { left:0; right:0; top:50%; bottom:auto; border-left:0; border-top:1px solid #183a6380 }
-  #panels .anima-label { left:var(--pad); top:calc(50% + 12px) }
+  #panels .dummy-label { left:var(--pad); top:calc(50% + 12px) }
 }
 @media(pointer:coarse) {
   #stick { display:block }

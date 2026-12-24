@@ -9,13 +9,13 @@ import { createWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 async function loadCapture() {
-  const bytes = await readFile(new URL('../public/characters/walking-07-01.glb', import.meta.url));
+  const bytes = await readFile(new URL('../public/characters/walk.glb', import.meta.url));
   return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
 }
 
 test('the shipped walk bends through the spine and articulates both wrists and fingers', async () => {
   const gltf = await loadCapture();
-  const clip = AnimationClip.findByName(gltf.animations, 'captured-walk');
+  const clip = AnimationClip.findByName(gltf.animations, 'walk');
   const mixer = new AnimationMixer(gltf.scene);
   mixer.clipAction(clip).play();
   const local = (joint) => gltf.scene.getObjectByName(joint).quaternion;
@@ -49,7 +49,7 @@ test('the shipped walk bends through the spine and articulates both wrists and f
 test('the jaw follows head rotation without being dragged by the shoulders', async () => {
   const { scene } = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
   scene.updateMatrixWorld(true);
-  const mesh = scene.getObjectByName('casual-walker');
+  const mesh = scene.getObjectByName('studio-runner');
   const head = scene.getObjectByName('head');
   const chin = [];
   for (let id = 0; id < mesh.geometry.attributes.position.count; id++) {
@@ -74,7 +74,7 @@ test('the jaw follows head rotation without being dragged by the shoulders', asy
 test('the inner thigh panels stay on their own legs through the captured stride', async () => {
   const { scene } = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
   scene.updateMatrixWorld(true);
-  const mesh = scene.getObjectByName('casual-walker');
+  const mesh = scene.getObjectByName('studio-runner');
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const point = new Vector3();
   const thighs = ['L', 'R'].map((name, index) => {
@@ -94,7 +94,7 @@ test('the inner thigh panels stay on their own legs through the captured stride'
   });
 
   const motion = await loadCapture();
-  const clip = AnimationClip.findByName(motion.animations, 'captured-walk');
+  const clip = AnimationClip.findByName(motion.animations, 'walk');
   const mixer = new AnimationMixer(scene);
   mixer.clipAction(clip).play();
   const toBind = new Matrix4();
@@ -116,7 +116,7 @@ test('the inner thigh panels stay on their own legs through the captured stride'
 test('the shoes and cuffs clear each other on the planted walk, turns and reversal', async () => {
   const { scene, animations } = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
   const capture = await loadCapture();
-  const mesh = scene.getObjectByName('casual-walker');
+  const mesh = scene.getObjectByName('studio-runner');
   const point = new Vector3();
   const lowerLegs = [];
   scene.updateMatrixWorld(true);

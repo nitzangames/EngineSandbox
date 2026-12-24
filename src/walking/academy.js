@@ -15,6 +15,7 @@ import { onBalanceBeam } from './controller.js';
 import { faceAt, jumpHurdle } from './ground.js';
 import { vaultRail } from './course.js';
 import { JUMP_LAND, REBOUND_CONTACT } from './jump.js';
+import { WALL_STEP } from './highClimb.js';
 import { buildYard } from './yard.js';
 import { CLIMB_ONTO, VAULT_END, KONG_VAULT, LAZY_VAULT, SPEED_VAULT } from './vault.js';
 import { buildGardens } from './gardens.js';
@@ -81,6 +82,16 @@ export function linkCue(w, entry) {
 }
 
 export function instruction(w, fallback, surfaces, touch = false, entry, cue = linkCue(w, entry), cleared = 0) {
+  if (entry === 'ladder' || entry === 'high-wall') {
+    if (w.climbFace >= 0) return touch ? 'Hold Climb · Run to speed up · Crouch to drop' :
+      'Hold Space · Shift to speed up · C to drop';
+    if (w.vaultTime < VAULT_END) return touch ? 'Release the stick to stand on top' : 'Release W to stand on top';
+    if (w.y) return '';
+    if (w.groundY > 0) return touch ? 'Follow the gold edge across the walkway' :
+      w.combatMoves ? 'A / D to cross the walkway · Backspace to retry' : 'A / D to cross the walkway · R to retry';
+    if (w.climbReady) return touch ? 'Hold Climb' : 'Hold Space to climb';
+    return touch ? 'Move to the ladder or blue wall and hold Jump' : fallback;
+  }
   if (entry === 'vault' || entry === 'hurdle') {
     const centre = entry === 'vault' ? vaultRail.z : jumpHurdle.back;
     if (w.z < centre - .85) return touch ? 'Tap to retry' : w.combatMoves ? 'Backspace to retry' : 'R to retry';
@@ -279,13 +290,19 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
 
 // Paint height ticks, a grip line and a direction mark into the surface.
 // The painted lip follows the same top that the hands reach for.
-function wallSkin(height) {
+function wallSkin(height, seams = false) {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = Math.round(256 * height);
   const g = c.getContext('2d'), h = c.height;
   const paint = g.createLinearGradient(0,0,0,h);
   paint.addColorStop(0, '#357acc'); paint.addColorStop(.68, '#23509c'); paint.addColorStop(1, '#142d60');
   g.fillStyle = paint; g.fillRect(0,0,c.width,h);
+  // The reveal between panels marks each hand and toe placement.
+  if (seams) for (let i=1; i*WALL_STEP<height-.15; i++) {
+    const y = Math.round(i*WALL_STEP*h/height);
+    g.fillStyle = '#102e5c'; g.fillRect(0,y-6,c.width,7);
+    g.fillStyle = '#659dde'; g.fillRect(0,y+1,c.width,3);
+  }
   g.fillStyle = '#163862'; g.fillRect(0,0,1024,48);
   g.fillStyle = '#ffc147'; g.fillRect(0,4,1024,31);
   g.fillStyle = '#badeff';
@@ -438,7 +455,27 @@ export function buildAcademy(grid, profile) {
       block(p.x,p.y+p.h/2,p.z,p.w,p.h,p.d,gatePaint,.035);
       continue;
     }
-    if (p.kind === 'pole') {
+    if (p.kind === 'ladder') {
+      const {x,y,z,w,d,h,railWidth,rungHeight} = p;
+      const wide = w > d, span = Math.max(w,d), depth = Math.min(w,d);
+      const panel = (side, height, offset, width, size, thickness, material) =>
+        block(x + (wide ? side : offset), y+height, z + (wide ? offset : side),
+          wide ? width : thickness, size, wide ? thickness : width, material, .009);
+      panel(0,(h-.11)/2,0,span-2*railWidth,h-.11,depth-.32,steel);
+      for (const sign of [-1,1]) {
+        panel(sign*(span-railWidth)/2,h/2,0,railWidth,h,depth,grip);
+        for (let j=1; j<=p.rungs; j++) {
+          panel(0,j*p.rungStep,sign*(depth-rungHeight)/2,span-2*railWidth,rungHeight,rungHeight,chalk);
+        }
+      }
+      panel(0,h-.055,0,span-2*railWidth,.11,depth,cyan);
+    } else if (p.highClimb) {
+      const skin = applyGrid(new THREE.MeshStandardMaterial({map:wallSkin(p.h,true)}), grid);
+      block(p.x,p.y+p.h/2,p.z,p.w,p.h,p.d,[skin,skin,deck,steel,skin,skin],.018);
+    } else if (p.kind === 'walkway') {
+      block(p.x,p.y+p.h/2,p.z,p.w,p.h,p.d,deck);
+      for (const sign of [-1,1]) block(p.x,p.y+p.h+.002,p.z+sign*(p.d/2-.06),p.w,.004,.09,grip);
+    } else if (p.kind === 'pole') {
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(p.h / 2, p.h / 2, p.w, 18), grip);
       bar.rotation.z = Math.PI / 2;
       bar.position.set(p.x, p.y + p.h / 2, p.z);

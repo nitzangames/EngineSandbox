@@ -32,9 +32,11 @@ test('ten seconds wrap chronologically and restore the recorded walker and weapo
   assert.deepEqual(copy,w);
   assert.deepEqual(weapon,gun);
   delete c.adventureMoves;
+  delete c.climbFace;
   delete c.autoHurdle;
   readMovement(take,599,copy);
   assert.equal(copy.adventureMoves,1);
+  assert.equal(copy.climbFace,-1);
   assert.equal(copy.autoHurdle,0);
   w.x=9000;
   tape.sample(old,w,gun);

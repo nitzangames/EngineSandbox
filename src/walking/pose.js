@@ -8,7 +8,7 @@ import { JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_TAKES, LANDING_LOOKAHEAD, REBOUND_
 import { createCoverPose } from './coverPose.js';
 import { createCarryLayer } from './carryPose.js';
 import { CLIMB_PLANT, createVaultPose } from './vaultPose.js';
-import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, LAZY_VAULT, SPRINT_HURDLE, STEP_VAULT, VAULT_END, VAULT_TOE_OFF, VAULT_TOUCHDOWN } from './vault.js';
+import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, LAZY_VAULT, SPRINT_HURDLE, STEP_VAULT, WALL_PULL, VAULT_END, VAULT_TOE_OFF, VAULT_TOUCHDOWN } from './vault.js';
 import { crouchBlend } from './course.js';
 import { studioSoleSampler } from './shoes.js';
 import { jogClearance, runClearance, mixGaits, landingPhase, JOG_CONTACT, RUN_CONTACT, WALK_CONTACT, STEP_CONTACT, SLIDE_GLIDE, STRIDE, CAPTURE_SPEED, RUN_STRIDE, runStride } from './controller.js';
@@ -17,7 +17,7 @@ const studioRig = {
   left: ['thigh_L', 'calf_L', 'foot_L', 'toe_L'], right: ['thigh_R', 'calf_R', 'foot_R', 'toe_R'],
   hips: 'hips', spine: 'spine1', chest: 'chest', neck: 'neck', head: 'head', elbows: ['forearm_L', 'forearm_R']
 };
-const animaRig = {
+const dummyRig = {
   left: ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToe'], right: ['RightUpLeg', 'RightLeg', 'RightFoot', 'RightToe'],
   hips: 'Hips', spine: 'Spine', chest: 'Chest', neck: 'Neck', head: 'Head', elbows: ['LeftForeArm', 'RightForeArm']
 };
@@ -201,13 +201,13 @@ export function placeFoot(foot, crouch = 0, facing = 0, slide = 0) {
   axis.subVectors(target, hip);
   const reach = THREE.MathUtils.clamp(axis.length(), Math.abs(thigh - shin) + 0.0001, thigh + shin - 0.0001);
   axis.normalize();
-  // Carry the captured knee bend with the redirected leg, including near extension.
+  // Carry the animated knee bend with the redirected leg, including near extension.
   strideAxis.subVectors(ankle, hip).normalize();
   bend.subVectors(knee, hip);
   bend.addScaledVector(strideAxis, -bend.dot(strideAxis)).normalize();
   bend.applyQuaternion(rotation.setFromUnitVectors(strideAxis, axis));
   if (crouch > 0 || slide > 0) {
-    // A barely bent captured leg gives an uncertain hinge. In a deep squat,
+    // A barely bent animated leg gives an uncertain hinge. In a deep squat,
     // track the knee over the forefoot even at the straightest walk frame.
     // As the leg extends along the ground its knee now points upward.
     to.set(Math.sin(facing), slide * 2, Math.cos(facing));
@@ -221,53 +221,26 @@ export function placeFoot(foot, crouch = 0, facing = 0, slide = 0) {
   foot.ankle.quaternion.copy(foot.ankle.parent.getWorldQuaternion(parent).invert().multiply(sole));
 }
 
-export function createWalkerPose(model, clips, capture) {
-  const legs = [footRig(model, studioRig.left), footRig(model, studioRig.right)];
-  const soleHeight = studioSoleSampler(model);
-  const mixer = new THREE.AnimationMixer(model);
-  // The same relaxed hand shape underlies the idle and moving poses.
-  const idleClip = THREE.AnimationClip.findByName(clips, 'idle').clone();
-  const rest = THREE.AnimationClip.findByName(capture, 'relaxed-hands');
-  const handChannels = new Set(rest.tracks.map(track => track.name));
-  idleClip.tracks = [...idleClip.tracks.filter(track => !handChannels.has(track.name)), ...rest.tracks];
-  const walkClip = THREE.AnimationClip.findByName(clips, 'walk').clone();
-  const idle = mixer.clipAction(idleClip).play();
-  mixer.update(0);
-  const corrections = new Map();
-  for (const [name, angle] of Object.entries({ spine: 0.105, neck: -0.055, upperarm_L: 0.22, upperarm_R: 0.22 })) {
-    const joint = model.getObjectByName(name);
-    const lateral = new THREE.Vector3(1, 0, 0).applyQuaternion(joint.parent.getWorldQuaternion(parent).invert());
-    corrections.set(name + '.quaternion', new THREE.Quaternion().setFromAxisAngle(lateral, angle));
-  }
-  const q = new THREE.Quaternion();
-  for (const track of idleClip.tracks) {
-    const posture = corrections.get(track.name);
-    if (!posture) continue;
-    for (let i = 0; i < track.values.length; i += 4) q.fromArray(track.values, i).premultiply(posture).toArray(track.values, i);
-  }
-  function movementAction(motion) {
-    const captured = new Set(motion.tracks.map(track => track.name));
-    // Carry the character's unkeyed skin detail on the same stride clock.
-    const detail = walkClip.tracks.filter(track => !captured.has(track.name))
-      .map(track => track.clone().scale(motion.duration / walkClip.duration));
-    return mixer.clipAction(new THREE.AnimationClip(motion.name, motion.duration, [...motion.tracks, ...detail])).play();
-  }
-  const walk = movementAction(THREE.AnimationClip.findByName(capture, 'captured-walk'));
-  const jogClip = THREE.AnimationClip.findByName(capture, 'captured-jog');
-  const runClip = THREE.AnimationClip.findByName(capture, 'captured-run');
-  return createGroundedPose(model, mixer, { idle, walk, ...stepActions(capture, movementAction), ...jumpActions(mixer, capture, idleClip), jog: jogClip && movementAction(jogClip),
-    run: runClip && movementAction(runClip) }, studioRig, legs, soleHeight);
+export function createWalkerPose(model, clips, motions) {
+  return makeActor(model, [...clips, ...motions], studioRig, studioSoleSampler(model));
 }
 
-export function createAnimaPose(model, clips) {
-  const legs = [footRig(model, animaRig.left), footRig(model, animaRig.right)];
+export function createDummyPose(model, clips) {
+  return makeActor(model, clips, dummyRig);
+}
+
+function makeActor(model, clips, rig, sole) {
   const mixer = new THREE.AnimationMixer(model);
-  const idle = mixer.clipAction(THREE.AnimationClip.findByName(clips, 'idle')).play();
-  const walk = mixer.clipAction(THREE.AnimationClip.findByName(clips, 'captured-walk')).play();
-  const jogClip = THREE.AnimationClip.findByName(clips, 'captured-jog');
-  const runClip = THREE.AnimationClip.findByName(clips, 'captured-run');
-  return createGroundedPose(model, mixer, { idle, walk, ...stepActions(clips, clip => mixer.clipAction(clip).play()), ...jumpActions(mixer, clips), jog: jogClip && mixer.clipAction(jogClip).play(),
-    run: runClip && mixer.clipAction(runClip).play() }, animaRig, legs);
+  const legs = [footRig(model, rig.left), footRig(model, rig.right)];
+  const play = clip => clip && mixer.clipAction(clip).play();
+  const action = name => play(THREE.AnimationClip.findByName(clips, name));
+  const idle = action('idle');
+  mixer.update(0);
+  return createGroundedPose(model, mixer, {
+    idle, walk: action('walk'), jog: action('jog'), run: action('run'),
+    leftStep: action('strafe-left'), rightStep: action('strafe-right'), backStep: action('backpedal'),
+    ...jumpActions(mixer, clips)
+  }, rig, legs, sole);
 }
 
 // Blending two grounded rotations can still tip a rigid boot through the floor.
@@ -317,31 +290,17 @@ function oppositeLeap(clip) {
   return opposite;
 }
 
-function jumpActions(mixer, clips, detail) {
+function jumpActions(mixer, clips) {
   function oneShot(name, mirror = false) {
     const clip = THREE.AnimationClip.findByName(clips, name);
     if (!clip) return null;
-    let motion = mirror ? oppositeLeap(clip) : clip;
-    if (detail) {
-      const keyed = new Set(clip.tracks.map(track => track.name));
-      const skin = detail.tracks.filter(track => !keyed.has(track.name))
-        .map(track => track.clone().scale(clip.duration / detail.duration));
-      motion = new THREE.AnimationClip(motion.name, clip.duration, [...motion.tracks, ...skin]);
-    }
+    const motion = mirror ? oppositeLeap(clip) : clip;
     const action = mixer.clipAction(motion).setLoop(THREE.LoopOnce, 1).play();
     action.clampWhenFinished = true;
     action.setEffectiveWeight(0);
     return action;
   }
-  return { jump: oneShot('captured-jump'), leap: oneShot('captured-leap'), rightLeap: oneShot('captured-leap', true) };
-}
-
-function stepActions(clips, action) {
-  function find(name) {
-    const clip = THREE.AnimationClip.findByName(clips, name);
-    return clip ? action(clip) : null;
-  }
-  return { leftStep: find('captured-strafe-left'), rightStep: find('captured-strafe-right'), backStep: find('captured-backpedal') };
+  return { jump: oneShot('jump'), leap: oneShot('leap'), rightLeap: oneShot('leap', true) };
 }
 
 function playStep(action, direction, phase, weight) {
@@ -369,19 +328,18 @@ function createGroundedPose(model, mixer,
   const sampled = joints.map(bone => bone.quaternion.clone());
   const sampledPelvis = pelvis.position.clone();
   // Ease the arm swings across changes of speed and direction.
-  // Filter the capture only. Contact IK still owns the final wrist positions.
+  // Filter the arm swing only. Contact IK still owns the final wrist positions.
   const upperBody = [...upperArms, ...elbows, ...hands];
   const carried = upperBody.map(joint => joint.quaternion.clone());
   let haveMotion = false;
-  const face = model.getObjectByName('casual-walker');
+  const face = model.getObjectByName('studio-runner');
   const blink = face?.morphTargetDictionary?.blink;
   let idleTime = 0, pelvisDrop = 0;
   let hipHeight = NaN, hipVelocity = 0;
   // Keep the fitted toe-off pose continuous when the last world-space contact
   // releases. These offsets decay in flight and never anchor a foot in the air.
   const takeoffOffsets = legs.map(() => new THREE.Vector3());
-  const airSoles = hasBootSoles ? legs.map(foot => (surfaces, feather = 0, ceiling = Infinity, edge = 0) => bootHeight(foot, surfaces, feather, ceiling, edge))
-    : [studioSoleSampler(model, 'L'), studioSoleSampler(model, 'R')];
+  const airSoles = [studioSoleSampler(model, 'L'), studioSoleSampler(model, 'R')];
   let takeoffLift = 0;
   const slideForward = new THREE.Vector3(), slideAnkle = new THREE.Vector3();
   const slideRotation = new THREE.Quaternion();
@@ -425,7 +383,7 @@ function createGroundedPose(model, mixer,
     // Sit back behind the extended heel. The free hand trails the hips and
     // the opposite arm comes forward to balance the bent leg.
     // The block rig's seated hip is closer to its lower surface.
-    const seat = hasBootSoles ? 0.10 : 0.165;
+    const seat = hasBootSoles ? 0.10 : 0.209;
     pelvis.position.y += (seat - pelvis.position.y) * slide;
     pelvis.position.z += (-0.12 - pelvis.position.z) * slide;
     tipAround(pelvis, rightAxis, -0.55 * slide);
@@ -434,7 +392,7 @@ function createGroundedPose(model, mixer,
     tipAround(neck, rightAxis, 0.34 * slide - .16*push);
     tipAround(head, rightAxis, 0.14 * slide);
     tipAround(upperArms[0], slideForward, 0.46 * slide);
-    tipAround(upperArms[0], rightAxis, ((hasBootSoles ? 1.76 : 1.07) - 0.30 * settle) * slide);
+    tipAround(upperArms[0], rightAxis, ((hasBootSoles ? 1.76 : 1.16) - 0.30 * settle) * slide);
     tipAround(hands[0], rightAxis, 0.53 * slide);
     tipAround(upperArms[1], slideForward, -0.42 * slide);
     tipAround(upperArms[1], rightAxis, -0.87 * slide);
@@ -597,6 +555,13 @@ function createGroundedPose(model, mixer,
           placeFoot(foot);
         }
       }
+      // Crossfading the push-off and the airborne pose must not fold
+      // the ankles across one another during a sideways jump.
+      if (directional > .05) {
+        for (const foot of legs) foot.ankle.getWorldPosition(foot.target);
+        separateFeet(left, right, state.yaw, .025);
+        for (const foot of legs) placeFoot(foot, 0, state.yaw);
+      }
       if (bound) hurdleStride(state, progress, lead);
       if (runningJump) {
         // Keep the pushing leg folded behind the hips as the lead knee
@@ -712,7 +677,7 @@ function createGroundedPose(model, mixer,
     // world-space support can then carry an upright or deeply flexed leg.
     pelvis.position.y -= 0.49 * crouch;
     pelvis.position.z -= 0.09 * crouch;
-    // Transfer weight after measuring the captured feet, before solving the
+    // Transfer weight after measuring the animated feet, before solving the
     // knees. Keep the brake foot out in front while the hips sit back.
     const shift = state.rightLift - state.leftLift;
     const compress = .063 * state.load + .032 * Math.abs(shift) + .052*state.guard + .069*plant;
@@ -761,7 +726,7 @@ function createGroundedPose(model, mixer,
       model.position.y += correction * (jumping ? 1 : Math.min(1, 3 * fittedWeight));
     }
     // Crossfading gaits changes which sole sets the floor height. Absorb
-    // that change at the hips while the legs are loaded. Keep the captured
+    // that change at the hips while the legs are loaded. Keep the natural
     // bounce at steady speed and solve both legs against the original feet.
     const raw = pelvis.position.y + model.position.y;
     const load = runningJump && takingOff ? .28 : 0;
@@ -790,7 +755,7 @@ function createGroundedPose(model, mixer,
       for (let i = 0; i < legs.length; i++) {
         // A shoe braced on the vertical face is below the deck by design.
         // The top-surface solver must wait until it lifts away from the wall.
-        if (state.wallRise && state.vaultTime < VAULT_END * .34) continue;
+        if ((state.wallRise || state.vaultStyle === WALL_PULL) && state.vaultTime < VAULT_END * .34) continue;
         const lowest = airSoles[i]?.(state.vaultOnto ? surfaces : undefined, 0, Infinity, state.vaultOnto ? 0.04 : 0) ?? 0;
         if (state.safety && !state.vaultOnto && !i && vaultT > .3 && vaultT < .73) {
           const contact = THREE.MathUtils.smootherstep(vaultT,.30,.425)*(1-THREE.MathUtils.smootherstep(vaultT,.61,.73));
@@ -799,9 +764,10 @@ function createGroundedPose(model, mixer,
           placeFoot(foot,1,state.yaw+.61);
           continue;
         }
-        if (lowest >= 0) continue;
+        const margin = .004 * Math.sin(Math.PI * vaultT);
+        if (lowest >= margin) continue;
         const foot = legs[i];
-        foot.ankle.getWorldPosition(foot.target).y -= lowest;
+        foot.ankle.getWorldPosition(foot.target).y += margin - lowest;
         placeFoot(foot);
       }
     }
@@ -1053,13 +1019,15 @@ function createGroundedPose(model, mixer,
     if(resting && hit?.fall===SETTLED)return;
     resting=hit?.fall===SETTLED;
     const ascending = state.action === UP && state.wallRise > 0;
+    const climb = state.climbFace >= 0 && surfaces.climbs[state.climbFace].platform;
+    const wallPull = state.vaultStyle === WALL_PULL;
     if (ascending && lastAction !== UP) vault.beginAscent();
-    // A contact can switch from a captured leap to a constrained wall,
+    // A contact can switch from a animated leap to a constrained wall,
     // grip or landing between rendered frames. Carry the last seen pose.
     const flying = state.y > 0 && state.vaultTime === VAULT_END;
     // A grip and its pull-up already share one set of locked contacts.
     // Crossfading twice drags the wrists off the lip as the pelvis rises.
-    const linked = state.action === LEDGE_JUMP || lastAction === LEDGE_JUMP ||
+    const linked = (lastAction === UP && wallPull) || state.action === LEDGE_JUMP || lastAction === LEDGE_JUMP ||
       (lastAction === UP && state.wallRise && state.action === REACH) ||
       ((lastAction === REACH || lastAction === HANG) && state.vaultTime < VAULT_END);
     if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action ||
@@ -1085,7 +1053,7 @@ function createGroundedPose(model, mixer,
     const blendEnd = state.vaultFromWall ? .162 : state.movingClimb ? .158 : climbing ? .08 :
       state.vaultOnto === HAND_VAULT ? .185 : state.vaultStyle === LAZY_VAULT ? .154 : .24;
     if (state.vaultTime < lastVaultTime) {
-      blendingCatch = !state.wallRise && state.vaultJumpTime > 0 && Number.isFinite(lastFeet);
+      blendingCatch = !wallPull && !state.wallRise && state.vaultJumpTime > 0 && Number.isFinite(lastFeet);
       if (blendingCatch) {
         for (let i = 0; i < joints.length; i++) catchRotations[i].copy(joints[i].quaternion);
         for (let i = 0; i < hands.length; i++) hands[i].getWorldPosition(catchHands[i]);
@@ -1096,9 +1064,21 @@ function createGroundedPose(model, mixer,
     lastVaultTime = state.vaultTime;
     lastFeet = state.groundY + state.y;
     poseOnCourse(state, dt, surfaces, equipment);
-    if (!ascending) traversalPose(state, beamStance, surfaces);
+    if (!ascending && !climb) traversalPose(state, beamStance, surfaces);
     // Narrowing the stance after a leap can roll the edge of a shoe below
     // the beam. Check the final soles after the balance pose sets the ankles.
+    if (state.narrow && !state.action && !state.impact && state.y === 0 && state.vaultTime === VAULT_END) {
+      // Absorb the first step on the beam without moving the planted foot.
+      const sink = .018 * (1 - THREE.MathUtils.smoothstep(state.balance, 0, .48));
+      if (sink > 0) {
+        for (const foot of legs) foot.ankle.getWorldPosition(foot.target);
+        pelvis.position.y -= sink;
+        for (const foot of legs) placeFoot(foot, state.balance, state.yaw);
+      }
+      // Seat the supporting sole even while the stance is narrowing.
+      const gap = Math.min(airSoles[0]?.() ?? 0, airSoles[1]?.() ?? 0) - state.groundY;
+      model.position.y -= THREE.MathUtils.clamp(gap, -.006, .006);
+    }
     if (balancingAfterJump(state)) {
       for (let i = 0; i < legs.length; i++) {
         const foot = legs[i];
@@ -1143,7 +1123,10 @@ function createGroundedPose(model, mixer,
       pelvis.position.lerp(outgoingHip,blend);
       for (let i=0;i<joints.length;i++) joints[i].quaternion.slerp(outgoingPose[i],blend);
     }
-    if (ascending) vault.ascend(state, faceAt(surfaces,state.face));
+    if (climb) {
+      if (climb.rungs) vault.ladder(state, climb);
+      else vault.highWall(state);
+    } else if (ascending) vault.ascend(state, faceAt(surfaces,state.face));
     if (state.impact !== PRECISION || state.y > 0) blockPlanted = false;
     if (!state.action && state.vaultTime === VAULT_END && state.traversalVersion >= 11 &&
         (state.touchSurface || state.impact === PRECISION)) precisionFeet(state, surfaces);
@@ -1231,9 +1214,9 @@ function createGroundedPose(model, mixer,
     joint.quaternion.slerp(restArm,1-amount);
   }
   // Spread out in free fall, then sit into the harness as the lines take load.
-  function poseFreeFall(w,fill,bank){
+  function poseFreeFall(w,fill,bank,weight=1){
     const harness=THREE.MathUtils.smoothstep(fill,.05,.9);
-    const spread=THREE.MathUtils.smoothstep(w.fall,1,10)*THREE.MathUtils.smoothstep(w.y,1,13)*(1-harness);
+    const spread=weight*THREE.MathUtils.smoothstep(w.fall,1,10)*THREE.MathUtils.smoothstep(w.y,1,13)*(1-harness);
     if(!spread&&!harness)return;
     const seat=harness*THREE.MathUtils.smoothstep(w.y,.1,4);
     const sway=.075*Math.sin(w.y*.17);

@@ -5,7 +5,7 @@ import {Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {loadWalkerRig} from '../tools/walker-glb.mjs';
 import {runnerFile} from '../src/walking/runner.js';
-import {createWalkerPose,createAnimaPose} from '../src/walking/pose.js';
+import {createWalkerPose,createDummyPose} from '../src/walking/pose.js';
 import {createWalker,stepWalker,STEP} from '../src/walking/controller.js';
 import {createDoors,doorway,nearbyDoor,resetDoors,shopParts,stepDoors,studioShops} from '../src/shops.js';
 import {createDoorAction,stepDoorAction,useDoor} from '../src/walking/doorInteraction.js';
@@ -248,7 +248,7 @@ test('both rigs reach the door with the correct hands, then release to the gait'
     return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),'');
   };
   const runner=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
-  const clip=await load('walking-07-01.glb'),npc=await load('anima-walker.glb');
+  const clip=await load('walk.glb'),npc=await load('practice-dummy.glb');
   for(const comparison of [false,true]){
     const rig=comparison?npc:runner;
     // Measure the same hand tips as the studio's rigid mannequin skin.
@@ -258,7 +258,7 @@ test('both rigs reach the door with the correct hands, then release to the gait'
       const local=hand.worldToLocal(end);
       return ()=>hand.localToWorld(local.clone());
     });
-    const actor=comparison?createAnimaPose(npc.scene,npc.animations):
+    const actor=comparison?createDummyPose(npc.scene,npc.animations):
       createWalkerPose(runner.scene,runner.animations,clip.animations);
     for(const shop of shops)for(const side of [-1,1])for(const direction of [0,1,-1]){
       const d=createDoors([shop]),e=d.entries[0],parts=[...shopParts(shop),...d.panels],a=createDoorAction();

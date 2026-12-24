@@ -5,11 +5,10 @@
   "status": "runtime",
   "provenance": {
     "pipeline": "procedural",
-    "source": "tools/runner/build.mjs and the fitted tevy CC0 rig (THIRD_PARTY.md)",
-    "referenceModel": "public/characters/studio-walker.glb"
+    "source": "tools/runner/rig.mjs, sculpt.py and movement.mjs"
   },
   "files": {
-    "sourceModel": "public/characters/studio-walker.glb",
+    "sourceModel": "tools/runner/rig.mjs",
     "mainModel": "public/characters/breakwater.glb",
     "runtimeModel": "public/characters/breakwater.glb",
     "catalogPng": "public/characters/cards/breakwater.png"
@@ -20,12 +19,12 @@
     "materials": 1,
     "textures": 3,
     "skinnedMeshes": 1,
-    "bones": 55
+    "bones": 52
   },
   "rig": {
-    "skeletonId": "studio-walker-v1",
+    "skeletonId": "studio-rig-v2",
     "rootBone": "hips",
-    "actorHeightMeters": 1.815,
+    "actorHeightMeters": 1.788,
     "upAxis": "Y",
     "forwardAxis": "+Z",
     "maxSkinInfluences": 4,
@@ -71,74 +70,74 @@
       "file": "public/characters/breakwater.glb",
       "loop": true,
       "rootMotion": "in-place",
-      "durationSeconds": 5.03333,
+      "durationSeconds": 4,
       "contactEvents": [],
       "clip": "idle"
     },
     {
       "id": "walk",
       "role": "walk",
-      "file": "public/characters/walking-07-01.glb",
+      "file": "public/characters/walk.glb",
       "loop": true,
       "rootMotion": "in-place",
-      "durationSeconds": 1.075,
+      "durationSeconds": 1.08,
       "contactEvents": [
         "left-foot",
         "right-foot"
       ],
-      "clip": "captured-walk"
+      "clip": "walk"
     },
     {
       "id": "jog",
       "role": "jog",
-      "file": "public/characters/jogging-35-17.glb",
+      "file": "public/characters/jog.glb",
       "loop": true,
       "rootMotion": "in-place",
-      "durationSeconds": 0.74167,
+      "durationSeconds": 0.75,
       "contactEvents": [
         "left-foot",
         "right-foot"
       ],
-      "clip": "captured-jog"
+      "clip": "jog"
     },
     {
       "id": "run",
       "role": "run",
-      "file": "public/characters/running-16-46.glb",
+      "file": "public/characters/run.glb",
       "loop": true,
       "rootMotion": "in-place",
-      "durationSeconds": 0.66667,
+      "durationSeconds": 0.62,
       "contactEvents": [
         "left-foot",
         "right-foot"
       ],
-      "clip": "captured-run"
+      "clip": "run"
     },
     {
       "id": "jump",
       "role": "jump",
-      "file": "public/characters/jump-16-03.glb",
+      "file": "public/characters/jump.glb",
       "loop": false,
       "rootMotion": "in-place",
-      "durationSeconds": 1.43333,
+      "durationSeconds": 1.2,
       "contactEvents": [
         "takeoff",
         "landing"
       ],
-      "clip": "captured-jump"
+      "clip": "jump"
     },
     {
       "id": "leap",
       "role": "leap",
-      "file": "public/characters/leap-127-25.glb",
+      "file": "public/characters/leap.glb",
       "loop": false,
       "rootMotion": "in-place",
-      "durationSeconds": 1.01667,
+      "durationSeconds": 1,
       "contactEvents": [
         "takeoff",
         "landing"
       ],
-      "clip": "captured-leap"
+      "clip": "leap"
     },
     {
       "id": "strafe-left",
@@ -146,12 +145,12 @@
       "file": "public/characters/strafe-left.glb",
       "loop": true,
       "rootMotion": "in-place",
-      "durationSeconds": 0.59167,
+      "durationSeconds": 0.6,
       "contactEvents": [
         "left-foot",
         "right-foot"
       ],
-      "clip": "captured-strafe-left"
+      "clip": "strafe-left"
     },
     {
       "id": "strafe-right",
@@ -164,7 +163,7 @@
         "left-foot",
         "right-foot"
       ],
-      "clip": "captured-strafe-right"
+      "clip": "strafe-right"
     },
     {
       "id": "backpedal",
@@ -172,12 +171,12 @@
       "file": "public/characters/backpedal.glb",
       "loop": true,
       "rootMotion": "in-place",
-      "durationSeconds": 0.61667,
+      "durationSeconds": 0.65,
       "contactEvents": [
         "left-foot",
         "right-foot"
       ],
-      "clip": "captured-backpedal"
+      "clip": "backpedal"
     }
   ],
   "equipment": {
@@ -271,10 +270,10 @@
   },
   "scope": "Playable parkour character. Walking Studio adds procedural carry, aim and reload poses at runtime. Hand sockets describe the right shoulder stance and exchange roles on the left. No damage volumes, wardrobe or catalog playback timeline.",
   "measured": {
-    "vertices": 59568,
-    "triangles": 97316,
-    "runtimeBytes": 3503500,
-    "bones": 55,
+    "vertices": 51568,
+    "triangles": 83746,
+    "runtimeBytes": 3142076,
+    "bones": 52,
     "textures": 3,
     "materials": 1,
     "skinnedMeshes": 1,

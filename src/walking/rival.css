@@ -28,7 +28,7 @@ body:has(#duel.finishing) :is(#gear,footer,#stick) {opacity:0;visibility:hidden}
 #duel .result strong {display:block;font:italic 900 28px Arial;margin-top:6px}
 #duel p {margin:4px 0 10px;color:#c8defd;white-space:pre}
 #duel .result button {padding:12px 22px;background:var(--gold);color:var(--ink)}
-@media(max-width:1190px) {
+@media(max-width:1750px) {
   #duel .match {left:auto;transform:none;right:var(--pad);top:calc(var(--pad) + 54px);gap:11px}
   #duel .match div {width:94px}
 }
@@ -102,7 +102,7 @@ body:has(#duel) #gear #interact.in-cover {
   position:absolute;inset:auto 3px 1px;height:3px;background:#71f8e6;
   transform:scaleX(var(--hold));transform-origin:left
 }
-@media(max-width:1190px) { #cover-target {--pin-top:165px} }
+@media(max-width:1750px) { #cover-target {--pin-top:165px} }
 @media(max-width:810px) { #cover-target {--pin-top:255px} }
 @media(max-height:550px) { #cover-target {--pin-top:148px} }
 

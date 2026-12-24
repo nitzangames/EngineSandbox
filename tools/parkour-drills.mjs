@@ -31,7 +31,55 @@ const run = async (drill) => {
     : drill === 'rebound-landed' ? 'rebound' : drill === 'precision-link' ? 'precision'
     : drill === 'beam-jump' || drill === 'beam-hold' ? 'balance' : drill === 'edge-climb' || drill === 'jump-climb' ? 'vertical' : drill;
   await p.goto(base + '?start=' + name + '&compare=1');
-  await p.waitForFunction(() => window.__walking?.sample().comparison);
+  await p.waitForFunction(() => window.__walking?.sample().comparison, undefined, { timeout: 30000 });
+  if (name === 'ladder' || name === 'high-wall') {
+    await p.keyboard.down('w');
+    await p.waitForFunction(() => window.__walking.sample().climbReady);
+    await p.keyboard.down('Space');
+    await mode(UP);
+    await p.keyboard.up('w');
+    await p.waitForFunction(() => window.__walking.sample().y > .75);
+    await snap(name + '-follow');
+    await p.keyboard.press('c');
+    await mode(0);
+    await p.waitForFunction(() => !window.__walking.sample().y);
+    await p.keyboard.up('Space');
+    await p.keyboard.press('r');
+    await p.waitForFunction(z => window.__walking.sample().z === z && !window.__walking.sample().impact, drills[name].z);
+    await p.click('#orbit');
+    await p.mouse.move(540,300);
+    await p.mouse.down();
+    // The camera can pass all the way through a thin ladder if only the
+    // end point of the boom is tested. Look back at the runner from the face.
+    await p.mouse.move(933,300,{steps:10});
+    await p.waitForFunction(() => Math.cos(window.__walking.sample().viewAngle)<-.998);
+    await snap(name + '-orbit');
+    assert.ok(await p.evaluate(()=>window.__walking.sample().cameraDistance<4));
+    await p.mouse.move(690,321,{steps:8});
+    await p.mouse.up();
+    await p.keyboard.down('w');
+    await p.waitForFunction(() => window.__walking.sample().climbReady);
+    await p.keyboard.down('Space');
+    await mode(UP);
+    await p.keyboard.up('w');
+    await p.waitForFunction(() => window.__walking.sample().y > 1.35);
+    await snap(name + '-step');
+    await p.keyboard.down('Shift');
+    await p.waitForFunction(() => window.__walking.sample().y > 3.1);
+    captureDuringPlay(name + '-sprint');
+    await p.waitForFunction(() => window.__walking.sample().vaultTime < .5);
+    await p.keyboard.up('Shift');
+    await p.keyboard.up('Space');
+    await p.waitForFunction(() => window.__walking.sample().vaultTime > .32);
+    await snap(name + '-pull');
+    await p.waitForFunction(() => window.__walking.sample().vaultTime === .96);
+    const top = await sample();
+    assert.ok(!top.action && !top.y && top.groundY > 6 && !top.speed);
+    await snap(name + '-top');
+    await finishCaptures();
+    console.log('PASS', drill, 'drop, retry, sprint and pull-up');
+    return;
+  }
   if (!['footwork', 'lower', 'wall', 'walls', 'kick', 'chain', 'edge-climb', 'beam-hold', 'gardens', 'ledges', 'ascent', 'corner', 'canyon', 'yard-jumps', 'yard-swings'].includes(drill)) {
     await p.getByRole('button', { name: 'Orbit', exact: true }).click();
     await p.mouse.move(540, 300);
@@ -631,6 +679,8 @@ try {
         'swing',
         'chain',
         'vertical',
+        'ladder',
+        'high-wall',
         'jump-climb',
         'jump-wall',
         'edge-climb',
@@ -654,7 +704,7 @@ try {
       await run(name);
     } catch (e) {
       await finishCaptures();
-      console.log('FAIL', name, e.message, await sample());
+      console.log('FAIL', name, e.message, await sample().catch(() => 'Studio unavailable'));
       errors.push(name);
       await snap('error-' + name);
     }

@@ -181,7 +181,7 @@ function speed(w, x, z) {
   w.speed = Math.hypot(x, z);
 }
 
-function launch(w, surfaces, vx, vz, vy) {
+export function launch(w, surfaces, vx, vz, vy) {
   const feet = w.groundY + w.y;
   w.wallRise = 0;
   w.action = w.jumpBuffer = w.edgeGrace = 0;

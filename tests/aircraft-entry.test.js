@@ -79,7 +79,7 @@ for (const runner of runners) test(runner.name + ' — the pilot plants a shoe o
   const {scene,animations}=await loadWalkerRig({path:'public/characters/'+runner.id+'.glb',withMesh:true});
   const mixer=new AnimationMixer(scene);
   mixer.clipAction(animations.find(a=>a.name==='idle')).play();mixer.update(0);
-  const rig=createPilotRig(scene),model=rig.model,mesh=model.getObjectByName('casual-walker');
+  const rig=createPilotRig(scene),model=rig.model,mesh=model.getObjectByName('studio-runner');
   const hips=model.getObjectByName('hips'),p=new Vector3(),previous=new Vector3();
   rig.sample(PLANE,1,0);model.updateMatrixWorld(true);
   const head=[];

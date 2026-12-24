@@ -1,8 +1,9 @@
 import { LEDGE_JUMP, LEDGE_LOAD, GRIP_DISTANCE } from './ledgeJump.js';
 import { HANG, WALL_ASCENT, WALL_REACH } from './traversal.js';
+import { WALL_STEP, wallStroke } from './highClimb.js';
 import * as THREE from 'three';
 import { faceAt, groundAt } from './ground.js';
-import { CLIMB_GRIP_INSET, CLIMB_ONTO, CLIMB_OVER, climbPhase, KONG_VAULT, WINDOW_VAULT, STAIR_MANTLE, LAZY_VAULT, VAULT_END } from './vault.js';
+import { CLIMB_GRIP_INSET, CLIMB_ONTO, CLIMB_OVER, climbPhase, KONG_VAULT, WINDOW_VAULT, STAIR_MANTLE, LAZY_VAULT, WALL_PULL, VAULT_END } from './vault.js';
 
 const ease = THREE.MathUtils.smootherstep;
 export const CLIMB_PLANT = .185;
@@ -26,7 +27,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   const palms = hands.map((hand, i) => {
     const side = i === 0 ? 'L' : 'R';
     const knuckle = hand.getObjectByName('middle_01_' + side);
-    const fingers = knuckle ? knuckle.position.clone().normalize() : new THREE.Vector3(i === 0 ? 1 : -1, 0, 0);
+    const fingers = knuckle ? knuckle.position.clone().normalize() : hand.position.clone().normalize();
     const thumb = knuckle ? hand.getObjectByName('index_01_' + side).position.clone().sub(hand.getObjectByName('pinky_01_' + side).position)
       : new THREE.Vector3(0, 0, 1);
     if (i === 0) thumb.negate();
@@ -34,7 +35,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     return {
       frame: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
         thumb, new THREE.Vector3().crossVectors(fingers, thumb), fingers)).invert(),
-      thickness: knuckle ? 0.036 : 0.050,
+      thickness: knuckle ? 0.0345 : 0.054,
       fingers: hand.children.flatMap(base => base.children.length ? [base, ...base.children.filter(j => j.children.length)] : [])
     };
   });
@@ -107,12 +108,13 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   }
 
   // A bar needs an overhand grip, with the knuckles above the cylinder.
-  function orientPalm(w, i, plant, from, bar = false, yaw = w.yaw) {
+  function orientPalm(w, i, plant, from, grip = 'ledge', yaw = w.yaw) {
     const hand = hands[i], contact = palms[i];
     worldQ.setFromAxisAngle(axis.set(0, 1, 0), yaw).multiply(contact.frame);
-    parentQ.setFromAxisAngle(across, bar ? -0.46 : 0.19);
+    const seam = grip === 'seam', bar = grip === 'bar';
+    parentQ.setFromAxisAngle(across, seam ? -1.05 : bar ? -0.46 : 0.19);
     worldQ.premultiply(parentQ);
-    if (!bar && w.vaultHandPitch) worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(1, 0, 0), w.vaultHandPitch));
+    if (grip === 'ledge' && w.vaultHandPitch) worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(1, 0, 0), w.vaultHandPitch));
     hand.quaternion.slerpQuaternions(from, worldQ, 1 - (1 - plant) ** 2)
       .premultiply(hand.parent.getWorldQuaternion(parentQ).invert());
     for (const joint of contact.fingers) {
@@ -123,7 +125,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       goal.copy(forward);
       const thumb = joint.name.startsWith('thumb');
       if (thumb) goal.addScaledVector(across, i === 0 ? -0.8 : 0.8);
-      if (bar) {
+      if (seam) {
+        // Only the fingertips fit into a panel joint. Keep the wrist
+        // below the knuckles and close the last joint under load.
+        goal.y = thumb ? .65 : joint.parent === hand ? .30 : -.58;
+      } else if (bar) {
         if (!thumb) goal.multiplyScalar(joint.parent === hand ? 0.53 : -0.26);
         goal.y = thumb && joint.parent !== hand ? -0.3 : -1;
       } else goal.y = joint.parent === hand ? -0.04 : -0.18;
@@ -138,10 +144,10 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   function balanceArm(weight, sweep) {
     if (weight === 0) return;
     // The free hand follows the rising shoulder. Swing the upper arm back as
-    // the lead knee rises, keeping the forearm flexed on its captured hinge.
+    // the lead knee rises, keeping the forearm flexed on its animated hinge.
     const shoulder = upperArms[0], elbow = elbows[0];
     shoulder.getWorldPosition(hips);
-    goal.copy(hips).addScaledVector(across, 0.44).addScaledVector(forward, -0.96 - 0.12 * sweep);
+    goal.copy(hips).addScaledVector(across, 0.57).addScaledVector(forward, -0.96 - 0.12 * sweep);
     goal.y += 0.05 - 0.15 * sweep;
     sampledUpper.copy(shoulder.quaternion);
     aim(shoulder, elbow, goal);
@@ -151,7 +157,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     hands[0].getWorldPosition(palm).sub(goal).normalize();
     const flex = axis.angleTo(palm);
     hinge.crossVectors(axis, palm);
-    // A nearly straight captured arm has no reliable bend plane.
+    // A nearly straight animated arm has no reliable bend plane.
     const bendWeight = weight * ease(hinge.lengthSq(), 0, 0.025);
     tip(elbow, hinge.normalize(), (1.20 - 0.15 * sweep - flex) * bendWeight);
   }
@@ -194,7 +200,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const height = groundAt(plantX, plantZ, surfaces);
       const nearby = Math.max(groundAt(plantX + across.x * 0.23, plantZ + across.z * 0.23, surfaces),
         groundAt(plantX - across.x * 0.23, plantZ - across.z * 0.23, surfaces));
-      const swingClearance = (lead ? 0.09 : 0.14) + Math.max(0, nearby - height);
+      const swingClearance = (lead ? 0.106 : 0.154) + Math.max(0, nearby - height);
       if (w.vaultJumpTime) foot.target.y += w.vaultEntryHeight * (1 - lift);
       foot.target.y += (height - w.vaultStartY) * lift + swingClearance * lift * (1 - ease(t, lead ? 0.51 : 0.66, lead ? 0.70 : 0.84));
       if (running && w.vaultJumpTime) {
@@ -209,7 +215,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       foot.target.addScaledVector(forward, -setback * belowLip);
       // Open the lead knee while it is still below the lip, then turn
       // it over the shoe as the leg takes weight on top.
-      const kneeTurn = (lead ? 1.05 + lower : -0.22 - 2.8 * lower) * ease(t, 0, Math.max(0.07, 0.22 - lower))
+      const kneeTurn = (lead ? 1.05 + lower : -0.62 - 2.4 * lower) * ease(t, 0, Math.max(0.07, 0.22 - lower))
         * (1 - ease(t, 0.33 + lower * 0.30, 0.60 + lower * 0.20));
       placeFoot(i, w.yaw + kneeTurn, blend);
       const tuck = ease(t, lead ? 0.15 : 0.29, lead ? 0.32 : 0.47) * (1 - ease(t, lead ? 0.46 : 0.63, lead ? 0.61 : 0.80));
@@ -236,7 +242,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const press = w.attachY + (first ? .22 + .58 * rise : rise + .4);
     const free = w.groundY + w.y + (first ? .23 : .14);
     const lift = THREE.MathUtils.lerp(free, press, plant);
-    const distance = THREE.MathUtils.lerp(first ? .59 : .67, foot.ankle.userData.sole ? .147 : .175, plant);
+    const distance = THREE.MathUtils.lerp(first ? .59 : .67, foot.ankle.userData.sole ? .158 : .175, plant);
     targetFoot.set(edgeX, lift, edgeZ).addScaledVector(forward, -distance)
       .addScaledVector(across, side * (.14 + plant * .047));
     foot.target.lerp(targetFoot, pull);
@@ -256,6 +262,136 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     tip(foot.ankle, across, -1.08 * plant);
     foot.toe.quaternion.slerp(foot.restToe, plant);
   }
+  // One stride covers two rungs. Hold the lower contact for half a
+  // stride, then lift it clear of the next rung before planting again.
+  // Sampling height keeps planted limbs fixed through changes of speed.
+  function ladder(w, p) {
+    const pitch = p.rungStep, height = w.groundY + w.y;
+    const step = (height - p.y) / pitch, blend = ease(w.actionTime, 0, .18);
+    const yaw = Math.atan2(w.nx, w.nz);
+    forward.set(w.nx, 0, w.nz);
+    across.set(w.nz, 0, -w.nx);
+    const x = w.nx ? p.x - w.nx * p.w / 2 : w.attachX;
+    const z = w.nz ? p.z - w.nz * p.d / 2 : w.attachZ;
+    const sway = -Math.sin(step * Math.PI) * blend;
+    model.position.addScaledVector(across, .032 * sway);
+    tip(spine, across, .15 * blend);
+    tip(spine, forward, .095 * sway);
+    tip(spine, axis.set(0, 1, 0), -.10 * sway);
+    tip(neck, across, -.32 * blend);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1, foot = feet[i];
+      const stride = (step + 1.2 - i) / 2, first = Math.floor(stride);
+      const lift = ease(stride - first, .5, 1), swing = 4 * lift * (1 - lift);
+      const rung = 2 * (first + lift) + i;
+      const sole = p.y + pitch * rung + p.rungHeight / 2;
+      goal.set(x, sole + ankleHeight[i] + .035 * swing, z)
+        .addScaledVector(across, side * .145)
+        .addScaledVector(forward, -.12 - .14 * swing);
+      foot.ankle.getWorldPosition(foot.target).lerp(goal, blend);
+      placeFoot(i, yaw + side * .15, blend);
+      worldQ.setFromAxisAngle(axis.set(0, 1, 0), yaw).multiply(neutralShoes[i]);
+      foot.ankle.quaternion.slerp(foot.ankle.parent.getWorldQuaternion(parentQ).invert().multiply(worldQ), blend);
+      tip(foot.ankle, across, .25 * swing * blend);
+      foot.toe.quaternion.slerp(foot.restToe, blend);
+
+      // The opposite hand leads the stepping foot. Transfer each grip
+      // from its last bar to the same edge used by the pull-up.
+      const reach = (step + 5.1 - (1 - i)) / 2, low = Math.floor(reach);
+      const grab = ease(reach - low, .5, 1);
+      const bar = Math.min(p.rungs, 2 * (low + grab) + 1 - i);
+      const top = ease(height - w.gripY, i ? -2.12 : -1.94, i ? -1.72 : -1.55);
+      const arc = 4 * grab * (1 - grab) * (1 - top);
+      palm.set(x, p.y + pitch * bar + p.rungHeight / 2, z).addScaledVector(across, side * .255)
+        .addScaledVector(forward, -.048 - .11 * arc);
+      climbWrist(gripPoint, i, w.attachX + w.nx * CLIMB_GRIP_INSET,
+        w.gripY, w.attachZ + w.nz * CLIMB_GRIP_INSET, w.nx, w.nz);
+      const liftOver = 4 * top * (1 - top);
+      palm.lerp(gripPoint, top).addScaledVector(forward, -.17 * liftOver);
+      palm.y += .09 * liftOver;
+      hands[i].getWorldQuaternion(localQ);
+      solveArm(i, palm, blend, 0, -1.9, blend, -.3);
+      orientPalm(w, i, blend, localQ, 'bar', yaw);
+      if (top) orientPalm(w, i, top * blend, hands[i].getWorldQuaternion(localQ), 'ledge', yaw);
+    }
+  }
+  // Load a hand and the opposite toe, then push the pelvis up over that
+  // toe. The shoulders turn toward the new grip before the hips follow.
+  function wallBody(stroke, weight) {
+    const load = Math.sin(Math.PI * (stroke - .13));
+    const reach = Math.cos(Math.PI * (stroke - .18));
+    const drive = Math.sin(Math.PI * 2 * (stroke - .18));
+    model.position.addScaledVector(across, -.082 * load * weight)
+      .addScaledVector(forward, (-.07 + .03 * drive) * weight);
+    tip(pelvis, forward, -.09 * reach * weight);
+    tip(pelvis, axis.set(0,1,0), .18 * reach * weight);
+    tip(pelvis, across, (.12 + .04 * drive) * weight);
+    tip(spine, across, (.20 - .055 * drive) * weight);
+    tip(spine, forward, .21 * reach * weight);
+    tip(spine, axis.set(0,1,0), -.40 * reach * weight);
+    tip(neck, across, -.62 * weight);
+    tip(neck, axis.set(0,1,0), .43 * reach * weight);
+  }
+
+  function wallStep(w, i, stroke, weight) {
+    const foot = feet[i], side = i ? -1 : 1;
+    // Let the opposite hand take weight before the toe arrives. Roll
+    // the toe off the wall, draw the heel back and open the knee.
+    const phase = stroke - .19;
+    const index = 2 * Math.floor((phase - (1-i)) / 2) + (1-i);
+    const swing = THREE.MathUtils.smoothstep(phase - index, .92, 2);
+    const arc = 4 * swing * (1 - swing);
+    // Fit the toe to the panel joint using the length and toe spring
+    // of each rig's shoe.
+    const setback = foot.ankle.userData.sole ? .212 : .219;
+    const y = w.gripY + WALL_STEP * (index - 2 + 2*swing) - (foot.ankle.userData.sole ? .044 : .058);
+    targetFoot.set(w.attachX, y, w.attachZ)
+      .addScaledVector(across, side * (.175 + .038 * arc))
+      .addScaledVector(forward, -setback - .275 * arc);
+    foot.ankle.getWorldPosition(foot.target).lerp(targetFoot, weight);
+    placeFoot(i, w.yaw + side * (.83 - .44 * arc), weight);
+    worldQ.setFromAxisAngle(axis.set(0,1,0), w.yaw + side * .24).multiply(neutralShoes[i]);
+    worldQ.premultiply(localQ.setFromAxisAngle(across, -.58 + .98 * arc));
+    foot.ankle.quaternion.slerp(foot.ankle.parent.getWorldQuaternion(parentQ).invert().multiply(worldQ), weight);
+    foot.toe.quaternion.slerp(foot.restToe, weight);
+  }
+
+  function highWall(w) {
+    forward.set(w.nx,0,w.nz);
+    across.set(w.nz,0,-w.nx);
+    const stroke = wallStroke(w.groundY + w.y, w.gripY);
+    const blend = ease(w.actionTime, 0, .24);
+    wallBody(stroke, blend);
+    for (let i=0; i<2; i++) {
+      wallStep(w, i, stroke, ease(w.actionTime, i ? .04 : .01, i ? .34 : .23));
+      // The shorter forearm reaches the same seam a fraction later.
+      const phase = stroke - (hasKnuckles ? .025 : .19) * (1 - ease(stroke,-1.5,0));
+      const index = 2 * Math.floor((phase-i)/2) + i;
+      const last = index === -1;
+      const grab = THREE.MathUtils.smoothstep(phase-index, last ? .64 : .99, last ? 1.43 : 2);
+      const arc = 4 * grab * (1 - grab);
+      const grip = index === 0 ? 1 : index >= -2 ? grab : 0;
+      const y = w.gripY + WALL_STEP * (index + (last ? 1 : 2) * grab);
+      const side = i ? -1 : 1;
+      // Lift past the rim outside the wall before turning the palm
+      // down. The second hand arrives while the first takes the weight.
+      const top = ease(stroke, i ? .17 : -.08, i ? .49 : .25);
+      const over = ease(grip, .32, .98);
+      const wrist = THREE.MathUtils.lerp(hasKnuckles ? -.061 : -.074, palms[i].thickness, over) + .064 * (over-top);
+      const setback = THREE.MathUtils.lerp(hasKnuckles ? .125 : .087, .045, top) + .082 * (over-top);
+      palm.set(w.attachX, y + wrist + .085 * arc, w.attachZ)
+        .addScaledVector(across, side * (.29 + .08 * arc) + (i ? .05 : .06) * grip)
+        .addScaledVector(forward, -setback - .105 * arc);
+      const reach = ease(w.actionTime, 0, i ? .32 : .21);
+      brace(i, w.yaw, w.nx, w.nz, palm, reach, top);
+      // Open during recovery, curl over a seam under load and flatten
+      // the palm only once the fingers clear the top edge.
+      const hook = reach * (1 - arc) * (1 - over);
+      if (hook) orientPalm(w, i, hook, hands[i].getWorldQuaternion(localQ), 'seam');
+      if (top) orientPalm(w, i, top * reach, hands[i].getWorldQuaternion(localQ));
+    }
+  }
+
   function ascend(w, p) {
     forward.set(w.nx, 0, w.nz);
     across.set(w.nz, 0, -w.nx);
@@ -270,6 +406,8 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const side = i ? -1 : 1, foot = feet[i];
       const step = ease(u, 0, i ? .5 : .335);
       foot.target.copy(model.position).add(entryFeet[i]);
+      const inset = (foot.target.x-edgeX)*w.nx + (foot.target.z-edgeZ)*w.nz;
+      foot.target.addScaledVector(forward, -Math.max(0, inset+.242));
       const plant = wallFoot(w, i, edgeX, edgeZ, u, step);
       // Swing the toe around the face before rolling the sole into it.
       foot.target.addScaledVector(forward, -.17 * step * (1 - step));
@@ -289,6 +427,10 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       palm.set(edgeX, y, edgeZ).addScaledVector(across, i ? -.32 + .08 * grip : .35)
         .addScaledVector(forward, -.045 - .071 * (1 - grip))
         .lerp(goal.copy(model.position).add(entryHands[i]), 1 - swing);
+      // During the turn from a leap the trailing fingers can still be
+      // pointing at the wall. Leave a hand length until the palm is upright.
+      const distance = (edgeX-palm.x)*w.nx + (edgeZ-palm.z)*w.nz;
+      palm.addScaledVector(forward, -Math.max(0, .19*(1-swing)-distance));
       const arc = swing * (1 - swing);
       palm.addScaledVector(across, side * .35 * arc).addScaledVector(forward, -.17 * arc);
       brace(i, w.yaw, w.nx, w.nz, palm, 1, grip, swing);
@@ -334,6 +476,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const lean = ease(t, 0.20, 0.49) * (1 - ease(t, 0.61, running ? .91 : .84));
     const onto = w.vaultOnto === CLIMB_ONTO;
     const stair = w.vaultStyle === STAIR_MANTLE;
+    const pulling = w.vaultStyle === WALL_PULL;
     const wall = w.wallRise > 0;
     const hanging = ease(w.hangBlend, 0, 1);
     const brace = wall ? (1 - ease(t, .21, .35)) * (1 - hanging) : 0;
@@ -359,6 +502,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     tip(pelvis, across, 0.64 * lean + 0.23 * push + 0.21 * impact + .21*load + .24*catchLoad);
     tip(spine, across, 0.66 * lean + 0.39 * push + 0.18 * impact + .49*load + .23*catchLoad);
     tip(neck, across, -0.61 * lean - 0.17 * impact - .38*load - .20*catchLoad);
+    if (pulling) wallBody(.5, 1 - ease(t,.10,.31));
     if (jumping) {
       // Look into the jump while the hands are still planted. Compress
       // the outside leg, then unwind as the leading arm reaches across.
@@ -395,9 +539,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
         // Keep the lead shoe fixed until the trailing shoe has landed farther
         // onto the deck. Only then swing the lead foot through for the exit.
         const nextStep = ease(t, 0.74, 0.94);
-        const plant = lead ? foothold : 0.57 - CLIMB_GRIP_INSET;
+        // Match the short finishing stride on thin walls and inset roofs.
+        const compact = w.climbDepth < .64;
+        const plant = lead || compact ? foothold : 0.57 - CLIMB_GRIP_INSET;
         step = THREE.MathUtils.lerp(gather, plant, swing);
-        if (lead) step += 0.64 * nextStep;
+        if (lead) step += (compact ? w.climbDepth*.42 : .64) * nextStep;
         const shoeLift = lead ? 0.13 * (1 - ease(t, 0.435, 0.50)) + 0.12 * Math.sin(Math.PI * nextStep)
           : 0.17 * (1 - ease(t, 0.64, 0.74));
         shoeY = THREE.MathUtils.lerp(initialShoeY, w.vaultTop + (lead ? plantedShoeOffset : 0) + shoeLift, lift);
@@ -405,7 +551,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
           const gatherKnee = ease(t,0,.15) * (1-ease(t,.22,.41));
           shoeY += (lead ? .27 : .12) * gatherKnee;
           if (!lead) step -= .22 * gatherKnee;
-          else step += .22 * nextStep;
+          else if (!compact) step += .22 * nextStep;
         }
       } else {
         const departure = ease(t, lead ? 0.665 : 0.60, lead ? 0.81 : 0.76);
@@ -424,6 +570,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       }
       foot.target.set(w.vaultHandX, shoeY + ankleHeight[i], w.vaultHandZ)
         .addScaledVector(forward, step).addScaledVector(across, stair ? (lead ? .125 : -.125) : (lead ? .18 : -.16)).lerp(footStart[i], 1 - blend);
+      if (pulling && lead) foot.target.y += .52 * (1 - ease(t,.21,.38));
       const plant = brace ? wallFoot(w, i, w.vaultHandX - forward.x * CLIMB_GRIP_INSET,
         w.vaultHandZ - forward.z * CLIMB_GRIP_INSET, 1, brace) : 0;
       foot.hip.getWorldPosition(hips);
@@ -475,17 +622,20 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
         if (lead) tip(foot.ankle, across, .53 * brace);
       }
       foot.toe.quaternion.slerp(foot.restToe, blend);
+      // The right foot finishes the push as the left knee rises onto
+      // the deck. Retain the actual final contacts across the handoff.
+      if (pulling && t < .34) wallStep(w, i, .5, 1 - ease(t, lead ? .10 : .19, lead ? .25 : .34));
     }
     for (let i = 0; i < hands.length; i++) {
       const left = i === 0, side = left ? 1 : -1;
-      const approach = wall ? 1 : Math.min(t / CLIMB_PLANT, 1);
+      const approach = wall || pulling ? 1 : Math.min(t / CLIMB_PLANT, 1);
       const reach = approach * approach * (3 - 2 * approach);
       const release = left ? ease(t, 0.33, 0.495) : ease(t, stair ? .415 : .48 - .071*quick, .66);
       const influence = reach * (1 - ease(t, running ? .68 : .80, 1));
       const grip = reach * (1 - release);
       // Keep the wrist on the beam during support, then sweep it outside the
       // rising knee. The elbow follows the same hand target through release.
-      upperArms[i].getWorldPosition(palm).addScaledVector(across, side * (left ? 0.31 : 0.24))
+      upperArms[i].getWorldPosition(palm).addScaledVector(across, side * (left ? 0.378 : 0.24))
         .addScaledVector(forward, 0.22 - 0.32 * ease(t, 0.62, 0.84));
       palm.y -= left ? 0.12 + 0.18 * ease(t, 0.44, 0.60) : 0.30;
       climbWrist(gripPoint, i, w.vaultHandX, w.vaultTop, w.vaultHandZ, forward.x, forward.z, stair);
@@ -540,7 +690,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const liftIn = (4 * approach * (1 - approach)) ** 2, liftOut = 4 * release * (1 - release);
       palm.y += (crossing ? .34 : onto ? 0.28 : 0.25) * liftIn + 0.115 * liftOut;
       palm.addScaledVector(forward, -0.065 * liftIn + (left ? 0.17 : 0) * liftOut)
-        .addScaledVector(across, side * (0.105 * liftIn + (left ? 0.19 : 0.06) * liftOut));
+        .addScaledVector(across, side * (0.105 * liftIn + (left ? 0.238 : 0.06) * liftOut));
       // Lift the uphill palm before sweeping it sideways past the riser.
       if (stair && side * across.z < 0) {
         palm.y += .18 * liftOut;
@@ -754,7 +904,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const yaw = w.yaw + (i ? 1 : -1) * (.75 + 1.6 * ease(t,.16,.29));
     across.set(Math.cos(yaw),0,-Math.sin(yaw)); forward.set(Math.sin(yaw),0,Math.cos(yaw));
     hands[i].getWorldQuaternion(localQ);
-    orientPalm(w,i,weight,localQ,false,yaw);
+    orientPalm(w,i,weight,localQ,'ledge',yaw);
   }
   // Facing the palm into a wall requires its own frame. Solve the elbow
   // away from the plane and keep the fingers pointing up along the surface.
@@ -800,9 +950,9 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       // extended while the torso eases into the load-bearing arc.
       const grip = w.traversalVersion >= 6 ? .92 + .08 * blend : blend;
       solveArm(i, palm, grip, 0, -0.65, grip);
-      orientPalm(w, i, grip, localQ, true);
+      orientPalm(w, i, grip, localQ, 'bar');
     }
   }
   const reachLimit=armLength.map((length,i)=>(length+foreLength[i])*.935);
-  return { pose, reach, brace, gripBar, beginAscent, ascend, palms, reachLimit, climbWrist, catchHands, orientShoe, rollArm, rollPalm };
+  return { pose, reach, brace, gripBar, beginAscent, ladder, highWall, ascend, palms, reachLimit, climbWrist, catchHands, orientShoe, rollArm, rollPalm };
 }
