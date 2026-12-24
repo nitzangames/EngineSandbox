@@ -181,3 +181,28 @@ test('cover entry, turning and blind fire preserve the hinge and wrist alignment
   }
   t.diagnostic('Cover wrist bend / hinge deviation / frame rotation '+check.summary());
 });
+
+test('long props leave the lower back with the shooting hand already on the grip',async t=>{
+  const actor=await makeActor();
+  let peak=0;
+  for(const run of [false,true])for(const weapon of weapons){
+    if(weapon.id<MACHINE_GUN || weapon.id>LAUNCHER)continue;
+    actor.releaseContacts();
+    const w=createWalker(Math.PI),kit=createEquipment(false,true),input=equipmentInput();
+    const hand=actor.model.getObjectByName('middle_01_R');
+    let held=0;
+    for(let i=0;i<62;i++){
+      if(i===30)input.slot=weapon.id;
+      stepWalker(w,0,run?-1:0,STEP,'run',false,Math.PI,false,[],[],false,false,false,'strafe');
+      stepEquipment(kit,w,input,STEP,[],[]);
+      actor.pose(w,STEP,[],kit.carry);
+      if(kit.carry.item!==weapon.id || kit.carry.draw<.30 || kit.carry.draw===1)continue;
+      const gap=pos(hand).distanceTo(actor.grip.position);
+      peak=Math.max(peak,gap);
+      assert.ok(gap<.067,weapon.name+' left the hand at draw '+kit.carry.draw);
+      held++;
+    }
+    assert.ok(held>=8);
+  }
+  t.diagnostic('Peak distance from middle knuckle to grip center '+(peak*1000).toFixed(1)+' mm');
+});

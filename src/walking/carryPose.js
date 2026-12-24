@@ -42,38 +42,43 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
   const blindGrip=new THREE.Vector3(), blindRotation=new THREE.Quaternion(), tucked=new THREE.Quaternion();
   const arcRotation=new THREE.Quaternion(), holster=new THREE.Quaternion(), localZ=new THREE.Vector3(0,0,1);
   const handFrame=new THREE.Quaternion(), receive=new THREE.Vector3();
-  // Move a single rigid item around the shoulder and solve the wrist
-  // against that same curve. Its center line rests against the jacket.
-  function transfer(a,small,tube,height,yaw){
-    const t=frame.visibility;
+  // The long grip rests facing up at the small of the back. Reach
+  // first, then carry the butt around the elbow before lifting it.
+  function transfer(a,small,tube,yaw){
+    const t=small ? frame.visibility : ease(a.draw,.228,.93);
     frame.scale=lerp(small?.95:.86,1,t);
     if(t===1)return;
     const handed=a.side<0 ? -1 : 1;
-    holster.copy(dockRotation).multiply(turn.setFromAxisAngle(localZ,handed*(small?.09:-.73)))
-      .multiply(turn.setFromAxisAngle(localX,small ? -1.25 : Math.PI/2));
-    if(!small)holster.multiply(turn.setFromAxisAngle(localZ,Math.PI));
     const arc=4*t*(1-t)*(1.18-.36*t);
-    dock.add(v.set(handed*((small?.232:-.124)+(small?.39:.43)*arc),small?-.275:-.175-.021*arc,
-      small?.048:(tube?.081:.003)+height*.86).applyQuaternion(dockRotation));
-    position.lerp(dock,1-t);
-    if(!small){
-      // The stock must clear the outside of the firing shoulder before
-      // the hand pulls it forward. Guide the arc in the facing frame
-      // while the shoulders themselves are turning under the sling.
-      position.addScaledVector(right,handed*(tube?.515:.419)*bell(t,0,.32,.58,1));
-      position.addScaledVector(forward,-.159*bell(t,0,.15,.24,.43));
-      const seat=bell(t,.49,.73,.77,1);
-      position.y+=(tube?.093:.045)*seat+.032*bell(t,.09,.26,.39,.56);
-      position.addScaledVector(forward,(tube?.022:.125)*seat);
-      // Guide a half turn around the same side even when the character
-      // changes direction halfway through putting the prop away.
-      arcRotation.setFromAxisAngle(up,yaw-Math.PI-.56*handed)
-        .multiply(turn.setFromAxisAngle(localX,-.4))
-        .multiply(turn.setFromAxisAngle(localZ,handed*.94));
-      rotation.slerp(arcRotation,1-t);
+    if(small){
+      holster.copy(dockRotation).multiply(turn.setFromAxisAngle(localZ,handed*.09))
+        .multiply(turn.setFromAxisAngle(localX,-1.25));
+      dock.add(v.set(handed*(.232+.39*arc),-.275,.048).applyQuaternion(dockRotation));
+      position.lerp(dock,1-t);
+      rotation.slerp(holster,1-t);
+      return;
+    }
+    holster.copy(dockRotation).multiply(turn.setFromAxisAngle(localZ,handed*(tube?.906:1.245)))
+      .multiply(turn.setFromAxisAngle(localX,-Math.PI/2))
+      .multiply(turn.setFromAxisAngle(localZ,handed*(tube?1.440:1.445)));
+    const rest=1-ease(a.draw,.10,.29);
+    dock.add(v.set(handed*((tube?.201:.147)-.05*rest),tube?-.45:-.345,
+      tube?.076-.056*rest:.041-.035*rest).applyQuaternion(dockRotation));
+    const seat=bell(t,.49,.73,.77,1);
+    position.lerp(dock,1-t).addScaledVector(right,handed*(tube?.327:.295)*arc)
+      .addScaledVector(forward,-(tube?.116:.097)*bell(t,0,.15,.24,.43)+(tube?.022:.125)*seat);
+    position.y+=(tube?.05:.02)*seat-(tube?.037:.063)*arc;
+    // Keep the muzzle down while turning into cover. Going straight
+    // from the back to high ready can reverse the arc at a half turn.
+    if(a.brace){
+      arcRotation.setFromAxisAngle(up,yaw-Math.PI-.3*handed)
+        .multiply(turn.setFromAxisAngle(localX,-.68));
+      rotation.slerp(arcRotation,a.brace*(1-ease(a.draw,.47,.91)));
       arcRotation.slerp(holster,1-t);
-      rotation.slerp(arcRotation,1-t);
-    }else rotation.slerp(holster,1-t);
+      rotation.slerp(arcRotation,a.brace*(1-t));
+    }
+    rotation.slerp(holster,(1-t)*(1-a.brace));
+    rotation.multiply(turn.setFromAxisAngle(localZ,-handed*(tube?.332:.524)*bell(t,.02,.28,.42,.78)));
   }
   const torso=[spine,chest,neck,...upper,...hands.map(h=>h.parent),...hands];
   const digits=arms.palms.flatMap(p=>p.fingers);
@@ -152,7 +157,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       tip(chest,forward,bank);tip(neck,forward,-.79*bank);
     }
     // A belt holster follows the hips even when the chest folds onto
-    // the thighs. Long weapons stay on the upper back.
+    // the thighs. Long weapons stay against the lower back.
     const belt = short && w.combatMoves;
     const joint = belt ? pelvis : chest;
     joint.getWorldQuaternion(dockRotation);
@@ -161,7 +166,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     if(!spec)return;
     if(!a.draw){
       position.copy(dock);rotation.copy(dockRotation);
-      transfer(a,short,tube,spec.height,yaw);
+      transfer(a,short,tube,yaw);
       return;
     }
 
@@ -173,7 +178,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     // Preserve both grip sockets as the stock comes back to the shoulder.
     const rush=ease(a.dash,0,1);
     const guarded=ease(a.brace+a.dash,0,1)*(1-focus)*weight;
-    const tuck=guarded*(1-load);
+    const tuck=guarded*(1-load)*(short ? 1 : ease(a.draw,.51,.93));
     const wallSide=lerp(Math.sin(w.yaw-a.wallYaw),side,rush);
     const highReady=lerp((short ? 1.12 : tube ? .48 : .83)-.36*low-.26*a.peek,
       (short?.27:.04)+.9*a.skid,rush);
@@ -288,15 +293,18 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     }
     handFrame.copy(rotation);
     receive.copy(position);
-    transfer(a,short,tube,spec.height,yaw);
+    transfer(a,short,tube,yaw);
     if(!weight)return;
     for(let i=0;i<2;i++) {
       const sign=i ? 1 : -1, hand=hands[i], support=(1-sign*side)*.5;
       // Release the supporting arm first. Keep the leading wrist
       // alongside the traveling prop until it reaches the hip or back.
-      const contact=lerp(ease(a.draw,.018,.575),ease(a.draw,.26,.97),support);
+      const contact=lerp(ease(a.draw,.018,short?.575:.334),ease(a.draw,.26,.97),support);
       const target=sockets[i];
-      const catchUp=lerp(.59*a.motion,1,support)*(1-ease(a.draw,.55,.93));
+      // Release early on an interrupted run into cover. During a
+      // normal running draw the trigger hand stays with the grip.
+      const letGo=short ? .59 : .57*(1-ease(a.ready,0,.45))*(1-ease(a.draw,.40,.82));
+      const catchUp=lerp(a.motion*letGo,1,support)*(1-ease(a.draw,.55,.93));
       if(frame.visibility<1){
         // The unloaded hand comes up in front of the chest to receive
         // the fore-end. It cannot follow a gun behind the other shoulder.
@@ -306,17 +314,16 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       }
       target.add(position);
       // Guide the firing wrist past the rear of the stock from below.
-      if(support<1 && a.draw<.7){
+      if(short && support<1 && a.draw<.7){
         const clear=(1-support)*bell(a.draw,.21,.429,.502,.7);
         target.addScaledVector(forward,-.02*clear);
-        target.y-=(short ? -.02 : tube ? 0 : .018)*clear;
+        target.y+=.02*clear;
         target.addScaledVector(right,-sign*.04*clear);
       }
-      if(!short && a.draw<.53){
-        const scoop=(1-support)*(1-ease(a.draw,.165,.53));
-        target.addScaledVector(forward,.24*scoop);
-        target.y-=.206*scoop;
-        target.addScaledVector(right,-sign*.127*scoop);
+      if(!short && support<1 && a.draw<.75){
+        const scoop=(1-support)*bell(a.draw,.26,.465,.54,.75);
+        target.addScaledVector(right,sign*(tube?-.015:.026)*scoop);
+        target.y+=(tube?.009:.005)*scoop;
       }
       if(catchUp)target.lerp(armTarget,catchUp);
       const free=open*support*frame.visibility;
@@ -363,12 +370,11 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       const toward=a.wallYaw+Math.PI-yaw;
       // Turn the elbows toward the wall ahead of the gun. Drop the
       // free elbow through the middle of its sweep to avoid a flip.
-      const guideYaw=yaw-.75*sign*back+Math.atan2(Math.sin(toward),Math.cos(toward))*over*(2-over)
+      const guideYaw=yaw-(tube?.583:.037)*sign*back+Math.atan2(Math.sin(toward),Math.cos(toward))*over*(2-over)
         +sign*over*lerp(-.42,.47,support-brace);
-      const guideY=-1.92+.40*free-.8*back+.84*blind+over*(1.18-.78*support)
+      const guideY=-1.92+.40*free+(tube?1.906:1.485)*back+.84*blind+over*(1.18-.78*support)
         -4.07*brace-3*Math.sin(Math.PI*brace);
-      const prepare=short ? 0 : (1-support)*(1-ease(a.draw,.17,.46));
-      wristFrame.copy(rotation).slerp(handFrame,Math.max(catchUp,prepare))
+      wristFrame.copy(rotation).slerp(handFrame,catchUp)
         .multiply(wristTurn.setFromAxisAngle(localX,-.54*free*fetch))
         .multiply(turn.setFromAxisAngle(v.set(0,0,1),sign*.52*free));
       palm.copy(wristBend[i]);
