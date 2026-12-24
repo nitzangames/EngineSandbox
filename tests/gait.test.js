@@ -9,6 +9,7 @@ import { barTop, supportsFeet } from '../src/walking/course.js';
 import { createWalker, STEP, stepWalker } from '../src/walking/controller.js';
 import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { passageCourse } from '../src/walking/passages.js';
+import { contactSamples } from '../src/walking/shoes.js';
 import { createArmHinge } from '../src/walking/armHinge.js';
 
 async function actors() {
@@ -134,5 +135,38 @@ test('crouch, free fall, canopy opening and steering preserve both elbow hinges'
         assert.ok(upper.clone().cross(fore).normalize().dot(hinge)>.995,'elbow slipped at frame '+i);
       }
     }
+  }
+});
+
+test('the trailing fingers brush the floor during a skid and peel away without a shoulder flip',async()=>{
+  for(const actor of await actors()){
+    const w=createWalker(0),v=new Vector3();
+    const runner=actor.model.getObjectByName('studio-runner');
+    const mesh=runner || actor.model.getObjectByName('humanoid');
+    const hand=actor.model.getObjectByName(runner ? 'hand_L' : 'LeftHand');
+    const joints=new Set();
+    hand.traverse(j=>joints.add(j));
+    const points=contactSamples(mesh).hull.filter(i=>joints.has(mesh.skeleton.bones[mesh.geometry.attributes.skinIndex.getX(i)]));
+    const bones=[hand,hand.parent,hand.parent.parent];
+    const last=bones.map(()=>new Quaternion());
+    let seated=0;
+    for(let i=0;i<174;i++){
+      stepWalker(w,0,i<115?1:0,STEP,'run',false,0,i>=80);
+      actor.pose(w,STEP);
+      actor.model.updateMatrixWorld(true);
+      for(const [j,b] of bones.entries()){
+        if(w.slide)assert.ok(last[j].angleTo(b.quaternion)<.46,'arm flipped at frame '+i);
+        last[j].copy(b.quaternion);
+      }
+      if(!w.slide)continue;
+      let low=Infinity;
+      for(const id of points)low=Math.min(low,mesh.getVertexPosition(id,v).applyMatrix4(mesh.matrixWorld).y);
+      assert.ok(low>-.006,'fingers hit floor at frame '+i);
+      if(w.slide===1){
+        seated++;
+        assert.ok(low<.009,'hand floats '+low);
+      }
+    }
+    assert.ok(seated>15 && !w.slide);
   }
 });

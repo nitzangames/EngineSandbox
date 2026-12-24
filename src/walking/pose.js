@@ -394,6 +394,7 @@ function createGroundedPose(model, mixer,
     return press;
   }
 
+  const trailWrist=new THREE.Vector3(), trailFingers=new THREE.Vector3();
   function slidePose(state, slide, surfaces) {
     const { yaw } = state;
     const settle = 1 - state.slideRemaining / SLIDE_GLIDE;
@@ -419,6 +420,20 @@ function createGroundedPose(model, mixer,
     tipAround(upperArms[1], slideForward, -0.42 * slide);
     tipAround(upperArms[1], rightAxis, -0.87 * slide);
     flexElbow(1,.74*slide);
+    if(state.action!==PASSAGE){
+      // Lower the near shoulder into the skid. The trailing palm takes
+      // weight under the shoulder, then peels away before the hips rise.
+      const ease=THREE.MathUtils.smoothstep(settle,0,1);
+      tipAround(spine,slideForward,-.18*slide);
+      tipAround(head,slideForward,.13*slide);
+      tipAround(upperArms[1],rightAxis,(.37*ease-.04)*slide);
+      flexElbow(1,(.14-.28*ease)*slide);
+      curlFingers(1,(.24-.12*ease)*slide);
+      trailWrist.set(state.x,.072+.51*(1-slide),state.z).addScaledVector(rightAxis,.4)
+        .addScaledVector(slideForward,-.5+.103*ease);
+      trailFingers.copy(rightAxis).addScaledVector(slideForward,-.745);
+      contacts.place(0,state,trailWrist,slide,vertical,trailFingers,.345,.04,.9,-.7,.45,.3);
+    }
     for (let i = 0; i < legs.length; i++) {
       const foot = legs[i], lead = i === 0;
       const reach = lead ? (foot.thigh + foot.shin) * 0.95 - 0.12 - .25*push : 0.18 - .2*push;
