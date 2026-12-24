@@ -228,10 +228,18 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     axis.set(-dir,0,0);
     forward.set(0,0,-dir);
     pelvis.getWorldPosition(point);
-    model.position.y+=(w.groundY+.61+.018*rock*rock+.007*breath-.017*(1-motion)-point.y)*m;
+    model.position.y+=(w.groundY+.575+.018*rock*rock+.007*breath-.017*(1-motion)-point.y)*m;
     model.position.z+=(w.z+.08*dir-point.z)*m;
     model.position.x+=dir*(.028*rock+.018*shift)*m;
-    tip(spine,forward,(-.08*rock+.026*shift)*m);
+    const z=w.z-dir*.036;
+    const edge=Math.min(s.front-z,z-s.back);
+    const feel=smooth(-.68,.12,edge);
+    const trail=smooth(.04,.56,edge);
+    // Draw each sleeve in as it approaches the matching jamb.
+    const halfWidth=s.near.x-s.near.w*.5-s.x, offsetX=dir*(w.x-s.x);
+    const brace=1-smooth(.38,.58,halfWidth-offsetX);
+    const tuck=1-smooth(.38,.58,halfWidth+offsetX);
+    tip(spine,forward,(-.08*rock+.026*shift+.105*(tuck-brace*(1-trail)))*m);
     tip(chest,vertical,(-.13+.055*rock+.038*shift)*m);
     tip(chest,axis,(.04+.018*breath)*m);
     tip(neck,vertical,(.11+glance)*m);
@@ -244,24 +252,21 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     }
     // Feel for the underside with one hand. Let the other counter the
     // stepping knee, keeping the open side of the face unobstructed.
-    const z=w.z-dir*.036;
-    const edge=Math.min(s.front-z,z-s.back);
-    const feel=smooth(-.68,.12,edge);
-    const trail=smooth(.04,.56,edge);
     // Lead with the elbow, then let the fingers trail the wrist. Approach
     // from in front of the shoulder even when arriving at a sprint.
     const reach=.026*Math.sin(TAU*cycle+.82)*motion+.27*(1-feel)-.28*trail;
     const height=s.other.y-pads[1]-.0035-.43*feel*(1-feel);
-    point.set(w.x+dir*(.262+.065*(1-feel)),height,z-dir*reach);
+    const spread=.262-.026*brace+.065*(1-feel)*(1-brace);
+    point.set(w.x+dir*spread,height,z-dir*reach);
     normal.set(0,-1,0);
     fingers.set(dir*(.09-.30*trail),0,dir);
-    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.25,.24,1.23);
+    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.25-.05*brace*(2-feel),.24,1.23);
     const swing=-Math.sin(TAU*cycle-.76)*motion;
-    point.set(w.x-dir*(.25+.034*shift),w.groundY+.778+.066*swing+.037*breath,
+    point.set(w.x-dir*(.25+.034*shift-.036*tuck),w.groundY+.752+.066*swing+.037*breath,
       w.z-dir*(.384+.108*swing+.036*shift));
     normal.set(-.79*dir,.61,0).normalize();
     fingers.set(-.025*dir,-.32,-dir);
-    place(0,w,point,m,normal,fingers,.025,.4+.09*breath-.09*swing,.65,.65,.45,-1);
+    place(0,w,point,m,normal,fingers,.025,.4+.09*breath-.09*swing,.65,.65-.38*tuck,.45,-1);
   }
 
   function descend(w,s,m) {

@@ -38,6 +38,10 @@ test('Explorer transfers weight through crawl, duck and braking with both rigs',
       return a.feet.some(f=>bone===f.knee || bone===f.hip);
     });
     const hands=(a===hero ? ['hand_L','hand_R'] : ['LeftHand','RightHand']).map(n=>a.model.getObjectByName(n));
+    const sleeves=hull.filter(id=>{
+      const bone=mesh.skeleton.bones[mesh.geometry.attributes.skinIndex.getX(id)];
+      return hands.some(h=>bone===h || bone===h.parent);
+    });
     const finger=hands.map(h=>(h.children.find(j=>j.name.startsWith('middle_01')) ?? h).position.clone().normalize());
     a.pose(createWalker(),0);
     const rest=hands.map(h=>hinge(h).clone());
@@ -54,7 +58,8 @@ test('Explorer transfers weight through crawl, duck and braking with both rigs',
         a.releaseContacts();
         const yaw=dir>0 ? Math.PI : 0;
         const z=dir>0 ? stage.front+3.1 : stage.back-3.1;
-        const w=Object.assign(createWalker(yaw,{profile:'explorer'}),{z,groundY:c.y,forwardMantle:1});
+        const x=stage===c.low ? stage.wall.x+stage.wall.w*.5+.38 : 0;
+        const w=Object.assign(createWalker(yaw,{profile:'explorer'}),{x,z,groundY:c.y,forwardMantle:1});
         let entered=false,pause=-1;
         for(let tick=0;tick<750;tick++) {
           if(pause<0 && (slope ? w.z<stage.front-.3 : dir*(w.z-(stage.front+stage.back)/2)<0))pause=90;
@@ -66,6 +71,8 @@ test('Explorer transfers weight through crawl, duck and braking with both rigs',
             if(slope)ix=pause>55 ? -1 : 1;
             pause--;
           }
+          // Pass one jamb on the way in and the other on the way out.
+          if(stage===c.low && entered && pause<=0)ix=pause===0 ? 1 : -1;
           stepWalker(w,ix,iz,STEP,'run',false,yaw,false,c.parts,c.surfaces,false,false,false,'adventure');
           a.pose(w,STEP,surfaces);
           a.model.updateMatrixWorld(true);
@@ -76,6 +83,17 @@ test('Explorer transfers weight through crawl, duck and braking with both rigs',
             // the whole shoe, including the upper edge as it rolls over.
             for(const ids of shoes)assert.ok(low(ids)>-.006,label+' shoe through floor');
             transfers++;
+          }
+          if(w.passageMix===1 && stage===c.low && Math.abs(w.x-stage.x)>.4) {
+            const width=stage.near.x-stage.near.w*.5-stage.x;
+            for(const id of sleeves) {
+              mesh.getVertexPosition(id,v).applyMatrix4(mesh.matrixWorld);
+              if(v.z<=stage.front && v.z>=stage.back) {
+                assert.ok(Math.abs(v.x-stage.x)<width,label+' sleeve through wall');
+                assert.ok(v.y<stage.other.y,label+' hand through ceiling');
+              }
+            }
+            supports++;
           }
           if(w.passageMix===1 && stage===c.tunnel) {
             const gap=low(knees);
@@ -114,7 +132,7 @@ test('Explorer transfers weight through crawl, duck and braking with both rigs',
         assert.ok(entered && !w.passage,stage.id+' must include entry and release');
       }
       assert.ok(stage===c.slide || transfers>30);
-      assert.ok(stage===c.low || supports>40);
+      assert.ok(supports>40);
       const peak=[worstHinge,worstBend,worstTurn].map(x=>(x*180/Math.PI).toFixed(1)).join(', ');
       t.diagnostic(mesh.name+' '+stage.id+' peak hinge error, wrist bend and hand turn per tick in degrees '+peak);
       assert.ok(worstHinge<.27,stage.id+' sideways elbow');
