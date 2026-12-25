@@ -142,3 +142,63 @@ test('a new obstruction above the lip cancels the pull-up before either foot lan
   for (let i=0; i<240 && w.action; i++) step({hold:true});
   assert.ok(!w.action && w.vaultTime===VAULT_END && w.groundY===0 && w.verticalVelocity<0);
 });
+
+test('a bridge guides the ascent to the nearer clear side on every face, with a continuous pull-up', () => {
+  for (const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]) for (const sign of [-1,1]) {
+    const p={...wall,x:10,z:14,w:7,d:7,y:1.25};
+    const span={kind:'walkway',x:p.x-6*nx,z:p.z-6*nz,w:nx?5:3,d:nx?3:5,y:p.y+p.h-.25,h:.25};
+    const parts=[p,span], {w,step}=setup(p,nx,nz,parts);
+    const axis=nx?'z':'x';
+    w[axis]+=.16*sign;
+    w.groundY=p.y;
+    const start=w[axis];
+    step({press:true,hold:true});
+    assert.equal(w.action,UP);
+    assert.ok(w.wallShift*sign>1.7);
+    let previous=start;
+    for(let i=0;i<340;i++){
+      step({hold:true,run:i>25 && i<85});
+      if(w.action){
+        assert.ok(roomToStand(w.x,w.z,parts,w.groundY+w.y));
+        const lateral=(w[axis]-previous)*sign;
+        assert.ok(lateral>=-1e-8 && lateral<.05);
+        if(w.y>2.9)assert.ok((w[axis]-p[axis])*sign>1.5+RADIUS);
+      }else if(w.vaultTime===VAULT_END)break;
+      previous=w[axis];
+    }
+    assert.equal(w.groundY,p.y+p.h);
+    assert.equal(w.wallShift,0);
+    assert.ok(insidePart(p,w.x,w.z) && !w.y);
+  }
+});
+
+test('a bridge detour needs room for the approach, both grips and a clear landing', () => {
+  const p={...wall,x:0,z:0,w:7,d:4};
+  const span={kind:'walkway',x:0,z:5,w:3,d:6,y:p.h-.25,h:.25};
+  const post={x:1.25,z:2.45,w:.1,d:.6,y:1,h:1};
+  const blocked={x:-2,z:1.6,w:.7,d:1,y:p.h,h:1};
+  function attempt(parts, x=.16) {
+    const {w,step}=setup(parts[0],0,-1,parts);
+    w.x+=x;
+    step();
+    const ready=w.climbReady;
+    step({press:true,hold:true});
+    assert.equal(!!ready,w.action===UP);
+    return {w,step};
+  }
+  const {w,step}=attempt([p,span,post]);
+  assert.ok(w.wallShift< -2);
+  for(let i=0;i<42;i++)step({hold:true});
+  const x=w.x;
+  step({drop:true});
+  assert.equal(w.wallShift,0);
+  assert.equal(w.x,x);
+  assert.ok(w.verticalVelocity<0 && !w.action);
+  const clear=attempt([p,span],2.4).w;
+  assert.ok(clear.action===UP && !clear.wallShift);
+  for(const parts of [[p,span,post,blocked],[p,{...span,y:4.5}],[p,{...span,w:6}],
+    [{...p,w:4.6},span],[p,{...span,moving:true}],[p,{...span,y:p.h+.4}],
+    [ladder,{...span,x:ladder.x,z:ladder.z+2}]]){
+    assert.equal(attempt(parts).w.action,0);
+  }
+});

@@ -61,9 +61,11 @@ export function clearEquipmentInput(input) {
   Object.assign(input,idleInput);
 }
 
-export function allocateEquipment(lab) {
-  const count=lab ? targets.length : 0;
+export function allocateEquipment(lab,plates=lab ? targets : []) {
+  const count=plates.length;
   return {
+    // Keep the original opponent IDs even when a scene has no plates.
+    targets:plates, runnerBase:Math.max(targets.length,count),
     fleet:undefined,
     enemies:undefined,allies:undefined,
     lab,cover:undefined,opponent:undefined,sightOffset:shoulder,damage:0,carry:createCarry(),previous:createCarry(),inventory:0,selected:0,holstered:false,

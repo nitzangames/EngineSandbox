@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { flatGround } from './ground.js';
 import { applyGrid } from './floor.js';
-import { weapons, SHOTGUN, LAUNCHER, slideTravel, pumpTravel, labDeck, labParts, labX, targets } from './equipment.js';
+import { weapons, SHOTGUN, LAUNCHER, slideTravel, pumpTravel, labDeck, labParts, labX } from './equipment.js';
 import { finish, ink, trim, ceramic, mint, gold, mesh, box, ring, batch, addRangeRail, buildWeapon, portrait, glow } from './rangeModels.js';
 import { createRangeEffects } from './rangeEffects.js';
 
@@ -139,14 +139,14 @@ export function createRangeView(scene,grid,k,surfaces) {
   const items=weapons.map(r=>buildWeapon(r.id));
   const icons=items.map(portrait);
   const stands=k.lab ? rack(root,items) : null;
-  const art=targetArt();
-  const nodes=k.lab ? targets.map(()=>target(root,art)) : [];
+  const art=k.targets.length && targetArt();
+  const nodes=k.targets.map(()=>target(root,art));
   const view=createItemView(root,items,k,surfaces);
   function update(alpha,x,z,camera) {
     const dx=camera.x-x, dz=camera.z-z, boom=Math.max(.001,Math.hypot(dx,dz));
     stands?.update(k.time,!k.inventory);
     for(let i=0;i<nodes.length;i++) {
-      const {base,body,rim,ping}=nodes[i], r=targets[i];
+      const {base,body,rim,ping}=nodes[i], r=k.targets[i];
       const age=k.age[i],rx=k.oldX[i]+(k.x[i]-k.oldX[i])*alpha;
       base.position.set(rx,r.y,r.z);
       base.rotation.y=Math.atan2(x-rx,z-r.z);
@@ -157,7 +157,10 @@ export function createRangeView(scene,grid,k,surfaces) {
       const along=((rx-x)*dx+(r.z-z)*dz)/boom;
       const offset=Math.abs((rx-x)*dz-(r.z-z)*dx)/boom;
       const clearance=T.MathUtils.smoothstep(Math.hypot(offset,along-T.MathUtils.clamp(along,0,boom)),.56,1.12);
-      base.scale.setScalar(clearance*(k.target===i ? 1.045 : 1));
+      // A dash can carry the camera past a plate. Ease the back of the
+      // disc out of view as it passes behind the runner's shoulder.
+      const front=k.cover ? 1-T.MathUtils.smoothstep(along,0,.85) : 1;
+      base.scale.setScalar(front*clearance*(k.target===i ? 1.045 : 1));
       base.visible=base.scale.x>.001;
     }
   }

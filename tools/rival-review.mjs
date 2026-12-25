@@ -3,7 +3,7 @@
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-import {yardX} from '../src/walking/rivalYard.js';
+import {coverArena,coverSpawn,yardX} from '../src/walking/rivalYard.js';
 import {targets,LAUNCHER} from '../src/walking/equipment.js';
 
 const base=process.env.WALK_URL || 'http://127.0.0.1:5190/walking/';
@@ -40,7 +40,7 @@ async function open(device,drill='rival'){
   const step=async(n,name)=>{
     const s=await p.evaluate(n=>window.framesForTest(n),n);
     if(name && (s.duel?.fall>=1.18 || s.squad?.result))await p.waitForTimeout(230);
-    if(name)await p.screenshot({path:out+'/'+(drill==='squad'?'squad-':'')+name+'.png'});
+    if(name)await p.screenshot({path:out+'/'+(drill==='rival'?'':drill+'-')+name+'.png'});
     return s;
   };
   const press=async selector=>{
@@ -55,7 +55,9 @@ async function open(device,drill='rival'){
     await p.waitForTimeout(60);
     await step(4,'screen-'+width);
     const collisions=await p.evaluate(()=>{
-      const ids=['header section','.views','#gear .kit','#mag','#duel .match','#duel .invite','#interact'];
+      const ids=['header section','.views','#gear .kit','#mag','#interact'];
+      if(document.querySelector('#duel'))ids.push('#duel .match','#duel .invite');
+      else ids.push('#range-score','#turn-corner');
       const rects=ids.map(id=>document.querySelector(id).getBoundingClientRect());
       return ids.flatMap((id,i)=>ids.filter((_,j)=>{
         const a=rects[i],b=rects[j];
@@ -66,8 +68,84 @@ async function open(device,drill='rival'){
   };
   const pad=(...ids)=>p.evaluate(ids=>window.pressButtons(ids),ids);
   const idle=await step(30);
-  assert.equal((idle.duel??idle.squad).live,false);
+  if(drill==='cover')assert.ok(idle.profile==='cover' && !idle.duel && !idle.squad);
+  else assert.equal((idle.duel??idle.squad).live,false);
   return {p,step,press,layout,pad};
+}
+
+async function practice(){
+  const {p,step,press}=await open('keyboard','cover');
+  const m=p.mouse,k=p.keyboard,right={button:'right'};
+  assert.equal(await p.locator('#drill optgroup[label="Cover"] option:checked').getAttribute('value'),'cover');
+  const start=await step(5,'start');
+  assert.ok(start.cover.near>=0 && start.equipment.inventory===31);
+  assert.equal(start.equipment.lit.length,coverArena.targets.length);
+  await m.move(640,400);
+  await k.press('e');
+  const low=await step(90,'low');
+  assert.ok(low.cover.low && low.cover.corner>=0 && low.cover.target>=0);
+  await m.down(right);
+  const peek=await step(38,'over');
+  assert.ok(peek.cover.ready && peek.equipment.target===0);
+  await m.click(640,400);
+  assert.equal((await step(6,'hit')).equipment.cleared,1);
+  await m.up(right);
+  await step(42);
+  await m.click(640,400);
+  const blind=await step(17,'blind');
+  assert.ok(blind.equipment.blind>.9 && blind.equipment.shots===2 && !blind.cover.peek);
+  await step(54);
+  for(const high of [true,false]){
+    const before=await step(2);
+    await k.down('e');
+    assert.ok((await step(24)).cover.dashing);
+    await k.up('e');
+    const end=await step(160,high?'high':'finish');
+    assert.equal(end.cover.active,before.cover.target);
+    assert.ok(!end.cover.approach && end.cover.low!==high);
+    if(high){
+      await m.down(right);
+      assert.ok((await step(64,'around')).cover.ready);
+      await m.up(right);
+      await step(64);
+    }
+  }
+  await press('#range-score button');
+  const reset=await step(8);
+  assert.equal(reset.z,coverSpawn.z);
+  assert.ok(reset.cover.active<0 && !reset.equipment.cleared && !reset.equipment.shots);
+  await k.press('e');await step(90);await k.press('w');
+  assert.equal((await step(110,'turn')).cover.active,low.cover.corner);
+  await k.press('w');
+  assert.equal((await step(110)).cover.active,low.cover.active);
+  await k.down('Space');
+  assert.ok((await step(120,'climb')).groundY>1.3);
+  await k.up('Space');
+  await k.press('Backspace');
+  assert.equal((await step(6)).z,coverSpawn.z);
+  await p.selectOption('#drill','');
+  await p.waitForFunction(()=>window.__walking?.sample().profile==='shooter',undefined,{polling:80});
+  assert.equal((await step(3)).cover,undefined);
+  await p.selectOption('#drill','cover');
+  await p.waitForFunction(()=>window.__walking?.sample().profile==='cover',undefined,{polling:80});
+  assert.ok((await step(3)).cover.near>=0);
+  await p.close();
+  const phone=await open('touch','cover');
+  await phone.press('#interact');
+  assert.ok((await phone.step(95)).cover.low);
+  for(const size of [[844,390],[768,1024],[375,812]])await phone.layout(...size);
+  await phone.press('#lock');await phone.step(45);await phone.press('#fire');
+  assert.equal((await phone.step(8)).equipment.cleared,1);
+  await phone.press('#range-score button');
+  assert.equal((await phone.step(5)).cover.active,-1);
+  await phone.p.close();
+  const game=await open('pad','cover');
+  await game.pad(1);await game.step(4);await game.pad();
+  assert.ok((await game.step(95,'pad')).cover.low);
+  await game.pad(6);await game.step(40);await game.pad(6,7);
+  assert.equal((await game.step(5)).equipment.cleared,1);
+  await game.p.close();
+  console.log('PASS solo cover, peeks, targets, blind fire, dash chain, corners, climb, reset, menu, touch and gamepad');
 }
 
 async function squad(){
@@ -557,6 +635,6 @@ async function touch(){
   await p.close();console.log('PASS phone and tablet layout, touch aim, launch, rematch, cover, held dash, tap and stick turns');
 }
 try{
-  for(const f of [keyboard,gamepad,touch,cover,blind,corners,dash,camera,squad])if(process.argv.length===2 || process.argv.includes(f.name))await f();
+  for(const f of [keyboard,gamepad,touch,cover,blind,corners,dash,camera,squad,practice])if(process.argv.length===2 || process.argv.includes(f.name))await f();
   assert.deepEqual(errors,[]);
 }finally{await browser.close();}

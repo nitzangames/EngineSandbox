@@ -8,7 +8,8 @@ import { box, batch, finish, mesh, glow, ink, ceramic, gold, trim, buildWeapon }
 import { createReaction,sampleReaction,SETTLED } from './reaction.js';
 import { squadRoles } from './squad.js';
 import { yardSpace } from './rival.js';
-import { yardX as X, barriers,perimeter,duelDecks,duelParts } from './rivalYard.js';
+import { yardX as X,perimeter,duelDecks,duelParts } from './rivalYard.js';
+import { lowCoverHeight } from './cover.js';
 import './rival.css';
 
 function print(width,height,draw) {
@@ -20,11 +21,12 @@ function print(width,height,draw) {
   return map;
 }
 
-function arena(scene,grid,opacity) {
+export function buildArena(scene,grid,opacity,{decks,obstacles,targets}) {
   const parts=new T.Group();
   const deck=applyGrid(finish(0x829cb7,0,.81),grid);
   const blue=finish(0x17519b),dark=finish(0x1e385f),silver=finish(0xbacddd);
   const amber=finish(0xf9a030),cyan=glow(0x67fcfa);
+  const teal=finish(0x037e82);
   let tagged=0;
   // Preserve a solid's index through the material batches so trim,
   // lettering and the body of a block disappear together.
@@ -35,7 +37,7 @@ function arena(scene,grid,opacity) {
       geometry.setAttribute('solid',new T.BufferAttribute(id,1));
     }
   }
-  const sign=(x,y,z,w,h,angle,text,accent)=>{
+  const lettering=(text,accent)=>{
     const map=print(768,192,c=>{
       c.fillStyle='#112949';c.fillRect(0,0,768,192);
       c.fillStyle=accent;
@@ -43,7 +45,11 @@ function arena(scene,grid,opacity) {
       for(let j=0;j<3;j++)c.fillRect(67+j*34,25,23,142);
       c.fillStyle='#edf7ff';c.font='900 126px Arial';c.fillText(text,188,142,560);
     });
-    const m=new T.MeshBasicMaterial({map,toneMapped:false});
+    return new T.MeshBasicMaterial({map,toneMapped:false});
+  };
+  const lowLabel=targets && lettering('LOW','#66f7ef');
+  const highLabel=targets && lettering('HIGH','#ffbd3a');
+  const sign=(x,y,z,w,h,angle,m)=>{
     const panel=mesh(parts,new T.PlaneGeometry(w,h),m,x,y,z);
     panel.rotation.y=angle;panel.castShadow=false;
   };
@@ -71,17 +77,19 @@ function arena(scene,grid,opacity) {
       panel(dark,6.12*j,2.02,.16,3.98,.12,.03);
       panel(ceramic,6.12*j,2.86,.18,.92,.06,.08);
     }
-    if(end)sign(X,s>0?2.8:1.55,p.z+s*.27,4.6,1.15,s>0?0:Math.PI,s>0?'RIVAL':'HOME',s>0?'#66f7ef':'#ffbd3a');
-    else sign(p.x+s*.27,1.55,0,5.8,1.45,s*Math.PI/2,'SECTOR '+(i-1),'#ffbd3a');
-    tag(duelDecks.length+barriers.length+i);
+    if(end)sign(X,s>0?2.8:1.55,p.z+s*.27,4.6,1.15,s>0?0:Math.PI,
+      s>0?lettering(targets?'COVER':'RIVAL','#66f7ef'):lettering('HOME','#ffbd3a'));
+    else sign(p.x+s*.27,1.55,0,5.8,1.45,s*Math.PI/2,lettering('SECTOR '+(i-1),'#ffbd3a'));
+    tag(decks.length+obstacles.length+i);
   }
-  for(const [i,p] of duelDecks.entries()){
+  for(const [i,p] of decks.entries()){
     const h=p.frontY,w=p.w,d=p.front-p.back,z=(p.front+p.back)/2;
-    const tint=i<4?blue:dark;
+    const low=h<=lowCoverHeight;
+    const tint=targets ? (low?teal:blue) : (i<4?blue:dark);
     box(parts,deck,p.x,h/2,z,w,h,d,.035);
     box(parts,tint,p.x,h*.46,z,w+.012,h*.83,d+.012,.027);
     box(parts,ink,p.x,.074,z,w+.018,.148,d+.018);
-    box(parts,amber,p.x,h-.075,z,w+.025,.087,d+.025);
+    box(parts,targets && low?cyan:amber,p.x,h-.075,z,w+.025,.087,d+.025);
     for(const a of [-1,1]){
       for(const b of [-1,1]){
         const x=p.x+a*(w*.5-.105),vz=z+b*(d*.5-.105);
@@ -95,14 +103,15 @@ function arena(scene,grid,opacity) {
       // Paired white chevrons indicate a traversable face.
       for(const dir of [-1,1])for(const shift of [0,.19]){
         const y=h*.49+shift, x=p.x+dir*.117;
-        box(parts,ceramic,x,y,z+a*(d*.5+.03),.3,.067,.022).rotation.z=-dir*.59;
+        if(!targets)box(parts,ceramic,x,y,z+a*(d*.5+.03),.3,.067,.022).rotation.z=-dir*.59;
         box(parts,ceramic,p.x+a*(w*.5+.03),y,z+dir*.117,.022,.067,.3).rotation.x=dir*.59;
       }
-      box(parts,gold,p.x+a*(w*.5-.18),h+.006,z,.062,.009,d-.27);
+      if(targets)sign(p.x,h*.5,z+a*(d*.5+.025),1.53,.385,a>0?0:Math.PI,low?lowLabel:highLabel);
+      box(parts,targets && low?cyan:gold,p.x+a*(w*.5-.18),h+.006,z,.062,.009,d-.27);
     }
     tag(i);
   }
-  for(const [i,p] of barriers.entries()){
+  for(const [i,p] of obstacles.entries()){
     const rail=p.kind==='rail';
     box(parts,rail?dark:ink,p.x,p.h/2,p.z,p.w,p.h,p.d,.035);
     if(rail){
@@ -118,7 +127,7 @@ function arena(scene,grid,opacity) {
       for(const y of [.38,p.h-.4])box(parts,cyan,p.x,y,p.z,p.w+.028,.042,p.d+.028);
       for(let i=0;i<6;i++)box(parts,trim,p.x,2.58-i*.092,p.z,p.w*.76,.049,p.d+.032);
     }
-    tag(duelDecks.length+i);
+    tag(decks.length+i);
   }
   // Inset lane stripes, tick marks and a broken center circle on the grid.
   for(const s of [-1,1]){
@@ -135,7 +144,7 @@ function arena(scene,grid,opacity) {
   for(const child of parts.children){
     const node=child;
     const source=node.material,material=node.material=source.clone();
-    material.customProgramCacheKey=()=>source.customProgramCacheKey()+'-arena';
+    material.customProgramCacheKey=()=>source.customProgramCacheKey()+'-arena-'+opacity.length;
     material.onBeforeCompile=(shader,renderer)=>{
       source.onBeforeCompile(shader,renderer);
       shader.uniforms.coverage={value:opacity};
@@ -274,8 +283,7 @@ function opponent(scene,actor,match,i,items,beam){
   return {show,reset:()=>{actor.releaseContacts();finish.reset();}};
 }
 
-export function createRivalView(scene,grid,actors,match,items,opacity,retry,roam=false,beam=false) {
-  if(opacity)arena(scene,grid,opacity);
+export function createRivalView(scene,actors,match,items,retry,roam=false,beam=false) {
   const team='actors' in match;
   const opponents=actors.map((actor,i)=>opponent(scene,actor,match,i,items,beam));
   const finishPlayer=beam?eliminationBeam(scene):droppedItem(items,team?match.space:yardSpace);

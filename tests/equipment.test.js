@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWalker, STEP,stepWalker } from '../src/walking/controller.js';
 import { createEquipment, equipmentInput, PISTOL, MACHINE_GUN, SHOTGUN, LAUNCHER, UZI,
   weapons, createCarry, interpolateCarry, fullKit, labDeck, labParts, labSpawn, labX, fanCount, targets, needsHands,
-  stepEquipment, resetEquipment } from '../src/walking/equipment.js';
+  descentDraw, stepEquipment, resetEquipment } from '../src/walking/equipment.js';
 import { HANG, LOWER, WALL, UP, SWING, LEDGE_JUMP, ROLL, SHOULDER } from '../src/walking/traversal.js';
 import { VAULT_END } from '../src/walking/vault.js';
 import {GamepadInput,Pad} from '../src/gamepad.js';
@@ -208,5 +208,36 @@ test('hip shots on foot and mid-slide fire without zoom and keep the sight line 
     assert.equal(k.cleared,1-low);
     step({focus:true},14);assert.equal(k.carry.focus,1);
     step({},14);assert.equal(k.carry.focus,0);
+  }
+});
+
+test('the last 9 m of the draw respect a redeployed canopy, holstering and the selected weapon',()=>{
+  for(const id of [PISTOL,MACHINE_GUN,SHOTGUN,LAUNCHER,UZI]) {
+    const {w,k,step}=fixture(true);
+    step({slot:id},35);
+    const input=equipmentInput();
+    function fall(y,fill=0) {
+      w.y=y;
+      stepEquipment(k,w,input,STEP,[],[],undefined,false,descentDraw(y,fill));
+      return k.carry.draw;
+    }
+    for(let y=35;y>=21;y--)fall(y);
+    assert.ok(k.busy && !k.carry.draw);
+    let previous=0;
+    for(let j=1;j<=24;j++){
+      const value=fall(21-9*j/24);
+      assert.ok(value>=previous && value-previous<.1);
+      if(j===12)assert.ok(Math.abs(value-.5)<1e-6);
+      previous=value;
+    }
+    assert.equal(previous,1);
+    assert.equal(k.carry.item,id);
+    for(let j=0;j<15;j++)fall(11,(j+1)/15);
+    assert.equal(fall(10,.001),0);
+    assert.ok(k.busy);
+    assert.ok(fall(9)>0 && k.carry.draw<.1);
+    input.toggle=true;fall(8);input.toggle=false;
+    for(let j=0;j<25;j++)fall(7);
+    assert.ok(k.holstered && !k.carry.draw && !k.shots);
   }
 });

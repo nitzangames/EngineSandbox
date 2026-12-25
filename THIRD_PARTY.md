@@ -63,6 +63,8 @@ The review-only `src/review/coasterReference.js` contains the unmodified crowd m
 
 The procedural ladder grips and steps, continuous wall climb, compact pull-up, free-fall blend and optional elimination beam were adapted from the sibling project ThePit at `b918aff89f58aef65b193e07603074b4685364af`. The source files were `src/climb.js`, `src/arena.js`, `src/scenery.js`, `src/view.js`, `engine/walking/pose.js` and `engine/walking/vaultPose.js`. ThePit is a sibling project. The wall and ladder poses have since been adjusted to the new Studio rig.
 
+The bridge detour, contact offsets, armed idle, descent draw and arm solvers use the local ThePit working tree based on `ccb318d4239a2e44eee9cda68dd0a9f852ceb8f7`, including local edits. References include `src/climb.js`, `src/match.js`, `src/view.js` and `engine/walking/{highClimb,vaultPose,pose,carryPose,armHinge,gripArm}.js`. The two arm helpers were brought across and integrated with the Studio rigs, grip sockets and cover poses. The practice geometry and recordings are from EngineSandbox.
+
 ## Studio character assets
 
 The current roster, practice dummy and animations are built from the recipes in [tools/runner](tools/runner/README.md). The build starts with joint centres in `rig.mjs`, procedural surfaces from `sculpt.py` and mathematical motion curves in `movement.mjs`. The character builder does not load a base mesh, skeleton, animation take or texture from another model. Three.js provides maths, geometry primitives, rigging and playback. Meshoptimizer compresses the generated geometry.

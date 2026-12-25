@@ -90,7 +90,7 @@ function stairHouse(profile) {
   box(shell,0,level,front,stairWidth+1.8,roof-level-.18,.32);
   const facade=shell[shell.length-1];
   const faces=slabs.map(p=>({...barTop(p),platform:p}));
-  if (profile === 'adventure') faces.push({...barTop(facade),runWall:facade});
+  if (profile !== 'shooter') faces.push({...barTop(facade),runWall:facade});
   return {floors,shell,accents,parapets,slabs,windows,frames,faces,facade,mid,second,back,crest};
 }
 

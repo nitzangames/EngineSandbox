@@ -10,7 +10,54 @@ import {createWalker, stepWalker, STEP} from '../src/walking/controller.js';
 import {createCover,moveInCover} from '../src/walking/cover.js';
 import {createEquipment,equipmentInput,stepEquipment,shoulder,targets,weapons,PISTOL,LAUNCHER} from '../src/walking/equipment.js';
 import {createDuel,canSee,stepDuel} from '../src/walking/rival.js';
-import {duelParts,duelDecks,rivalSpawn,yardX as X} from '../src/walking/rivalYard.js';
+import {coverArena,coverSpawn,duelParts,duelDecks,rivalSpawn,yardX as X} from '../src/walking/rivalYard.js';
+
+test('solo cover route clears every plate from cover and the tall block shields the right lane',()=>{
+  const {parts,decks,obstacles,targets:plates}=coverArena;
+  const w=Object.assign(createWalker(Math.PI),{x:coverSpawn.x,z:coverSpawn.z});
+  const kit=createEquipment(false,true,false,plates), input=equipmentInput();
+  const c=kit.cover=createCover(obstacles,decks);
+  function advance(n,action,plate){
+    const aim=action==='fire',dash=action==='dash';
+    for(let i=0;i<n;i++){
+      input.focus=aim;
+      input.fire=aim && i===n-1;
+      input.swap=action==='swap' && !i;
+      input.yaw=input.pitch=0;
+      if(aim){
+        // Follow the moving plate from the active shoulder, including
+        // the lateral step that brings the weapon past the corner.
+        const dx=kit.x[plate]-w.x,dz=w.z-plates[plate].z;
+        const depth=Math.sqrt(dx*dx+dz*dz-shoulder*shoulder);
+        input.yaw=Math.atan2(-dx,dz)+Math.atan2(shoulder*kit.side,depth);
+        input.pitch=Math.atan2(1.55-plates[plate].y,depth);
+      }
+      moveInCover(c,w,kit,parts,decks,input.yaw,0,0,aim,(dash || action==='enter') && !i,
+        false,false,false,input.swap,dash);
+      stepEquipment(kit,w,input,STEP,parts,decks);
+    }
+    assert.ok(c.active>=0 && !c.approach && (!aim || c.ready));
+  }
+  advance(105,'enter');
+  for(const i of [0,1,5])advance(58,'fire',i);
+  assert.equal(kit.cleared,3);
+  advance(58,'fire',2);
+  assert.equal(kit.shots,4);
+  assert.equal(kit.lit[2],0);
+  assert.ok(Math.abs(kit.endZ[0]-decks[1].front)<.1);
+  advance(66,'tuck');
+  advance(220,'dash');
+  assert.ok(!c.low);
+  advance(135,'swap');
+  advance(115,'fire',2);
+  assert.equal(kit.lit[2],1);
+  advance(88,'tuck');
+  advance(135,'swap');
+  advance(226,'dash');
+  assert.ok(c.low);
+  for(const i of [4,3])advance(101,'fire',i);
+  assert.equal(kit.cleared,plates.length);
+});
 
 function setup(x=0,z=rivalSpawn.z,yaw=0){
   const w=Object.assign(createWalker(yaw+Math.PI),{x:X+x,z});

@@ -1,12 +1,16 @@
+import { cliffsideRuins, stepRuins } from '../src/walking/ruins.js';
+import { passageCourse } from '../src/walking/passages.js';
+import { climbingWall } from '../src/walking/climbingWall.js';
+import { CLIMB } from '../src/walking/explorer.js';
 import { createEquipment, equipmentInput, stepEquipment, weapons } from '../src/walking/equipment.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { TURN_END, wallSteering } from '../src/walking/wallTurn.js';
 import { runnerFile } from '../src/walking/runner.js';
-import { climbParts, drills, momentumDeck, momentumGate, momentumMarks, practiceParts, practiceSurfaces, yardRails, yardHeight } from '../src/parkour/layout.js';
+import { bridgeParts, climbParts, drills, momentumDeck, momentumGate, momentumMarks, practiceParts, practiceSurfaces, yardRails, yardHeight } from '../src/parkour/layout.js';
 import { HANG, WALL, UP, SWING, ROLL, SHOULDER, PRECISION, SOFT, STUMBLE } from '../src/walking/traversal.js';
 import { groundAt, jumpDecks, jumpLineInset, jumpHurdle, tallPlatform, stairCourse, studioGround, studioRamp } from '../src/walking/ground.js';
 import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, SPRINT_HURDLE, STEP_VAULT, VAULT_END } from '../src/walking/vault.js';
-import { barTop, beam, climbFaces, courseParts, vaultRail, bodyHeight } from '../src/walking/course.js';
+import { barTop, insidePart, supportsFeet, beam, climbFaces, courseParts, vaultRail, bodyHeight } from '../src/walking/course.js';
 import { WALL_STEP } from '../src/walking/highClimb.js';
 import { contactSamples } from '../src/walking/shoes.js';
 import { JUMP_END, JUMP_LAND, JUMP_LOAD } from '../src/walking/jump.js';
@@ -307,17 +311,35 @@ test('both rigs reach sideways, fold their feet back on reverse jumps and clear 
   }
 });
 
+function checkArmMotion(hand) {
+  const elbow=hand.parent;
+  const direction=new Vector3(), axis=new Vector3();
+  function hinge(){
+    direction.copy(hand.position).applyQuaternion(elbow.quaternion);
+    return axis.crossVectors(elbow.position,direction).normalize();
+  }
+  const reference=hinge().clone();
+  const fingers=(hand.children.find(b=>b.name.startsWith('middle_01')) ?? hand).position;
+  return limit=>{
+    assert.ok(reference.angleTo(hinge())<.05,hand.name+' changed elbow axis');
+    const bend=hand.position.angleTo(direction.copy(fingers).applyQuaternion(hand.quaternion));
+    assert.ok(bend<limit,hand.name+' wrist bent '+bend);
+  };
+}
+
 test('both rigs load alternate toes and hands on fixed wall seams and ladder rungs through a speed change', async () => {
   const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
   const walk = await loadGLB('walk.glb'), npc = await loadGLB('practice-dummy.glb');
   const hero = createWalkerPose(studio.scene, studio.animations, walk.animations);
   const guest = createDummyPose(npc.scene, npc.animations);
-  const ground = Object.assign([], { climbs:climbFaces(climbParts) });
-  const tops = Object.assign(climbParts.map(barTop), { climbs:ground.climbs });
+  const parts = [...climbParts,...bridgeParts];
+  const ground = Object.assign([], { climbs:climbFaces(parts) });
+  const tops = Object.assign(parts.map(barTop), { climbs:ground.climbs });
   const point = new Vector3();
   for (const actor of [hero,guest]) {
     const mesh = actor.model.getObjectByName(actor===hero ? 'studio-runner' : 'humanoid');
     const hands = (actor===hero ? ['hand_L','hand_R'] : ['LeftHand','RightHand']).map(n=>actor.model.getObjectByName(n));
+    const checkArms=hands.map(checkArmMotion);
     const fingers = hands.map(hand=>{
       const bones = new Set(), indices=[];
       hand.traverse(bone=>bones.add(mesh.skeleton.bones.indexOf(bone)));
@@ -326,20 +348,22 @@ test('both rigs load alternate toes and hands on fixed wall seams and ladder run
       return indices;
     });
     const {shoes} = contactSamples(mesh);
-    for (const {platform:p} of ground.climbs) {
+    for (const {platform:p} of ground.climbs) for(const offset of p===bridgeParts[0] ? [-.16,.16] : [0]) {
       const lip = p.z+p.d/2;
-      const w = Object.assign(createWalker(Math.PI), { x:p.x, z:lip+.37, forwardMantle:1 });
+      const w = Object.assign(createWalker(Math.PI), { x:p.x+offset, z:lip+.37, forwardMantle:1 });
       const old = {...w}, view = createWalker();
       const contacts = [new Map(),new Map(),new Map(),new Map()];
       const lift = [0,0,0,0];
+      const plantedAcross = [0,0,0,0], anchors = new Map();
       actor.releaseContacts();
       for (let tick=0; tick<300; tick++) {
         Object.assign(old,w);
-        stepWalker(w,0,0,STEP,tick<80?'jog':'run',!tick,Math.PI,false,climbParts,ground,false,false,true);
+        stepWalker(w,0,0,STEP,tick<80?'jog':'run',!tick,Math.PI,false,parts,ground,false,false,true);
         for (const alpha of [.5,1]) {
           interpolateWalker(old,w,alpha,view);
           actor.pose(view,STEP/2,tops);
           actor.model.updateMatrixWorld(true);
+          if(offset && view.action)for(const check of checkArms)check(1.22);
           if (!view.action || view.y<.55 || view.y>4.4) continue;
           for (let side=0; side<2; side++) {
             let toe=Infinity, sole=Infinity, toeHeight=0;
@@ -363,6 +387,12 @@ test('both rigs load alternate toes and hands on fixed wall seams and ladder run
                 if (distance>.005 || Math.abs(height-seam*WALL_STEP)>.012) continue;
                 const holds=contacts[limb];
                 holds.set(seam,(holds.get(seam)??0)+1);
+                if(offset && view.y<2.9){
+                  const id=limb+'/'+seam;
+                  const joint=hand ? hands[side] : actor.feet[side].toe;
+                  if(!anchors.has(id))anchors.set(id,[]);
+                  anchors.get(id).push({limb,x:view.x,point:joint.getWorldPosition(new Vector3())});
+                }
               }
               continue;
             }
@@ -380,6 +410,18 @@ test('both rigs load alternate toes and hands on fixed wall seams and ladder run
         if (!w.action && w.vaultTime===VAULT_END) break;
       }
       assert.equal(w.groundY,p.h);
+      if(offset){
+        // Exclude the first and last 25 ms of contact as the fingers hook
+        // and peel away. The loaded hand or toe must stay on the same seam.
+        for(const [id,frames] of anchors){
+          const anchor=frames[3];
+          for(const {limb,x,point} of frames.slice(3,-3)){
+            assert.ok(anchor.point.distanceTo(point)<.002,'Slide on bridge seam '+id+' by '+anchor.point.distanceTo(point));
+            plantedAcross[limb]=Math.max(plantedAcross[limb],Math.abs(x-anchor.x));
+          }
+        }
+        assert.ok(plantedAcross.every(d=>d>.25),'Travel during four bridge plants '+plantedAcross);
+      }
       if (!p.rungs) assert.ok(lift.every(gap=>gap>.085), 'Unloaded limbs must clear the wall');
       for (const limb of contacts) {
         const planted = [...limb.keys()].filter(rung=>limb.get(rung)>=(p.rungs?12:20));
@@ -1676,9 +1718,11 @@ test('both rigs keep contact through rolls, beam landings, wall steps, safety va
       assert.ok(shoeGap>.32, name+' shoe to head '+shoeGap);
     }
     let worstGrip = 0, worstRoll = 0, wallOverlap = -Infinity, railClearance = Infinity, headClearance = Infinity;
-    for (const drill of ['roll','shoulder','hard','safety','wall','walls','vertical','swing','chain','balance']) {
-      const {x,y,z} = drills[drill];
-      const w = Object.assign(createWalker(Math.PI,{profile:'adventure'}),{ x,z,groundY:y });
+    for (const drill of ['roll','shoulder','hard','safety','wall','walls','vertical','swing','chain','rope','balance']) {
+      const ruins=drill==='rope' ? cliffsideRuins('rope') : null;
+      const {x=0,y,z} = ruins ? ruins.checkpoints[ruins.first] : drills[drill];
+      const parts=ruins?.parts ?? practiceParts, surfaces=ruins?.surfaces ?? practiceSurfaces;
+      const w = Object.assign(createWalker(Math.PI,{profile:ruins?'explorer':'adventure'}),{ x,z,groundY:y });
       actor.releaseContacts();
       let pressed = false, frames = 0, drive = 1, back = false, front = false, transfers = 0;
       const feet = actor.feet.map(f => f.ankle);
@@ -1687,19 +1731,21 @@ test('both rigs keep contact through rolls, beam landings, wall steps, safety va
       const lastWrist = new Vector3();
       let beamHeight = 0;
       for (let i=0;i<(drill==='swing'?640:305);i++) {
-        const release = drill === 'chain' && w.action === SWING && w.swingAngle > .42;
+        const release = w.action===SWING && (ruins ? w.swingAngle>.7 : drill==='chain' && w.swingAngle>.42);
         const kick = drill === 'walls' && w.action === WALL && transfers < 2 && w.actionTime > .32;
         if (release || kick) transfers++;
-        const jump = kick || release || (!pressed && ((drill==='safety' && w.z< -2.51) ||
+        const jump = kick || release || (!pressed && ((ruins && w.z<ruins.runway.back+1.4) ||
+          (drill==='safety' && w.z< -2.51) ||
           ((drill==='swing' || drill==='chain' || drill==='balance') && w.z< -1.77)));
         pressed ||= jump;
         if (w.action===SWING && w.swingRate*drive<0) drive = -drive;
         if (drill==='swing' && i>320) drive = 0;
         const pace = drill === 'safety' ? 'walk' : drill !== 'balance' || frames < 48 ? 'run'
           : frames < 78 ? 'jog' : 'walk';
-        stepWalker(w,0,-drive,STEP,pace,jump,Math.PI,false,
-          practiceParts,practiceSurfaces);
-        actor.pose(w,STEP,practiceSurfaces);
+        stepWalker(w,0,-drive,STEP,pace,jump,Math.PI,false,parts,surfaces);
+        if (ruins) stepRuins(ruins,w,STEP);
+        actor.pose(w,STEP,surfaces);
+        if (ruins && ruins.checkpoint>ruins.first) break;
         if (drill === 'vertical' && w.wallRise) {
           for (let j = 0; j < 4; j++) {
             // Both shoes get a distinct push, then the two grips stay fixed
@@ -1741,11 +1787,11 @@ test('both rigs keep contact through rolls, beam landings, wall steps, safety va
           if (frames === 128) break;
           continue;
         }
-        if (drill==='swing' || drill==='chain') {
+        if (drill==='swing' || drill==='chain' || ruins) {
           // Check clearance even while the arms are reaching and releasing.
-          if (drill === 'chain') {
+          if (drill === 'chain' || ruins) {
             actor.model.updateMatrixWorld(true);
-            for (const bar of practiceParts) {
+            for (const bar of parts) {
               if (bar.kind !== 'pole' || bar.x !== w.x || Math.abs(bar.z - w.z) > 1) continue;
               for (const j of head) {
                 mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
@@ -1806,6 +1852,7 @@ test('both rigs keep contact through rolls, beam landings, wall steps, safety va
       if (drill === 'vertical') assert.ok(locked.every(count => count >= 3), name+' missed a wall support');
       if (drill === 'balance') assert.equal(frames, 128, name+' needs all three balance paces');
       if (drill==='swing') assert.ok(back && front && w.action===SWING && !w.swingAngle && !w.swingRate);
+      if (ruins) assert.ok(transfers===1 && !w.action && w.groundY===y && !w.y);
       if (drill==='chain') assert.ok(transfers === 3 && !w.action && w.groundY === y && !w.y);
       if (drill==='walls') assert.ok(transfers === 2 && !w.action && w.groundY === y && !w.y);
     }
@@ -1927,6 +1974,42 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
   }
 });
 
+test('armed idle transfers weight over planted shoes, settles under aim and resumes on release', async()=>{
+  const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
+  const walk=await loadGLB('walk.glb'), npc=await loadGLB('practice-dummy.glb');
+  for(const [actor,hips,names] of [
+    [createWalkerPose(studio.scene,studio.animations,walk.animations),'hips',['hand_L','hand_R']],
+    [createDummyPose(npc.scene,npc.animations),'Hips',['LeftHand','RightHand']]
+  ]){
+    const w=createWalker(Math.PI), input=equipmentInput(), kit=createEquipment(false,true);
+    const pelvis=actor.model.getObjectByName(hips);
+    const checks=names.map(n=>checkArmMotion(actor.model.getObjectByName(n)));
+    const p=new Vector3(), anchors=actor.feet.map(()=>new Vector3());
+    input.slot=2;
+    for(const focus of [false,true,false]){
+      input.focus=focus;
+      let min=Infinity,max=-Infinity;
+      for(let i=0;i<510;i++){
+        stepWalker(w,0,0,STEP,'jog',false,Math.PI,false,[],[],false,false,false,focus?'aim':'combat');
+        stepEquipment(kit,w,input,STEP,[],[]);
+        input.slot=0;
+        actor.pose(w,STEP,[],kit.carry);
+        if(kit.carry.draw===1)for(const check of checks)check(.6);
+        if(i<30)continue;
+        assert.equal(kit.carry.focus,Number(focus));
+        min=Math.min(min,pelvis.position.x);
+        max=Math.max(max,pelvis.position.x);
+        for(const [j,foot] of actor.feet.entries()){
+          foot.toe.getWorldPosition(p);
+          if(i===30)anchors[j].copy(p);
+          assert.ok(p.distanceTo(anchors[j])<.005,hips+' idle toe drift '+p.distanceTo(anchors[j]));
+        }
+      }
+      assert.ok(focus ? max-min<.018 : max-min>.035,hips+' lateral travel '+(max-min));
+    }
+  }
+});
+
 test('the two-hand layer follows both sockets without changing either rig’s footwork',async t=>{
   const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
   const motions=await Promise.all(['walk','jog','run','jump',
@@ -2021,5 +2104,319 @@ test('both rigs load the outside shoe through armed reversals on either side', a
     }
     t.diagnostic('Peak plant drift '+(peak*1000).toFixed(1)+' mm, closest ankle spacing '+minGap.toFixed(3)+' m');
     assert.ok(peak<.012 && minGap>.125);
+  }
+});
+
+test('Explorer holds both faces during a corner and braces on the wall or an existing grip',async t=>{
+  const studio=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
+  const walk=await loadGLB('walk.glb'), dummy=await loadGLB('practice-dummy.glb');
+  const hero=createWalkerPose(studio.scene,studio.animations,walk.animations);
+  const guest=createDummyPose(dummy.scene,dummy.animations);
+  for (const layout of ['compact','standard','reach','max','ruins']) {
+    const {parts,surfaces,holds}=climbingWall({layout});
+    const tops=Object.assign(parts.filter(supportsFeet).map(barTop),{explorer:surfaces.explorer});
+    const point=new Vector3();
+    for (const actor of [hero,guest]) {
+      const mesh=actor.model.getObjectByName(actor===hero ? 'studio-runner' : 'humanoid');
+      const hands=(actor===hero ? ['hand_L','hand_R'] : ['LeftHand','RightHand']).map(n=>actor.model.getObjectByName(n));
+      const {shoes}=contactSamples(mesh);
+      let corner=0,planted=0,worst=0,free=0;
+      if (layout==='max') {
+        actor.releaseContacts();
+        const w=Object.assign(createWalker(Math.PI,{profile:'explorer'}),{z:.56});
+        for (let tick=0;tick<48;tick++) {
+          stepWalker(w,0,-1,STEP,'jog',!tick,w.yaw,false,parts,surfaces);
+          actor.pose(w,STEP,tops);
+        }
+        assert.equal(w.holdId,0);
+        assert.equal(w.aimHold,1);
+        const lead=w.reachHand>0 ? 1 : 0;
+        const wrist=hands[lead].getWorldPosition(new Vector3());
+        const elbow=hands[lead].parent.getWorldPosition(new Vector3());
+        const shoulder=hands[lead].parent.parent.getWorldPosition(new Vector3());
+        const length=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist);
+        assert.ok(Math.abs(length-shoulder.distanceTo(wrist))<.003,'preview should fully extend the reaching arm');
+        hands[1-lead].getWorldPosition(point);
+        assert.ok(wrist.y>point.y+.20 && wrist.y<holds[1].y);
+        assert.ok(Math.abs(point.y-holds[0].y-(actor===hero ? .0345 : .054))<.012,'supporting hand left the grip');
+        t.diagnostic(mesh.name+' · free wrist reaches '+(wrist.y-point.y).toFixed(3)+' m above supporting wrist before jumping');
+      }
+      for (const route of [1,2]) {
+        const w=Object.assign(createWalker(Math.PI,{profile:'explorer'}),{z:.56});
+        const old={...w}, view=createWalker();
+        actor.releaseContacts();
+        for (let tick=0;tick<750;tick++) {
+          Object.assign(old,w);
+          const hold=holds[w.holdId];
+          const right=route===2 && (hold?.fork || hold?.route===2 && (!hold.side || hold.bare));
+          const s=Math.sin(w.yaw), c=Math.cos(w.yaw);
+          stepWalker(w,right?-c:s,right?s:c,STEP,'jog',!tick,w.yaw,false,parts,surfaces,false,false,true,'adventure');
+          if (w.action!==CLIMB) break;
+          interpolateWalker(old,w,.5,view);
+          actor.pose(view,STEP,tops);
+          actor.model.updateMatrixWorld(true);
+          if (view.actionTime<.39) continue;
+          const h=holds[view.holdId], next=holds[view.nextHold];
+          const turning=next && h.side!==next.side;
+          if (h.bare && (!next || next.bare)) {
+            const left=actor.feet[0].ankle.getWorldPosition(point);
+            const x=left.x, z=left.z;
+            const other=actor.feet[1].ankle.getWorldPosition(point);
+            assert.ok((other.z-z)*w.nx-(other.x-x)*w.nz>.15,'crossed hanging ankles');
+            free++;
+          }
+          const split=turning && view.transfer>=.49 && view.transfer<=.51;
+          if (split) corner++;
+          for (let i=0;i<2;i++) {
+            // At mid-turn each hand must be seated on a different shelf.
+            if (split || !next) {
+              const grip=split && i===1 ? next : h;
+              hands[i].getWorldPosition(point);
+              const along=grip.side ? point.z-grip.z : point.x-grip.x;
+              const gap=grip.side ? point.x-grip.x : point.z-grip.z;
+              assert.ok(Math.abs(along)<grip.span/2-.03,'wrist missed the end of the shelf');
+              const error=Math.hypot(gap-(grip.part.roof ? .045 : .068),point.y-grip.y-(actor===hero ? .0345 : .054));
+              worst=Math.max(worst,error);
+              assert.ok(error<.012,'wrist offset '+error);
+            }
+            if (next || h.bare) continue;
+            const foot=i ? h.right : h.left;
+            let gap=Infinity;
+            for (const id of shoes[i]) {
+              mesh.getVertexPosition(id,point).applyMatrix4(mesh.matrixWorld);
+              if (!foot) {
+                const wall=h.wall;
+                gap=Math.min(gap,h.side ? point.x-wall.x-wall.w/2 : point.z-wall.z-wall.d/2);
+              } else if (insidePart(foot,point.x,point.z)) gap=Math.min(gap,point.y-foot.y-foot.h);
+            }
+            assert.ok(Math.abs(gap)<.012,mesh.name+' '+layout+' hold '+view.holdId+' foot '+i+' gap '+gap);
+            planted++;
+          }
+        }
+      }
+      t.diagnostic(layout+' · '+mesh.name+' · '+planted+' shoe contacts, max wrist offset '+(worst*1000).toFixed(1)+' mm');
+      assert.ok(corner>=1 && free>100 && planted>=25);
+    }
+  }
+});
+
+test('Explorer passages keep both skins clear of side walls, ceilings and the slide landing',async()=>{
+  const c=passageCourse();
+  const surfaces=Object.assign([...c.surfaces,...c.parts.filter(supportsFeet).map(barTop)],{passages:c.stages});
+  const runner=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
+  const walk=await loadGLB('walk.glb'), dummy=await loadGLB('practice-dummy.glb');
+  const point=new Vector3();
+  for(const [a,skin,names] of [
+    [createWalkerPose(runner.scene,runner.animations,walk.animations),'studio-runner',['hand_L','hand_R']],
+    [createDummyPose(dummy.scene,dummy.animations),'humanoid',['LeftHand','RightHand']]
+  ]){
+    const mesh=a.model.getObjectByName(skin);
+    const {hull}=contactSamples(mesh);
+    const hands=names.map(name=>a.model.getObjectByName(name));
+    const w=Object.assign(createWalker(Math.PI,{profile:'explorer'}),{z:4.5,groundY:c.y,forwardMantle:1});
+    const checked=new Set();
+    let plants=0;
+    for(let i=0;i<2300 && w.z>c.finish;i++){
+      stepWalker(w,0,-1,STEP,'run',false,Math.PI,false,c.parts,c.surfaces,false,false,false,'adventure');
+      a.pose(w,STEP,surfaces);
+      if(!w.passage)continue;
+      const s=c.stages[w.passage-1];
+      if(s!==c.slide && i%7)continue;
+      a.model.updateMatrixWorld(true);
+      let low=Infinity,high=-Infinity,left=Infinity,right=-Infinity;
+      for(const id of hull){
+        mesh.getVertexPosition(id,point).applyMatrix4(mesh.matrixWorld);
+        if(point.z>s.front || point.z<s.back)continue;
+        low=Math.min(low,point.y-groundAt(point.x,point.z,c.surfaces));
+        high=Math.max(high,point.y);
+        left=Math.min(left,point.x);
+        right=Math.max(right,point.x);
+      }
+      if(low===Infinity)continue;
+      checked.add(s.id);
+      const label=skin+' '+s.id+' at '+w.z;
+      assert.ok(low>-.012,label+' floor '+low);
+      if(s.wall)assert.ok(left>=s.wall.x+s.wall.w/2-.006,label+' back wall '+left);
+      if(s===c.slot)assert.ok(right<=s.other.x-s.other.w/2+.006,label+' near wall '+right);
+      if(s.near){
+        assert.ok(right<=s.near.x-s.near.w/2,label+' side '+right);
+        assert.ok(high<s.other.y,label+' roof '+high);
+      }
+      if(s===c.tunnel && w.passageMix===1){
+        const contact=Math.min(...hands.map(h=>h.getWorldPosition(point).y))-c.y;
+        assert.ok(contact<.065,label+' supporting wrist '+contact);
+        plants++;
+      }
+    }
+    assert.equal(checked.size,5);
+    assert.ok(plants>20);
+  }
+});
+
+test('Explorer hands settle against the passage while the torso keeps moving',async()=>{
+  const c=passageCourse();
+  const surfaces=Object.assign([...c.surfaces,...c.parts.filter(supportsFeet).map(barTop)],{passages:c.stages});
+  const runner=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
+  const walk=await loadGLB('walk.glb'), dummy=await loadGLB('practice-dummy.glb');
+  const point=new Vector3();
+  for(const [a,skin,names] of [
+    [createWalkerPose(runner.scene,runner.animations,walk.animations),'studio-runner',['hand_L','hand_R','head']],
+    [createDummyPose(dummy.scene,dummy.animations),'humanoid',['LeftHand','RightHand','Head']]
+  ]){
+    const mesh=a.model.getObjectByName(skin);
+    const [left,right,head]=names.map(name=>a.model.getObjectByName(name));
+    const hands=[left,right];
+    const vertices=hands.map(h=>{
+      const bones=new Set();
+      h.traverse(j=>bones.add(j));
+      return contactSamples(mesh).hull.filter(id=>bones.has(mesh.skeleton.bones[mesh.geometry.attributes.skinIndex.getX(id)]));
+    });
+    const w=Object.assign(createWalker(Math.PI,{profile:'explorer'}),{z:4.5,groundY:c.y,forwardMantle:1});
+    function advance(iz=-1,ix=0){
+      stepWalker(w,ix,iz,STEP,'jog',false,Math.PI,false,c.parts,c.surfaces,false,false,false,'adventure');
+      a.pose(w,STEP,surfaces);
+      a.model.updateMatrixWorld(true);
+    }
+    function handGap(i,s){
+      let gap=Infinity;
+      for(const id of vertices[i]){
+        mesh.getVertexPosition(id,point).applyMatrix4(mesh.matrixWorld);
+        const d=s===c.slot ? s.other.x-s.other.w/2-point.x :
+          s===c.cliff ? point.x-s.wall.x-s.wall.w/2 :
+          s===c.low ? s.other.y-point.y : point.y-groundAt(point.x,point.z,c.surfaces);
+        gap=Math.min(gap,d);
+      }
+      return gap;
+    }
+    const elbows=hands.map(h=>h.parent);
+    const previous=elbows.map(()=>new Vector3());
+    for(const s of c.stages.slice(0,4)){
+      const label=skin+' '+s.id;
+      for(let i=0;i<650 && w.z>(s.front+s.back)/2+.12;i++){
+        advance();
+        if(s===c.slot || s===c.cliff)for(let j=0;j<2;j++){
+          elbows[j].getWorldPosition(point);
+          if(i)assert.ok(point.distanceTo(previous[j])<.095,label+' elbow jump at '+w.z);
+          previous[j].copy(point);
+        }
+      }
+      for(let i=0;i<24;i++)advance(0);
+      assert.equal(w.passage,s.type);
+      const anchor=hands.map(h=>h.getWorldPosition(new Vector3()));
+      const look=head.getWorldQuaternion(new Quaternion());
+      let turn=0;
+      for(let i=0;i<145;i++){
+        advance(0);
+        turn=Math.max(turn,head.getWorldQuaternion(new Quaternion()).angleTo(look));
+        if(i%8)continue;
+        for(let j=s===c.low?1:0;j<2;j++){
+          const gap=handGap(j,s);
+          assert.ok(gap>-.004 && gap<.009,label+' hand '+j+' gap '+gap);
+          const slip=hands[j].getWorldPosition(point).distanceTo(anchor[j]);
+          assert.ok(slip<.004,label+' wrist slip '+slip);
+        }
+      }
+      assert.ok(turn>.08,label+' idle head movement '+turn);
+    }
+    for(let i=0;i<280 && w.z>c.slide.front-.64;i++)advance();
+    let brush=Infinity,lo=Infinity,hi=-Infinity;
+    for(let i=0;i<240 && w.z>c.slide.back+.75;i++){
+      advance(1,i<16 ? -1 : i<45 ? 1 : 0);
+      brush=Math.min(brush,handGap(0,c.slide));
+      const reach=right.getWorldPosition(point).y-w.groundY;
+      lo=Math.min(lo,reach);
+      hi=Math.max(hi,reach);
+    }
+    assert.ok(brush>-.004 && brush<.01,skin+' slope contact '+brush);
+    assert.ok(hi-lo>.13,skin+' balance arm range '+(hi-lo));
+  }
+});
+
+test('Explorer wall braces keep the elbow on its hinge and the palm aligned through both releases',async t=>{
+  const c=passageCourse();
+  const surfaces=Object.assign([...c.surfaces,...c.parts.filter(supportsFeet).map(barTop)],{passages:c.stages});
+  const runner=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
+  const walk=await loadGLB('walk.glb'), dummy=await loadGLB('practice-dummy.glb');
+  const neutral=new Quaternion(), wrist=new Vector3(), elbow=new Vector3(), palm=new Vector3();
+  for(const [actor,names] of [
+    [createWalkerPose(runner.scene,runner.animations,walk.animations),['hand_L','hand_R']],
+    [createDummyPose(dummy.scene,dummy.animations),['LeftHand','RightHand']]
+  ]){
+    const hands=names.map(name=>actor.model.getObjectByName(name));
+    // The runner has articulated knuckles. The block hand has a single
+    // long axis in its bind frame. Check the bend and the axial twist.
+    const fingers=hands.map(h=>(h.children.find(j=>j.name.startsWith('middle_01')) ?? h).position.clone().normalize());
+    // Use the idle animation as an independent reference. In upper-arm
+    // space the hinge must keep its sign even when the palm turns over.
+    actor.pose(createWalker(),0);
+    const lower=new Vector3(), axis=new Vector3(), shoulder=new Vector3();
+    function hinge(h) {
+      lower.copy(h.position).applyQuaternion(h.parent.quaternion);
+      return axis.crossVectors(h.parent.position,lower).normalize();
+    }
+    const relaxed=hands.map(h=>hinge(h).clone());
+    const peak=[0,0], deviation=[0,0];
+    for(const dir of [1,-1]){
+      actor.releaseContacts();
+      const yaw=dir>0 ? Math.PI : 0;
+      const w=Object.assign(createWalker(yaw,{profile:'explorer'}),{
+        z:dir>0 ? 4.5 : c.cliff.back-1.98, groundY:c.y, forwardMantle:1
+      });
+      const seen=new Set(), previous=hands.map(()=>new Quaternion());
+      const rotation=new Quaternion();
+      let pause=0, released=false;
+      for(let tick=0;tick<1500 && (dir>0 ? w.z>c.cliff.back-1.6 : w.z<c.slot.front+1.6);tick++){
+        const stage=c.stages[w.passage-1];
+        if(stage && !seen.has(stage) && dir*(w.z-(stage.front+stage.back)/2)<0){
+          seen.add(stage);
+          pause=105;
+        }
+        // Pause, back up, then return to the original direction while
+        // still braced. Test the same transfer from the other entrance.
+        const input=pause>30 ? 0 : pause ? dir : -dir;
+        stepWalker(w,0,input,STEP,'run',false,yaw,false,c.parts,c.surfaces,false,false,false,'adventure');
+        if(pause)pause--;
+        actor.pose(w,STEP,surfaces);
+        for(let i=0;i<hands.length;i++){
+          const h=hands[i];
+          h.getWorldQuaternion(rotation);
+          if(w.passage){
+            const label=h.name+' at '+w.z;
+            h.getWorldPosition(wrist);
+            const past=dir>0 ? c.slot.back-w.z : w.z-c.slot.front;
+            if(w.passage===c.slot.type && past>.45 && past<.55 && i===(dir>0 ? 0 : 1)){
+              assert.ok(wrist.y<c.y+1.14,label+' raised hand past the wall');
+              released=true;
+            }
+            const forearm=wrist.sub(h.parent.getWorldPosition(elbow));
+            const off=hinge(h).angleTo(relaxed[i]);
+            assert.ok(off<.42,label+' elbow left its hinge '+off);
+            const s=c.stages[w.passage-1];
+            if(w.z<s.front-.8 && w.z>s.back+.8){
+              deviation[w.passage-1]=Math.max(deviation[w.passage-1],off);
+              assert.ok(off<.18,label+' braced elbow turned sideways '+off);
+              h.parent.parent.getWorldPosition(shoulder);
+              if(s===c.cliff){
+                assert.ok(shoulder.y-elbow.y>.13,label+' raised ledge elbow');
+                assert.ok(forearm.y<-.16,label+' ledge forearm folded back');
+              }else{
+                assert.ok(forearm.y>.14,label+' elbow above the squeeze brace');
+              }
+            }
+            const bend=forearm.angleTo(palm.copy(fingers[i]).applyQuaternion(rotation));
+            peak[w.passage-1]=Math.max(peak[w.passage-1],bend);
+            assert.ok(bend<.65,label+' forearm to palm '+bend);
+            assert.ok(h.quaternion.angleTo(neutral)<.69,label+' local wrist rotation');
+            assert.ok(rotation.angleTo(previous[i])<.65,label+' abrupt hand turn');
+          }
+          previous[i].copy(rotation);
+        }
+      }
+      assert.equal(seen.size,2);
+      assert.ok(released);
+      assert.equal(w.passage,0);
+    }
+    t.diagnostic(names[0]+' peak bend in degrees, squeeze and ledge '+peak.map(n=>(n*180/Math.PI).toFixed(1)).join(', '));
+    t.diagnostic(names[0]+' braced elbow deviation from idle in degrees '+deviation.map(n=>(n*180/Math.PI).toFixed(1)).join(', '));
   }
 });

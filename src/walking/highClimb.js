@@ -2,7 +2,7 @@
 // Only registered faces support a sustained climb. Regular vaults, ledge
 // catches and Adventure's short wall steps retain first choice.
 import { angle, clamp, smooth } from '../balance.js';
-import { RADIUS, supportsFeet } from './course.js';
+import { insidePart, RADIUS, STANDING_HEIGHT, supportsFeet } from './course.js';
 import { GRIP_DISTANCE, GRIP_HEIGHT } from './ledgeJump.js';
 import { UP, WALL_REACH, launch } from './traversal.js';
 import { CLIMB_GRIP_INSET, CLIMB_ONTO, WALL_PULL, GRIP_MARGIN, clearAscent, commitAscent } from './vault.js';
@@ -13,6 +13,24 @@ import { JUMP_END, JUMP_LOAD, VAULT_END } from './walkerData.js';
 export const WALL_STEP = .50;
 export function wallStroke(feet, lip) {
   return (feet - lip + WALL_REACH) / WALL_STEP + .50;
+}
+
+// Complete the traverse below the soffit. Sample the same curve at each
+// contact's support height so planted limbs don't follow the moving hips.
+const TRAVERSE_RISE = 2.9, MAX_SHIFT = 2.4;
+function traverse(w, feet) {
+  return smooth(0, TRAVERSE_RISE, feet - w.attachY);
+}
+export function wallOffset(w, stroke) {
+  if (!w.wallShift) return 0;
+  const feet = w.gripY - WALL_REACH + stroke * WALL_STEP;
+  return w.wallShift * (w.nx - w.nz) * (1 - traverse(w, feet));
+}
+
+function landingDepth(w, face, nx, nz, x, z, feet, parts, surfaces, rise = 0) {
+  const p = face.platform, depth = Math.min(.84, (nx ? p.w : p.d)/2);
+  if (clearAscent(w,face,nx,nz,x,z,depth,feet,parts,surfaces,rise)) return depth;
+  return depth > .33 && clearAscent(w,face,nx,nz,x,z,.33,feet,parts,surfaces,rise) ? .33 : 0;
 }
 
 export function checkHighClimb(w, dx, dz, parts, surfaces, start) {
@@ -36,20 +54,39 @@ export function checkHighClimb(w, dx, dz, parts, surfaces, start) {
       const room = width/2 - (p.rungs ? .49 : GRIP_MARGIN);
       if (room < 0 || Math.abs(tangent) > room + .39) continue;
       const shift = clamp(tangent, -room, room) - tangent;
-      const x = w.x + nx*gap + (alongX ? 0 : shift);
-      const z = w.z + nz*gap + (alongX ? shift : 0);
+      let x = w.x + nx*gap + (alongX ? 0 : shift);
+      let z = w.z + nz*gap + (alongX ? shift : 0);
       // Test the whole column, both palms and the landing. Shorten the
       // exit stride if another storey leaves only enough room to stand.
-      let plant = Math.min(.84, depth/2);
-      if (!clearAscent(w, face, nx, nz, x, z, plant, feet, parts, surfaces)) {
-        if (plant <= .33 || !clearAscent(w, face, nx, nz, x, z, .33, feet, parts, surfaces)) continue;
-        plant = .33;
+      let plant = landingDepth(w,face,nx,nz,x,z,feet,parts,surfaces);
+      let across = 0;
+      if (!plant && !p.rungs && !shift && face.frontY-feet >= TRAVERSE_RISE+WALL_REACH) {
+        // A blocked landing alone never authorizes a sideways catch. Look
+        // for a real overhang in the approach column on this same wall.
+        for (const b of parts) {
+          if (b.moving || b.orientation || b.y < feet+TRAVERSE_RISE+STANDING_HEIGHT+.12 ||
+              b.y > face.frontY || !insidePart(b,x-nx*GRIP_DISTANCE,z-nz*GRIP_DISTANCE,RADIUS)) continue;
+          const center = alongX ? b.z-z : b.x-x;
+          const half = (alongX ? b.d : b.w)/2 + RADIUS + .10;
+          for (let side=-1; side<=1; side+=2) {
+            const offset = center + side*half;
+            if (Math.abs(offset) > MAX_SHIFT || Math.abs(tangent+offset) > room ||
+                (plant && Math.abs(offset) >= Math.abs(across))) continue;
+            const depth = landingDepth(w,face,nx,nz,x+(alongX?0:offset),z+(alongX?offset:0),
+              feet,parts,surfaces,TRAVERSE_RISE);
+            if (depth) { plant = depth; across = offset; }
+          }
+        }
+        if (alongX) z += across;
+        else x += across;
       }
+      if (!plant) continue;
       if (!start) return true;
       w.action = UP; w.climbFace = i;
       w.actionTime = w.wallRise = w.wallBlend = w.wallLean = w.wallTurn = 0;
       w.nx = nx; w.nz = nz;
       w.attachX = x; w.attachZ = z; w.attachY = feet;
+      w.wallShift = across;
       w.gripX = w.x; w.gripZ = w.z; w.gripY = face.frontY;
       w.climbDepth = plant;
       w.vx = w.vz = w.speed = w.weight = w.run = w.jog = w.verticalVelocity = 0;
@@ -75,7 +112,7 @@ export function advanceHighClimb(w, dx, dz, dt, sprint, hold, drop, parts, surfa
       (1 - .54*smooth(-.35,.42,stroke));
   if (drop || drive < -.25 || (!hold && drive < .1 && w.actionTime > .18) ||
       (remaining <= dt*speed && !clearAscent(w, face, nx, nz, w.attachX, w.attachZ, w.climbDepth, feet, parts, surfaces))) {
-    w.climbFace = -1; w.wallBlend = 0;
+    w.climbFace = -1; w.wallBlend = w.wallShift = 0;
     launch(w, surfaces, -nx*2.3, -nz*2.3, drive < -.25 ? 2.6 : -.65);
     return;
   }
@@ -87,7 +124,8 @@ export function advanceHighClimb(w, dx, dz, dt, sprint, hold, drop, parts, surfa
   const lift = Math.min(remaining, dt*speed*(.65+.35*blend));
   w.y += lift; w.phase += lift/1.46;
   w.verticalVelocity = lift/dt;
-  const align = smooth(0, Math.min(.55, w.gripY-w.attachY-WALL_REACH), feet+lift-w.attachY);
+  const align = w.wallShift ? traverse(w,feet+lift) :
+    smooth(0, Math.min(.55, w.gripY-w.attachY-WALL_REACH), feet+lift-w.attachY);
   const gather = lift === remaining ? 1 : blend;
   w.x = w.gripX + (w.attachX-nx*GRIP_DISTANCE-w.gripX)*(nx ? gather : align);
   w.z = w.gripZ + (w.attachZ-nz*GRIP_DISTANCE-w.gripZ)*(nz ? gather : align);
@@ -96,7 +134,7 @@ export function advanceHighClimb(w, dx, dz, dt, sprint, hold, drop, parts, surfa
   // Hand off at the same lip and absolute foot height. The regular
   // two-handed pull-up now owns root travel, support and the exit stride.
   const depth = w.climbDepth;
-  w.climbFace = -1; w.action = w.wallBlend = 0;
+  w.climbFace = -1; w.action = w.wallBlend = w.wallShift = 0;
   commitAscent(w, CLIMB_ONTO, nx, nz, GRIP_DISTANCE+depth, GRIP_DISTANCE,
     w.attachX+nx*CLIMB_GRIP_INSET, w.attachZ+nz*CLIMB_GRIP_INSET, drive, surfaces);
   w.vaultTop = w.vaultEndY = w.gripY;

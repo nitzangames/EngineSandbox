@@ -1,16 +1,17 @@
 import { recordHit } from './impacts.js';
+import { smooth } from '../balance.js';
 import { crouchBlend, partHit, RADIUS } from './course.js';
 import { deckHit, surfaceHit } from './ground.js';
 import { ROLL, SHOULDER, SOFT } from './traversal.js';
 import { VAULT_END } from './vault.js';
 import { rayBox } from '../rayBox.js';
 import { carRay, rocketCars, shootCar } from '../carShots.js';
-import { allocateEquipment, resetCarry, weapons, targets, fullKit, shoulder, labX, recovery, drawSpeed,
+import { allocateEquipment, resetCarry, weapons, fullKit, shoulder, labX, recovery, drawSpeed,
   PISTOL, MACHINE_GUN, SHOTGUN, LAUNCHER, fanCount, shotDamage } from './equipmentData.js';
 export { createCarry, equipmentInput, weapons, targets, fullKit, shoulder, labX, labSpawn, labDeck, labParts,
   PISTOL, MACHINE_GUN, SHOTGUN, LAUNCHER, UZI, fanCount, shotDamage } from './equipmentData.js';
 
-const RUNNER = targets.length, FRIEND = -2;
+const FRIEND = -2;
 
 // Lift the view just over the crown while crossing the center line.
 const lift=(side)=>.34*(1-side*side)**2;
@@ -69,8 +70,8 @@ export function slideTravel(t){
   return .035*stroke(t,0,.032)*(1-stroke(t,.038,.114));
 }
 
-export function createEquipment(lab,packed=false,stowed=false) {
-  const kit=allocateEquipment(lab);
+export function createEquipment(lab,packed=false,stowed=false,plates) {
+  const kit=allocateEquipment(lab,plates);
   resetEquipment(kit,packed,stowed);
   return kit;
 }
@@ -89,7 +90,7 @@ export function resetEquipment(k,packed=false,stowed=false) {
   k.impacts.total=0;
   k.lit.fill(0); k.age.fill(10);
   for (const r of weapons) k.ammo[r.id]=r.capacity;
-  for (let i=0;i<k.x.length;i++) k.oldX[i]=k.x[i]=targets[i].x;
+  for (let i=0;i<k.x.length;i++) k.oldX[i]=k.x[i]=k.targets[i].x;
   resetCarry(k.carry,k.selected,packed && !stowed ? 1 : 0);
   Object.assign(k.previous,k.carry);
 }
@@ -154,13 +155,13 @@ function trace(k,w,yaw,pitch,index,
     parts,surfaces,blind=false) {
   const c=Math.cos(yaw),s=Math.sin(yaw),flat=Math.cos(pitch);
   const y=blind ? k.carry.blindY : focusHeight(w,k.carry.side),desired=k.sightOffset*k.carry.side;
-  const offset=blind ? 0 : k.opponent || k.enemies ? clearOffset(w.x,y,w.z,yaw,desired,parts,surfaces) : desired;
+  const offset=blind ? 0 : k.cover || k.opponent || k.enemies ? clearOffset(w.x,y,w.z,yaw,desired,parts,surfaces) : desired;
   const x=w.x+(blind?k.carry.blindX:c*offset),z=w.z+(blind?k.carry.blindZ:-s*offset);
   const dx=-s*flat,dy=-Math.sin(pitch),dz=-c*flat;
   const fleet=k.fleet;
   let d=obstruction(x,y,z,dx,dy,dz,42,parts,surfaces,fleet), hit=-1;
   for(let i=0;i<k.x.length;i++) {
-    const r=targets[i],rx=k.x[i]-x,ry=r.y-y,rz=r.z-z;
+    const r=k.targets[i],rx=k.x[i]-x,ry=r.y-y,rz=r.z-z;
     const along=rx*dx+ry*dy+rz*dz;
     if(along<.48 || along>d || rx*rx+ry*ry+rz*rz-along*along>.595**2) continue;
     d=along; hit=i;
@@ -168,13 +169,13 @@ function trace(k,w,yaw,pitch,index,
   // Dynamic targets share the reticle ray and the scenery checks.
   if(k.opponent) {
     const dist=runnerDistance(k.opponent,x,y,z,dx,dy,dz);
-    if(dist<d) { d=dist; hit=RUNNER; }
+    if(dist<d) { d=dist; hit=k.runnerBase; }
   }
   const rivals=k.enemies,allies=k.allies;
   if(rivals)for(let i=0;i<rivals.actors.length;i++){
     if(!rivals.health[i])continue;
     const distance=runnerDistance(rivals.actors[i],x,y,z,dx,dy,dz);
-    if(distance<d){d=distance;hit=RUNNER+i;}
+    if(distance<d){d=distance;hit=k.runnerBase+i;}
   }
   if(allies)for(let i=0;i<allies.actors.length;i++){
     if(!allies.health[i] || allies.actors[i]===w)continue;
@@ -234,7 +235,7 @@ export function advanceRocket(k,dt,parts,surfaces) {
       tag(k,Math.min(100,Math.ceil((3.25-distance)*48)),i);
   }
   for(let i=0;i<k.x.length;i++) {
-    const x=k.x[i]-k.toX,y=targets[i].y-k.toY,z=targets[i].z-k.toZ;
+    const x=k.x[i]-k.toX,y=k.targets[i].y-k.toY,z=k.targets[i].z-k.toZ;
     if(x*x+y*y+z*z<3.25**2 &&
       obstruction(k.toX,k.toY,k.toZ,x,y,z,1,parts,surfaces)>=.999) scoreHit(k,i);
   }
@@ -259,8 +260,8 @@ function fire(k,w,input,parts,surfaces,blind=false) {
     const radius=j ? .086 : 0;
     const hit=trace(k,w,yaw+Math.cos(angle)*radius,pitch+Math.sin(angle)*radius,j,parts,surfaces,blind);
     if(hit===FRIEND)continue;
-    if(hit>=RUNNER) {
-      if(id!==LAUNCHER) tag(k,shotDamage[id],hit-RUNNER);
+    if(hit>=k.runnerBase) {
+      if(id!==LAUNCHER) tag(k,shotDamage[id],hit-k.runnerBase);
     }
     else if(id!==LAUNCHER) {
       if(hit>=0) hitMask|=1<<hit;
@@ -379,8 +380,15 @@ export function advanceWeaponClock(k,dt){
   }
 }
 
+// The dive straightens at 21 m. Free the hands only after the last
+// riser has gone slack, then respect the weapon's ordinary draw rate.
+export const DIVE_END = 21;
+export function descentDraw(height, fill) {
+  return fill > 0 ? 0 : 1 - smooth(12,DIVE_END,height);
+}
+
 export function stepEquipment(k,w,input,dt,
-  parts,surfaces,reserves,handsBusy=false) {
+  parts,surfaces,reserves,handsBusy=false,drawLimit) {
   const a=k.carry;
   Object.assign(k.previous,a);
   k.damage=0;k.enemies?.damage.fill(0);
@@ -390,7 +398,7 @@ export function stepEquipment(k,w,input,dt,
   k.hitTime=Math.max(0,k.hitTime-dt);
   for(let i=0;i<k.x.length;i++) {
     k.oldX[i]=k.x[i];
-    k.x[i]=targets[i].x+targets[i].drift*Math.sin(k.time*1.32);
+    k.x[i]=k.targets[i].x+k.targets[i].drift*Math.sin(k.time*1.32);
     k.age[i]+=dt;
   }
   advanceRocket(k,dt,parts,surfaces);
@@ -416,7 +424,7 @@ export function stepEquipment(k,w,input,dt,
   a.peek=approach(a.peek,atWall && cover.aiming ? 1 : 0,dt*6);
   a.dash=approach(a.dash,cover?.dashing ? 1 : 0,dt*6);
   a.skid=approach(a.skid,cover?.skid ? 1 : 0,dt*6);
-  k.busy=handsBusy || needsHands(w) || (!!k.selected && !(atWall && cover.low) && closeToWall(w,k.selected,parts,surfaces));
+  k.busy=handsBusy || drawLimit===0 || needsHands(w) || (!!k.selected && !(atWall && cover.low) && closeToWall(w,k.selected,parts,surfaces));
   const allowed=!!k.selected && !k.holstered && !k.busy;
   if(!allowed || old!==k.selected)k.reload=0;
   if(old!==k.selected || (!allowed && !cover))k.request=0;
@@ -433,10 +441,10 @@ export function stepEquipment(k,w,input,dt,
   // Keep a tucked weapon down through that push and the rising reach.
   const receiving = w.run>.5 && a.draw<.1 &&
     ((w.impact===SOFT && w.impactTime<.19) || (w.rebound && w.verticalVelocity>=0));
-  const balancing = (receiving || w.y && (w.rollPrep || drop || w.edgeLeap && w.touchIn>.1)) &&
+  const balancing = drawLimit===undefined && (receiving || w.y && (w.rollPrep || drop || w.edgeLeap && w.touchIn>.1)) &&
     !input.focus && !input.fire && !input.held && !k.request && !k.reload && !input.reload && a.shotAge>.25;
   const drawing=allowed && !balancing && a.item===k.selected;
-  a.draw=approach(a.draw,drawing ? 1 : 0,dt*(k.busy ? 10 : drawing ? drawSpeed[a.item] : 6.5));
+  a.draw=approach(a.draw,drawing ? drawLimit ?? 1 : 0,dt*(k.busy ? 10 : drawing ? drawSpeed[a.item] : 6.5));
   k.cooldown=Math.max(0,k.cooldown-dt);
   a.flash=Math.max(0,a.flash-dt/.155);
   if(drawing && !k.reload && (!reserves || reserves[r.id]) && k.ammo[r.id]<r.capacity &&

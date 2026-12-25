@@ -717,13 +717,14 @@ function advanceWallRun(w, dt, vx, vz, nextFeet, surfaces) {
 
 // A timing cue only. Release still requires a fresh jump press.
 export function onUpswing(w) {
-  return w.action === SWING && w.swingRate > 2 && w.swingAngle > .16 && w.swingAngle < .76;
+  return w.action === SWING && w.swingRate * (SWING_RADIUS + w.ropeLength) > 2 * SWING_RADIUS &&
+    w.swingAngle > .16 && w.swingAngle < .76;
 }
 
 function swingStep(w, dt, drive, jump, drop, surfaces) {
   w.actionTime += dt;
   orient(w, w.moveSign < 0 ? Math.PI : 0, dt * 9);
-  const arm = SWING_RADIUS;
+  const arm = SWING_RADIUS + w.ropeLength;
   const gravity = 9.81 / arm;
   if (w.traversalVersion < 3) {
     // Pre-v3 input recordings relied on an assisted first swing.
@@ -734,21 +735,27 @@ function swingStep(w, dt, drive, jump, drop, surfaces) {
     const intent = Math.abs(drive) < 0.08 ? 0 : clamp(drive, -1, 1);
     w.swingPump += (intent - w.swingPump) * (1 - Math.exp(-16 * dt));
     const potential = gravity * (1 - Math.cos(w.swingAngle));
-    const energy = potential + 0.5 * w.swingRate ** 2;
+    const energy = (potential + 0.5 * w.swingRate ** 2) * (arm / SWING_RADIUS);
     const pump = 4 * w.swingPump * (w.swingPump * w.swingRate < 0 ? 1 : clamp((5.8 - energy) / 2.6));
     const drag = 0.36 + (1 - Math.abs(intent)) * (1.1 + 1.2 * clamp(1 - energy));
-    w.swingRate += dt * (pump - gravity * Math.sin(w.swingAngle) - drag * w.swingRate);
+    w.swingRate += dt * (pump * (SWING_RADIUS / arm) - gravity * Math.sin(w.swingAngle) - drag * w.swingRate);
     if (!intent && energy < 0.0005 && Math.abs(w.swingPump) < 0.01)
       w.swingAngle = w.swingRate = w.swingPump = 0;
   }
   w.swingAngle += w.swingRate * dt;
+  // The hands travel with the suspended grip. The body hangs another
+  // SWING_RADIUS below it, so the launch tangent uses the full radius.
+  if (w.ropeLength) {
+    w.poleZ = w.pivotZ + w.moveSign * w.ropeLength * Math.sin(w.swingAngle);
+    w.poleY = w.pivotY - w.ropeLength * Math.cos(w.swingAngle);
+  }
   const u = clamp(w.actionTime / 0.14),
     mix = u * u * (3 - 2 * u);
   w.x = w.poleX;
   // Carry the incoming tangent through the catch, then let the arc take over.
   const carry = w.actionTime * (1 - u) ** 2;
-  w.z = w.attachZ + (w.poleZ + w.moveSign * arm * Math.sin(w.swingAngle) - w.attachZ) * mix + w.catchVZ * carry;
-  const feet = w.attachY + (w.poleY - 0.86 - arm * Math.cos(w.swingAngle) - w.attachY) * mix + w.catchVY * carry;
+  w.z = w.attachZ + (w.poleZ + w.moveSign * SWING_RADIUS * Math.sin(w.swingAngle) - w.attachZ) * mix + w.catchVZ * carry;
+  const feet = w.attachY + (w.poleY - 0.86 - SWING_RADIUS * Math.cos(w.swingAngle) - w.attachY) * mix + w.catchVY * carry;
   w.groundY = groundAt(w.x, w.z, surfaces, true, 0, feet);
   w.y = Math.max(0.001, feet - w.groundY);
   w.verticalVelocity = arm * Math.sin(w.swingAngle) * w.swingRate;
@@ -764,10 +771,11 @@ function swingStep(w, dt, drive, jump, drop, surfaces) {
     // Release on this tick. A pull adds lift in proportion to momentum,
     // preserving the direction of travel even on the return swing.
     const lift = w.traversalVersion >= 6 ? clamp(1 + w.verticalVelocity) : 1;
-    const pull = clamp(w.swingRate / 1.55, -1, 1) * lift;
+    const rate = w.swingRate * (arm / SWING_RADIUS);
+    const pull = clamp(rate / 1.55, -1, 1) * lift;
     // A strong upswing can project the runner at sprint speed. Pumping
     // against the arc or releasing at the dead point gives no extra throw.
-    const driveOff = w.traversalVersion >= 6 ? clamp(w.verticalVelocity / 0.48) * clamp(Math.abs(w.swingRate) - 1) : 0;
+    const driveOff = w.traversalVersion >= 6 ? clamp(w.verticalVelocity / 0.48) * clamp(Math.abs(rate) - 1) : 0;
     const push = pull * (1.1 + 0.65 * Math.abs(Math.sin(w.swingAngle)) + driveOff * 1.23);
     const liftOff = 1.65 + driveOff * .58 * clamp(1 - Math.abs(w.swingAngle) / .5);
     launch(w, surfaces, 0, w.vz + w.moveSign * push, w.verticalVelocity + liftOff * Math.abs(pull));
@@ -843,7 +851,8 @@ export function stepTraversal(
       if (p.kind !== 'pole' || Math.abs(w.x - p.x) > p.w / 2 - 0.42 || Math.abs(w.vz) < 1.5) continue;
       // During release the old grip is locked out. A different bar is
       // eligible as soon as the hands physically come within reach.
-      if (w.gripLock && p.z === w.poleZ && p.y + p.h / 2 === w.poleY) continue;
+      if (w.gripLock && (p.ropeLength ? p.pivotZ === w.pivotZ && p.pivotY === w.pivotY :
+          p.z === w.poleZ && p.y + p.h / 2 === w.poleY)) continue;
       const rise = p.y + p.h / 2 - feet,
         ahead = (p.z - w.z) * Math.sign(w.vz);
       // On a transfer, start reaching in flight. Only aim at a bar in the
@@ -868,13 +877,22 @@ export function stepTraversal(
       w.poleZ = p.z;
       w.poleY = p.y + p.h / 2;
       w.poleRadius = p.h / 2;
-      w.swingAngle = -Math.atan2(ahead, rise - 0.86);
+      w.ropeLength = p.ropeLength || 0;
+      if (w.ropeLength) {
+        // The suspended handle starts at its current angle. Starting
+        // at the incoming body angle would teleport both hand targets.
+        w.pivotY = p.pivotY;
+        w.pivotZ = p.pivotZ;
+        w.swingAngle = Math.atan2((p.z-p.pivotZ)*w.moveSign,p.pivotY-w.poleY);
+      } else w.swingAngle = -Math.atan2(ahead, rise - 0.86);
       w.swingPump = 0;
       // Preserve approach momentum within the same safe arc on a fast or steep grab.
+      const arm = SWING_RADIUS + w.ropeLength;
       const potential = (9.81 / SWING_RADIUS) * (1 - Math.cos(w.swingAngle));
+      const approach = w.ropeLength ? Math.abs(w.vz) / arm : Math.abs(w.vz) * .68;
       w.swingRate = w.traversalVersion < 3
         ? clamp(w.speed * 0.68, 2.75, 3.6)
-        : Math.min(Math.abs(w.vz) * 0.68, Math.sqrt(Math.max(0, 2 * (6.35 - potential))));
+        : Math.min(approach, Math.sqrt(Math.max(0, 2 * (6.35 - potential) * (SWING_RADIUS / arm))));
       w.jumpTime = JUMP_END;
       w.weight = 0;
       return true;

@@ -143,6 +143,11 @@ kbd { color:var(--gold); font:700 13px "Helvetica Neue",Arial,sans-serif; margin
 #movement-recorder a { color:var(--gold); text-decoration:none; padding:6px }
 #movement-recorder button { padding-inline:10px; background:#315075 }
 #movement-recorder button:hover { background:#45688e }
+.arm-replay :is(header,footer,#stick,#lesson,#gear) { display:none !important }
+.arm-replay #movement-recorder { inset:auto auto max(10px,env(safe-area-inset-bottom)) 50%; transform:translateX(-50%); width:max-content }
+.arm-replay #pace[aria-pressed=true] { background:var(--gold) }
+#review-angles { position:fixed; inset:0; pointer-events:none; display:grid; grid-template:1fr 1fr / 1fr 1fr; place-items:start }
+#review-angles span { margin:12px; padding:5px 10px; border-radius:5px; background:var(--plate); font-size:12px }
 body:has(#yard-time:not([hidden])) #movement-recorder { top:calc(var(--pad) + 165px) }
 @media(max-width:810px) {
   #movement-recorder { font-size:11px; top:calc(var(--pad) + 94px); gap:2px; flex-wrap:wrap; max-width:calc(100% - 2*var(--pad)) }
@@ -254,4 +259,18 @@ body:has(#bindings:not([hidden])) #world-map,.split #world-map {display:none}
 }
 @media (max-height:460px) {
   #world-map {display:none}
+}
+
+:is(#climb-layout,#passage-stage) { position:fixed; right:var(--pad); top:calc(var(--pad) + 56px);
+  display:flex; align-items:center; gap:9px; border-radius:8px; background:var(--plate);
+  border:1px solid #deefff36; padding:5px 6px 5px 12px; font-size:13px }
+:is(#climb-layout,#passage-stage) select { font:inherit; color:white; padding:5px; background:#2c4a70;
+  border:1px solid #a0c7ea60; border-radius:5px; cursor:pointer }
+@media(max-width:810px) {
+  :is(#climb-layout,#passage-stage) { top:calc(var(--pad) + 50px); font-size:11px; padding:3px 4px 3px 8px }
+}
+@media(max-width:600px) {
+  body:has(#climb-layout,#passage-stage) .heading a { display:none }
+  body:has(#climb-layout,#passage-stage) .heading select { width:116px }
+  body:has(#climb-layout,#passage-stage) #lesson { bottom:calc(106px + env(safe-area-inset-bottom)) }
 }

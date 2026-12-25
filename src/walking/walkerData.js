@@ -86,6 +86,9 @@ const traversalState = {
   poleZ: 0,
   poleY: 0,
   poleRadius: 0,
+  ropeLength: 0,
+  pivotY: 0,
+  pivotZ: 0,
   impact: 0,
   impactTime: 0,
   impactDuration: 0,
@@ -126,7 +129,11 @@ const jumpState = {
 export function createWalker(yaw = 0.63, options) {
   return { ...vaultState, ...traversalState, ...footworkState, ...jumpState, x: 0, z: 0, yaw, crouch: 0, slide: 0, slideRemaining: 0, crouchDown: 0, slideHeld: 0,
     vx: 0, vz: 0, leftStep: 0, rightStep: 0, backStep: 0, lookYaw: 0, speed: 0, phase: 0.33, weight: 0, jog: 0, run: 0,
-    adventureMoves: Number(options?.profile === 'adventure'),
+    adventureMoves: Number(options?.profile === 'adventure' || options?.profile === 'explorer'),
+    explorerMoves: Number(options?.profile === 'explorer'),
+    passage: 0, passageMix: 0, passageDir: 0, passageMotion: 0, passageTurn: 0, passageBrake: 0,
+    holdId: -1, nextHold: -1, aimHold: -1, transfer: 0, leadHand: 0,
+    longReach: 0, reachX: 0, reachY: 0, reachHand: 0,
     autoHurdle: Number(options?.autoHurdle ?? false), cameraSprint: 0, followingSprint: 0, cornerStride: 0,
     bodyClearance: 0, forwardMantle: 0, queuedLedgeY: 0, slideQueued: 0, slideJumpBuffer: 0, groundY: 0, y: 0, verticalVelocity: 0, stepJumpX: 0, stepJumpZ: 0, stepJumpTop: 0, climbJumpQueued: 0, edgeGrace: 0, jumpTime: JUMP_END, jumpOriginY: 0, leap: 0, flightPhaseRate: 0 };
 }

@@ -44,6 +44,9 @@ On touchscreens, use the virtual stick and the action buttons. See [gamepad cont
 | Practice | Open locally | Guide |
 | --- | --- | --- |
 | Movement and animation | [Practice floor](http://127.0.0.1:5190/) | [Walking Studio](#walking-studio) |
+| Connected Explorer course and two summit routes | [Cliffside Ruins](http://127.0.0.1:5190/?start=ruins) | [Route and checkpoints](#cliffside-ruins) |
+| Handholds and footwork | [Climbing Studio](http://127.0.0.1:5190/?start=climbing) | [Climbing controls](#climbing-studio) |
+| Squeezing, ledge walking, crawling, ducking and downhill slides | [Passages](http://127.0.0.1:5190/?start=passages) | [Passages controls](#passages) |
 | Parkour and replays | [Rooftops](http://127.0.0.1:5190/parkour/) | [Rooftop run](#breakwater-rooftop-run) |
 | Driving | [Cars](http://127.0.0.1:5190/?start=cars) | [Car controls](#drive-and-climb-the-cars) |
 | Flying | [Airfield](http://127.0.0.1:5190/?start=world&spawn=airfield) | [Flight practice](#flight-practice) |
@@ -85,11 +88,60 @@ For a separate visibility check, run `node tools/view-distance.mjs --range`. The
 
 ## Movement profiles
 
-**Shooter** is the default for the practice floor, city, combat and driving. Press **Space** to jump, vault through a window or mantle a reachable ledge. Once you catch the lip, the pull-up finishes even if you release the keys. Keep moving to carry speed onto the deck.
+**Shooter** is the default for the practice floor, city, weapon range and driving. Press **Space** to jump, vault through a window or mantle a reachable ledge. Once you catch the lip, the pull-up finishes even if you release the keys. Keep moving to carry speed onto the deck.
 
 Unmarked solids can be climbed too. Face an exposed edge and tap **Space** from a stop or on approach. The character needs a reachable grip, headroom and space to plant both feet. On stairs, approach the lower half of the flight from either side. If a step is too high, move downhill a few steps and try again.
 
-**Adventure** drills and [Rooftops](http://127.0.0.1:5190/parkour/) add wall runs, wall kicks, hanging, shimmying, ledge transfers and bar swings. Choose an activity under **Adventure** in the drill menu. Equipping or stowing a weapon keeps the current profile. To compare the two profiles on a shared route, add `&profile=adventure` to a drill link. Choosing another drill restores its usual profile.
+**Adventure** drills and [Rooftops](http://127.0.0.1:5190/parkour/) add wall runs, wall kicks, hanging, shimmying, ledge transfers and bar swings. Choose an activity under **Adventure** in the drill menu. Equipping or stowing a weapon keeps the current profile. To try Adventure on a Shooter route, add `&profile=adventure` to a drill link. Choosing another drill restores its usual profile.
+
+**Explorer** adds directional climbing and contextual movement to Adventure. Choose **Explorer → Cliffside Ruins** for the connected course, or practice individual moves in **Climbing Studio** and **Passages**. Other Walking Studio scenes can opt in with `&profile=explorer`. Level authors mark the handholds or passage sections that enable the extra moves.
+
+**Cover** adds wall movement, peeking, blind fire and dashes to Shooter. Choose **Cover → Cover sandbox** to practice solo, **Rival duel** for one opponent or **Squad · 1v3** for three.
+
+### Cover sandbox
+
+[Open the solo range](http://127.0.0.1:5190/?start=cover) with all five weapons. Try to light all six targets from cover. You can keep practicing after the last hit.
+
+1. Tap **E** at spawn. Hold **right mouse** to peek over the teal block and left-click to fire. Release aim to duck. Left-click while tucked to blind-fire.
+2. Hold **E** with the mint marker on the blue block. Aim to step around its left end. Release aim and press **V** to switch ends and reach the target down the right lane. Switch back to the left and dash to the far teal block.
+3. Use **A/D** to shuffle. At a gold turn arrow, press **W** to round the corner. Tap **E** to detach or hold **Space** to climb. Use **Reset** or **Backspace** to return to the start and clear all hits.
+
+On a controller, use **B / Circle** for cover and the triggers to aim and fire. On touch, tap **Take cover**, then hold the same button to dash. With the server running, use `npm run test:cover` to check all three input methods.
+
+### Cliffside Ruins
+
+[Start at the Sun gate](http://127.0.0.1:5190/?start=ruins) and follow the gold arrows.
+
+1. Hold **W** to squeeze through the gate, sidle along the cliff, crawl, duck and slide. Steer with **A / D** and brake with **S** on the slope.
+2. Hold **Shift + W** and tap **Space** on the gold stripe to catch the rope swing. Tap **Space** again on the forward upswing when the prompt lights up. Use **W / S** to build momentum if you stop swinging.
+3. Keep sprinting and tap **Space** at the next stripe to jump the broken bridge.
+4. Line up with the orange holds and press **Space** to grab. Hold **W + Space** to climb. At the third orange hold, continue up for the two gold jumps, or switch to **D + Space** to traverse the teal holds around the corner. Switch back to **W + Space** when your feet find support. Release **W** as you pull up.
+
+Falls return you to the last checkpoint. **R** restarts from the selected start. Use **Start at** to practice the [galleries](http://127.0.0.1:5190/?start=ruins&stage=tunnel), [rope swing](http://127.0.0.1:5190/?start=ruins&stage=rope), [broken bridge](http://127.0.0.1:5190/?start=ruins&stage=gap) or [summit climb](http://127.0.0.1:5190/?start=ruins&stage=tower).
+
+### Climbing Studio
+
+[Play the standard wall](http://127.0.0.1:5190/?start=climbing) · [Try Max gap](http://127.0.0.1:5190/?start=climbing&wall=max) · [Compare two rigs on Long reach](http://127.0.0.1:5190/walking/?start=climbing&wall=reach&compare=1)
+
+1. Walk to the orange holds and tap **Space** to grab. Steer with **W A S D** to test a reach. The character reaches with one hand and the next available grip lights up. Change direction before committing to try a different grip.
+2. Tap **Space** while steering to move once, or hold it to keep climbing. Use **W** to climb and **S** to descend. At the third orange hold, choose a route.
+   - **Gold** — Keep holding **W + Space** to jump the gap, catch with one hand and pull up.
+   - **Teal** — Hold **D + Space** to traverse right. Keep going around the corner until the feet find support. Switch to **W + Space** to finish. **A** takes you back around the corner.
+3. Release **W** as you pull onto the roof. Press **C** to drop during a climb or **R** to retry the drill.
+
+On a controller, steer with the left stick and climb with **A / ×**. On touchscreens, use the stick and **Climb**, then tap the summit message to retry. Try **½ speed**, **Compare NPC** or a right-drag to inspect the hands and feet.
+
+Use **Wall** to switch between **Compact**, **Standard**, **Long reach** and **Max gap**. On Max gap, grab the first hold and hold **W** alone to see the arm fully extend while the toes brace against the wall. Add **Space** to jump the full 1.08 m between grips on the gold route. The teal route tests the 0.84 m sideways limit and a free hang around the corner. Both routes finish on the 9.91 m roof. All layouts use handholds only.
+
+### Passages
+
+[Start the course](http://127.0.0.1:5190/?start=passages) and hold **W** or push the stick forward. The runner turns sideways through the gap, walks the ledge with their back against the wall, crawls through the tunnel, ducks under a low roof and slides down the ramp.
+
+- In the first four sections, release movement to stop or press **S** to back out. The posture changes automatically at each opening.
+- On the ramp, steer with **A/D** and hold **S** to brake. On a stick, steer sideways and pull back to brake.
+- Choose **Start at** to practice a section. **R** returns you to the selected start. Right-drag to orbit. The near wall fades so you can see the contacts.
+
+[Cliff ledge](http://127.0.0.1:5190/?start=passages&stage=ledge) · [Crawl](http://127.0.0.1:5190/?start=passages&stage=crawl) · [Duck](http://127.0.0.1:5190/?start=passages&stage=duck) · [Downhill](http://127.0.0.1:5190/?start=passages&stage=slide)
 
 ## City block
 
@@ -218,6 +270,12 @@ Try [Ladder](http://127.0.0.1:5190/?start=ladder) or [High wall](http://127.0.0.
 On a gamepad, push forward, hold **A / ×** and release the stick once attached. At the top, move right from the ladder or left from the wall to cross the walkway. Press **R** to retry, or **Backspace** with gear enabled. [Compare both rigs](http://127.0.0.1:5190/?start=ladder&compare=1) in Orbit view to see successive grips, foot placements and the short step onto the ladder cap.
 
 In [High wall comparison](http://127.0.0.1:5190/?start=high-wall&compare=1), switch to **Orbit** and drag to a three-quarter view. Watch each finger grip and the opposite shoe stay on a panel seam as the body rises. Both hands move onto the rim before the runner brings the lead knee over.
+
+In [Bridge climb](http://127.0.0.1:5190/?start=bridge), walk under the bridge with **W**. Hold **Space** at the wall and release **W**. The runner moves sideways to the nearest clear lane and pulls onto the 7.5 m platform. Approach a little left of center to take the other side. Pull back to jump away. Press **R** to retry.
+
+In [Armed drop](http://127.0.0.1:5190/?start=armed-drop), press **2** for the rifle. Watch the weight shift between planted feet. Hold **right mouse** or **Q** to steady the stance, then release. Run off the gold edge with **Shift + W**. The runner stows the weapon for the dive, starts drawing at 21 m and braces for impact. **Backspace** resets the drill. This practice drop allows a hard landing. In [equipped aircraft](http://127.0.0.1:5190/?start=aerobatics&gear=1), deploy the parachute early to survive. The risers take both hands until they go slack.
+
+With the dev server running, use `node tools/bridge-review.mjs` to record [Bridge climb](artifacts/bridge/bridge.mp4) and [Armed drop](artifacts/bridge/armed-drop.mp4). Each video shows live gameplay followed by the saved take at half speed from four angles. The command needs Chrome and FFmpeg and prints local replay links. To capture your own take, [start recording](http://127.0.0.1:5190/?start=bridge&review=arms&record=1), press **K** to save the last ten seconds, then open **Replay**. Use **Pause** to inspect contact and **½ speed** to change the playback rate.
 
 [Play Momentum run](http://127.0.0.1:5190/?start=momentum)
 
@@ -449,7 +507,7 @@ Try the [ledge drill](http://127.0.0.1:5190/?start=hang). Run `node tools/yard-v
 
 Select a drill in the [studio](http://127.0.0.1:5190/?start=lower&compare=1). Try [a corner shimmy](http://127.0.0.1:5190/?start=lower), [opposite wall kicks](http://127.0.0.1:5190/?start=wall), [a bar swing](http://127.0.0.1:5190/?start=swing), [a precision landing](http://127.0.0.1:5190/?start=precision) and [a slow safety vault](http://127.0.0.1:5190/?start=safety). The roll, shoulder and high-drop drills show different impact responses. Use **Compare NPC**, **Orbit** and **½ speed** for close inspection.
 
-Shooter and Adventure share the same fixed-step locomotion and collision code. Adventure adds probes for axis-aligned deck faces, exterior ledge shimmies, inside wall runs and horizontal bars across the travel lane. The controller builds special poses procedurally over the licensed locomotion captures. [Reusable controller guide](.agents/skills/parkour-character-controller/SKILL.md)
+Shooter, Cover, Adventure and Explorer share the same fixed-step locomotion and collision code. [Cover](src/walking/cover.js) uses the exposed faces of static blocks for shuffles, turns and dashes. Adventure adds probes for axis-aligned deck faces, exterior ledge shimmies, inside wall runs and horizontal bars across the travel lane. Explorer adds a [wall recipe](src/walking/climbingWall.js) and a [controller for moving between holds](src/walking/explorer.js). The controller builds special poses procedurally over the licensed locomotion captures. [Reusable controller guide](.agents/skills/parkour-character-controller/SKILL.md)
 
 With the server running, Chrome installed and FFmpeg available for video output, run the following from the project root.
 
@@ -523,6 +581,12 @@ npm run preview
 Open [the preview](http://127.0.0.1:5190/). To host the production build, serve the contents of `dist/` at the web root so the absolute asset paths resolve.
 
 With either server running, use `npm run test:browser` to check traversal, doors, shots, camera clearance, driving, exits, car jumps and all three flight drills in Chrome. Inspect the screenshots in `artifacts/playtest/`, `artifacts/doors/`, `artifacts/studio-cars/` and `artifacts/flight/`.
+
+Run `npm run test:ruins` for a keyboard run through Cliffside Ruins, a missed crossing, both summit routes, mouse orbit and touch controls. Use `REVIEW=arms SHOTS=artifacts/ruins/review npm run test:ruins` on the dev server for synchronized front, side, overhead and gameplay views.
+
+Run `npm run test:climbing` against the running server to check both routes, camera orbit, rig comparison, a drop, touch input and a simulated gamepad. Inspect `artifacts/climbing/` and `artifacts/parkour/pad-explorer-*.png`.
+
+Run `npm run test:passages` for the five-section route, reversing, orbiting, steering, braking, retrying and touch controls. Use `SHOTS=artifacts/passages node tools/yard-video.mjs passages passages-detail` to record an uninterrupted run and a closer take with pauses, braking and a change of direction. Inspect the screenshots and video in `artifacts/passages/`.
 
 Run `node tools/pose-review.mjs` with Chrome and FFmpeg installed to record `artifacts/walking/poses/review.mp4`. The recording shows the standing weight shift and glances, a [high drop](http://127.0.0.1:5190/?start=hard), a [trampoline jump](http://127.0.0.1:5190/?start=trampolines), a [precision landing](http://127.0.0.1:5190/?start=precision) and an [aircraft bailout](http://127.0.0.1:5190/?start=aerobatics) through parachute deployment.
 

@@ -209,6 +209,15 @@ const link = { kind: 'walkway', x: (bridgeStart+bridgeEnd)/2, y: ladder.h-.24, z
   w: bridgeEnd-bridgeStart, h: .24, d: ladder.d };
 export const climbParts = [ladder, link, highWall];
 
+// The middle lane ends under a walkable span. Both shoulders of the
+// tower have enough exposed lip for the same two-handed pull-up.
+const tower = { ...highWall, x:-324, z:-5, w:7.2, d:4, h:7.5 };
+const span = { kind:'walkway', x:tower.x, z:tower.z+tower.d/2+6,
+  y:tower.h-.27, w:3.1, d:12, h:.27 };
+export const bridgeParts = [tower, span,
+  { kind:'wall', x:span.x, z:span.z+span.d/2+.8, y:0, w:span.w, d:1.6, h:tower.h }];
+const dropDeck = deck(-358, 6, -5, 3, 38);
+
 export const drills = {
   footwork: { name: 'Footwork', x: -42, y: 0, z: 12, hint: 'Sprint and release to brake. Hold Q to strafe. Drag to pivot.' },
   rebound: { name: 'Linked jumps', x: 112, y: 1.8, z: 2, hint: 'Hold Shift + W. Tap Space at the stripe, then again on the way down or on landing.' },
@@ -240,6 +249,10 @@ export const drills = {
   },
   ladder: { name: 'Ladder', x: ladder.x, y: 0, z: ladder.z+ladder.d/2+3.8, hint: 'Walk to the ladder and hold Space.' },
   'high-wall': { name: 'High wall', x: highWall.x, y: 0, z: highWall.z+highWall.d/2+3.8, hint: 'Walk to the blue wall and hold Space.' },
+  bridge: { name:'Bridge climb', x:tower.x+.16, y:0, z:tower.z+tower.d/2+3.8,
+    hint:'Walk under the bridge and hold Space at the wall.' },
+  'armed-drop': { name:'Armed drop', x:dropDeck.x, y:dropDeck.frontY, z:2,
+    hint:'Hold Q to aim. Release and run off the gold edge to practise drawing in free fall.' },
   corner: { name: 'Inside wall run', x: turnX, y: turnBase, z: 2,
     hint: 'Hold W through the turn · Jump at the gold stripe' },
   ledges: { name: 'Ledge jumps', x: ascentX, y: yardHeight, z: ascentLedges[0].front,
@@ -342,13 +355,14 @@ export const practiceSurfaces = [
 ];
 addWallLine(practiceSurfaces, drills.walls.x, wallLip, drills.walls.y);
 practiceSurfaces.push(...gardenDecks, ...yardSurfaces, entryWall, ...ascentSurfaces, turnStart, turnWall, turnExit, ...turnLips);
+practiceSurfaces.push(dropDeck);
 export const practiceParts = [];
 crossbar(practiceParts, 64, 4.68, 2.6, 'pole');
 crossbar(practiceParts, 72, 3.2, 0, 'rail');
 addSwings(practiceParts, drills.chain.x, chainLip, drills.chain.y);
 practiceParts.push(...gardenBeds, ...gardenTrunks, ...yardParts);
 practiceParts.push(...momentumGate);
-practiceParts.push(...climbParts);
+practiceParts.push(...climbParts, ...bridgeParts);
 
 export const moveNames = ['Gap', 'Vault', 'Slide', 'Balance', 'Wall run', 'Swing', 'Climb', 'Drop', 'Finish'];
 export const cues = [

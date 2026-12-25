@@ -324,14 +324,24 @@ function clearLanding(w, dx, dz, distance, course, surfaces,
 // Sweep the entry to the shifted grip as well as the crossing and both
 // shoe placements. A nearby post must still block the gathering step.
 export function clearAscent(w, p, nx, nz, x, z,
-  depth, feet, course, surfaces) {
+  depth, feet, course, surfaces, traverseRise = 0) {
   const gx = x - nx * CLIMB_STANDOFF, gz = z - nz * CLIMB_STANDOFF;
   const distance = Math.hypot(gx - w.x, gz - w.z);
   const dx = (gx - w.x) / Math.max(distance, 1e-8), dz = (gz - w.z) / Math.max(distance, 1e-8);
   for (const part of course) {
     if (p.kind === 'tread' && clearUnderLip(w,part,p,nx)) continue;
-    if (part !== p.platform && part.y < p.frontY + STANDING_HEIGHT + BOUND_HEIGHT && part.y + part.h > feet &&
-        !withinRoof(part,p.platform) && crossesPart(w.x, w.z, dx, dz, distance, part)) return false;
+    if (part === p.platform || part.y + part.h <= feet || withinRoof(part,p.platform)) continue;
+    if (traverseRise) {
+      // The normal gather finishes before the lateral motion. Sweep a
+      // padded strip covering both distances below the bridge. clearLanding
+      // still sweeps the full height at the destination and across the lip.
+      if (part.y >= feet + traverseRise + STANDING_HEIGHT + .12) continue;
+      const normal = (gx-w.x)*nx + (gz-w.z)*nz, side = (gx-w.x)*nz - (gz-w.z)*nx;
+      const direction = Math.sign(side);
+      if (partHit(part,w.x+nx*normal/2,part.y,w.z+nz*normal/2,nz*direction,0,-nx*direction,
+        RADIUS+Math.abs(normal)/2,0) <= Math.abs(side)) return false;
+    } else if (part.y < p.frontY + STANDING_HEIGHT + BOUND_HEIGHT &&
+        crossesPart(w.x, w.z, dx, dz, distance, part)) return false;
   }
   return clearGroundPath(w.x, w.z, dx, dz, distance, feet + .21, surfaces, p) &&
     clearGroundPath(gx, gz, nx, nz, CLIMB_STANDOFF, feet + .21, surfaces, p) &&

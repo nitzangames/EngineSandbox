@@ -26,9 +26,34 @@ export const perimeter = [
   part(0,-15.5,24.8,.42,3.4,'wall'),part(0,15.5,24.8,.42,3.4,'wall'),
   part(-12.2,0,.4,30.6,3.4,'wall'),part(12.2,0,.4,30.6,3.4,'wall')
 ];
-export const duelParts=[...barriers,...perimeter];
-// Retract the boom even after its endpoint crosses the far face.
-export const cameraSolids=[...duelDecks,...duelParts.map(p=>deck(p.x-yardX,p.z,p.w,p.d,p.h))];
+// Keep the camera indices in mesh order, including the perimeter. Only the
+// interior blocks are available as dash destinations.
+function arena(decks,obstacles,targets) {
+  const parts=[...obstacles,...perimeter];
+  const solids=[...decks,...parts.map(p=>deck(p.x-yardX,p.z,p.w,p.d,p.h))];
+  return {decks,obstacles,parts,solids,targets};
+}
+export const duelArena=arena(duelDecks,barriers);
+export const duelParts=duelArena.parts;
+export const cameraSolids=duelArena.solids;
+
+export const coverSpawn={x:yardX,z:7.6,y:0,name:'Cover sandbox',hint:''};
+// The first stance is one step from a corner. Looking straight ahead
+// offers a low → high → low dash line with a clear firing lane on the left.
+const plate=(x,y,z,drift=0)=>({x:yardX+x,y,z,drift});
+export const coverArena=arena([
+  deck(-.95,4.7,2.86,1.6,1.39),
+  deck(3.1,-1.7,2.6,2.4,1.92),
+  deck(.5,-8.6,3.8,1.6,1.39),
+  deck(-4.6,-1.3,2.6,2.4,1.92),
+  deck(-7.4,6.2,2.6,2.6,1.92),
+  deck(7.4,6.2,3.4,1.6,1.39),
+  deck(-7.4,-8.4,3.4,1.6,1.39),
+  deck(7.4,-8.4,2.6,2.6,1.92)
+],[],[
+  plate(.75,1.55,-4.2),plate(-4.6,3.05,-11,.52),plate(5.65,1.55,-6.4),
+  plate(-8.5,1.6,-12.7,.64),plate(2.67,1.55,-13),plate(8.5,3.05,-13,.72)
+]);
 export const patrolX=[yardX+.75,yardX+6.6,yardX+7.6,yardX-1.6,yardX-2.5];
 export const patrolZ=[-6.5,-8.7,-4,-3.1,-7.5];
 

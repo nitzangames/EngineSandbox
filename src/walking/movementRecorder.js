@@ -4,6 +4,7 @@ export async function studioRecorder(entry) {
   const url=new URL(location.href);
   const drill=entry && /^[a-z0-9-]{1,48}$/.test(entry)?entry:'';
   const replay=url.searchParams.get('replay');
+  const review=url.searchParams.get('review')==='arms';
   const panel=document.createElement('section');
   panel.id='movement-recorder';
   panel.hidden=true;
@@ -77,6 +78,18 @@ export async function studioRecorder(entry) {
     panel.hidden=false;
     const drillSelect=document.querySelector('#drill');
     drillSelect.disabled=true;
+    if(review){
+      document.body.classList.add('arm-replay');
+      panel.insertBefore(document.getElementById('pace'),stopButton);
+      const captions=document.createElement('div');
+      captions.id='review-angles';
+      for(const name of ['Gameplay',drill==='bridge'?'Front · cutaway':'Front','Side','Above']){
+        const angle=document.createElement('span');
+        angle.textContent=name;
+        captions.append(angle);
+      }
+      document.body.append(captions);
+    }
     saveButton.textContent='Pause';
     saveButton.onclick=()=>{
       if(frame===take.count)frame=0;
@@ -103,7 +116,8 @@ export async function studioRecorder(entry) {
         if(kit)Object.assign(kit.previous,kit.carry);
       }
       if(frame%6===0 || frame===take.count-1)
-        label.textContent='Replay · '+c.speed[frame].toFixed(1)+' m/s';
+        label.textContent=review ? (frame/take.hz).toFixed(1)+' / '+(take.count/take.hz).toFixed(1)+' s' :
+          'Replay · '+c.speed[frame].toFixed(1)+' m/s';
       if(++frame===take.count){paused=true;saveButton.textContent='Restart';}
     }
     return take.columns;
@@ -111,6 +125,7 @@ export async function studioRecorder(entry) {
   return {
     get trace(){return trace;},
     get replay(){return !!take;},
+    get paused(){return paused;},
     get frame(){return Math.max(0,frame-1);},
     playback,save,
     key(code){

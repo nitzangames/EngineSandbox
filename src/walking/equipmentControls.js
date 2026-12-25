@@ -1,7 +1,7 @@
 import { equipmentInput, clearEquipmentInput } from './equipmentData.js';
 import { DASH_HOLD } from './cover.js';
 import { Pad } from '../gamepad.js';
-import { focusPitch, atRack, stepEquipment, weapons, targets, labDeck } from './equipment.js';
+import { focusPitch, atRack, stepEquipment, weapons, labDeck } from './equipment.js';
 import { STEP } from './controller.js';
 import { soundBank, DRAW, BOOM, HIT, HURT } from './weaponSound.js';
 
@@ -9,6 +9,9 @@ export function equipmentControls(canvas,k,w,pad,
   parts,surfaces,icons,following,follow,reset,takeCover,
   sprintSteering,driving=()=>false) {
   document.body.classList.add('equipped');
+  const targets=k.targets;
+  const practice=!!k.cover && targets.length>0;
+  if(practice)document.body.classList.add('cover-practice');
   const hud=document.createElement('aside');
   hud.id='gear';
   hud.innerHTML=`
@@ -69,7 +72,18 @@ export function equipmentControls(canvas,k,w,pad,
     return slot;
   });
   const slotKeys=slots.map(b=>b.querySelector('kbd'));
-  get('range-score').hidden=!k.lab;
+  const scoreboard=get('range-score');
+  scoreboard.hidden=!targets.length;
+  const title=scoreboard.querySelector('strong');
+  const tip=document.getElementById('lesson');
+  if(practice){
+    points.hidden=true;
+    const restart=document.createElement('button');
+    restart.textContent='Reset';
+    restart.title='Restart cover practice (Backspace)';
+    restart.onclick=reset;
+    scoreboard.append(restart);
+  }
   const touch=matchMedia('(pointer: coarse)'), audio=soundBank(w);
   window.addEventListener('keydown',audio.unlock,{once:true});
   window.addEventListener('pointerdown',audio.unlock,{once:true});
@@ -203,11 +217,11 @@ export function equipmentControls(canvas,k,w,pad,
     if(k.cover && k.cover.active>=0 && !k.cover.approach)return input.focus;
     return drawn() && (input.focus || input.held || input.fire || k.request>0);
   }
-  function step(yaw,elevation,handsBusy=false) {
+  function step(yaw,elevation,handsBusy=false,drawLimit) {
     turnRequested=false;
     input.yaw=yaw; input.pitch=focusPitch(elevation);
     const shots=k.shots, selected=k.selected, hits=k.hits, blast=k.blast;
-    stepEquipment(k,w,input,STEP,parts,surfaces,undefined,handsBusy);
+    stepEquipment(k,w,input,STEP,parts,surfaces,undefined,handsBusy,drawLimit);
     input.take=input.toggle=input.fire=input.reload=input.swap=false;input.slot=0;
     if(selected!==k.selected)audio.play(DRAW,.25);
     if(k.holstered) sticky=false;
@@ -261,9 +275,10 @@ export function equipmentControls(canvas,k,w,pad,
     hud.classList.toggle('ready',drawn());
     reticle.classList.toggle('locked',k.target>=0);
     reticle.classList.toggle('hit',k.hitTime>0);
-    if(k.lab){
+    if(targets.length){
       label(score,k.cleared+' / '+targets.length);
-      label(points,k.score.toString().padStart(4,'0'));
+      if(practice)label(title,k.cleared===targets.length?'Range clear':'Targets');
+      else label(points,k.score.toString().padStart(4,'0'));
     }
     const selected=(k.selected || 1)-1;
     for(let i=0;i<slots.length;i++) {
@@ -287,6 +302,20 @@ export function equipmentControls(canvas,k,w,pad,
     }
     let prompt='';
     const cover=k.cover;
+    if(practice){
+      let hint='';
+      if(!inspecting && !comparison && !cover.aiming && !cover.approach && !cover.turn && !cover.leaving && !k.busy && !k.holstered){
+        if(cover.active<0)hint='Peek over teal blocks and around blue ones';
+        else if(!k.shots)hint=gamepad ? l.strafe+' to peek  ·  '+l.fire+' while tucked to blind-fire' :
+          mobile?'Aim to peek  ·  Fire while tucked to blind-fire':'Hold right mouse to peek  ·  Left-click while tucked to blind-fire';
+        else if(!cover.low)hint=gamepad?'Push the stick sideways to change ends':
+          mobile?'Move along the wall to change ends':'Press V to switch ends of the wall';
+        else hint=gamepad?'Left stick to shuffle  ·  '+l.jump+' to climb':
+          mobile?'Move along the wall or jump to climb':'A / D to shuffle  ·  Space to climb';
+      }
+      tip.hidden=!hint;
+      label(tip,hint);
+    }
     if(cover && cover.near>=0){
       const key=mobile?'':(gamepad?l.lower:'E')+'   ';
       if(cover.active<0)prompt=key+'Take cover';
@@ -312,7 +341,7 @@ export function equipmentControls(canvas,k,w,pad,
       'Hold right mouse to aim   ·   Left click to fire   ·   R to reload';
     label(pick,prompt);
     if(pick.hidden===!!prompt)pick.hidden=!prompt;
-    pick.classList.toggle('take',k.near || k.cleared===targets.length || !!cover && cover.near>=0);
+    pick.classList.toggle('take',k.near || k.lab && k.cleared===targets.length || !!cover && cover.near>=0);
     pick.classList.toggle('in-cover',!!cover && cover.active>=0);
   }
   return {audio,key,cycle,focused:()=>input.focus,startFocus,clear,prepare,step,render,destination,blindSight,cornerCue,turnRequested:()=>turnRequested,holdingCover:()=>coverPointer!==-1,swapping:()=>input.swap,enemyShot:(gun,rival)=>audio.shot(gun,rival,input.yaw),hurt:()=>audio.play(HURT,.39),aiming:()=>mouse,stop:()=>{mouse=held=false;}};

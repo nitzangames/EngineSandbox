@@ -60,6 +60,7 @@ export function readMovement(take, frame, w, carry) {
   // Recordings made before profiles always used the full traversal set.
   if (!take.columns.adventureMoves) w.adventureMoves=1;
   if (!take.columns.climbFace) w.climbFace=-1;
+  if (!take.columns.holdId) w.holdId=w.aimHold=w.nextHold=-1;
   if (carry) for (const k of carryKeys) {
     const value=take.columns['gun_'+k][frame];
     if(k==='sight') carry.sight=!!value;

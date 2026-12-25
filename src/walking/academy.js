@@ -1,3 +1,7 @@
+import { ruinsStart } from './ruins.js';
+import { passageStart } from './passages.js';
+import { climbingStart } from './climbingWall.js';
+import { CLIMB } from './explorer.js';
 import {blockDrills} from './block.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -5,7 +9,7 @@ import { practiceSurfaces, practiceParts, drills, scrambleDeck, momentumDeck, mo
   turnLips, turnWall, turnExit, turnStart, kickStart, kickEnd, canyonWalls, ascentLedges, ascentWalls, canyonBase, yardX, yardLane, yardHeight, yardLip, yardGaps, yardFinish, yardParts, yardPlaza, yardRails, yardPalms, yardSurfaces,
   jumpDrills, entryWall, wallJumpStripe, gardenDecks, gardenBeds, gardenTrunks, gardenStripe } from '../parkour/layout.js';
 import { paintWall } from '../parkour/wallPaint.js';
-import { rivalSpawn } from './rivalYard.js';
+import { coverSpawn, rivalSpawn } from './rivalYard.js';
 import { labSpawn } from './equipment.js';
 import { TURN_END } from './wallTurn.js';
 import { ascentPaint, cornerPaint, turnSign } from './ascentPaint.js';
@@ -82,7 +86,32 @@ export function linkCue(w, entry) {
 }
 
 export function instruction(w, fallback, surfaces, touch = false, entry, cue = linkCue(w, entry), cleared = 0) {
-  if (entry === 'ladder' || entry === 'high-wall') {
+  if (entry === 'climbing') {
+    if (w.action===CLIMB) {
+      const hold=surfaces.explorer.holds[w.holdId];
+      if (hold.part.roof) return touch ? 'Up + Climb to pull up' : 'W + Space to pull up';
+      if (hold.fork) return touch ? 'Up for gold · Right for teal · Hold Climb' :
+        'W for gold · D for teal · Hold Space to climb';
+      if (hold.route===2 && (!hold.side || hold.bare)) return touch ? 'Right + Climb to traverse' :
+        'D + Space to traverse · C to drop';
+      if (hold.jump) return touch ? 'Up + Climb to leap' : 'W + Space to leap for the gold hold';
+      return touch ? 'Point to reach · Hold Climb to move · Crouch to drop' :
+        'W / S to reach · Hold Space to climb · C to drop';
+    }
+    if (w.vaultTime<VAULT_END) return touch ? 'Release the stick' : 'Release W to stand on top';
+    if (w.y) return '';
+    if (w.groundY>0) return touch ? 'Summit · Tap to retry' : w.combatMoves ? 'Summit · Backspace to retry' : 'Summit · R to retry';
+    if (w.climbReady) return touch ? 'Tap Climb to grab' : 'Space to grab the first hold';
+    return touch ? 'Move to the orange holds · Tap Jump to grab' : fallback;
+  }
+  if (entry === 'armed-drop') {
+    if (w.y) return '';
+    if (!w.groundY) return touch ? 'Tap to retry' : 'Backspace to retry';
+    return touch ? 'Tap Aim to steady the weapon · Run off the gold edge' : fallback;
+  }
+  if (entry === 'ladder' || entry === 'high-wall' || entry === 'bridge') {
+    if (entry === 'bridge' && w.groundY > 0 && !w.y && w.vaultTime === VAULT_END)
+      return touch ? 'Tap to retry' : w.combatMoves ? 'Backspace to retry' : 'R to retry';
     if (w.climbFace >= 0) return touch ? 'Hold Climb · Run to speed up · Crouch to drop' :
       'Hold Space · Shift to speed up · C to drop';
     if (w.vaultTime < VAULT_END) return touch ? 'Release the stick to stand on top' : 'Release W to stand on top';
@@ -474,7 +503,13 @@ export function buildAcademy(grid, profile) {
       block(p.x,p.y+p.h/2,p.z,p.w,p.h,p.d,[skin,skin,deck,steel,skin,skin],.018);
     } else if (p.kind === 'walkway') {
       block(p.x,p.y+p.h/2,p.z,p.w,p.h,p.d,deck);
-      for (const sign of [-1,1]) block(p.x,p.y+p.h+.002,p.z+sign*(p.d/2-.06),p.w,.004,.09,grip);
+      for (const sign of [-1,1]) {
+        if (p.w > p.d) block(p.x,p.y+p.h+.002,p.z+sign*(p.d/2-.06),p.w,.004,.09,grip);
+        else {
+          block(p.x+sign*(p.w/2-.06),p.y+p.h+.002,p.z,.09,.004,p.d,grip);
+          block(p.x+sign*p.w/2,p.y+p.h/2,p.z,.005,.09,p.d,grip);
+        }
+      }
     } else if (p.kind === 'pole') {
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(p.h / 2, p.h / 2, p.w, 18), grip);
       bar.rotation.z = Math.PI / 2;
@@ -534,12 +569,10 @@ export function installDrills(entry) {
   const select = document.querySelector('#drill');
   for (const [key, d] of Object.entries(drills)) select.add(new Option(d.name, key));
   select.add(new Option(labSpawn.name,'equipment'),5);
-  select.add(new Option(rivalSpawn.name,'rival'),6);
-  select.add(new Option('Squad · 1v3','squad'),7);
-  select.add(new Option('Rooftop moves','traversal'),8);
-  select.add(new Option('Running mantle','tall-platform'),9);
-  select.add(new Option(momentumStart.name,'momentum'),10);
-  select.add(new Option(sprintHurdle.name,'hurdle'),11);
+  select.add(new Option('Rooftop moves','traversal'),6);
+  select.add(new Option('Running mantle','tall-platform'),7);
+  select.add(new Option(momentumStart.name,'momentum'),8);
+  select.add(new Option(sprintHurdle.name,'hurdle'),9);
   select.add(new Option('Cars','cars'),1);
   select.add(new Option('Car collisions','collisions'),2);
   select.add(new Option('Car jumps','ramps'),3);
@@ -556,20 +589,32 @@ export function installDrills(entry) {
   adventure.label = 'Adventure';
   for (const option of Array.from(select.options))
     (adventureDrill(option.value) ? adventure : shooter).append(option);
-  select.append(shooter, adventure);
+  const explorer = document.createElement('optgroup');
+  explorer.label = 'Explorer';
+  explorer.append(new Option(ruinsStart.name,'ruins'),new Option(climbingStart.name,'climbing'),new Option(passageStart.name,'passages'));
+  const cover = document.createElement('optgroup');
+  cover.label = 'Cover';
+  cover.append(new Option(coverSpawn.name,'cover'),new Option(rivalSpawn.name,'rival'),new Option('Squad · 1v3','squad'));
+  select.append(shooter, cover, explorer, adventure);
   select.value = entry ?? '';
   if (select.selectedIndex < 0) select.selectedIndex = 0;
   select.onchange = () => {
     const url = new URL(location.href);
     url.searchParams.delete('profile');
+    if (entry==='climbing') url.searchParams.delete('wall');
+    if (entry==='passages' || entry==='ruins') url.searchParams.delete('stage');
     if (select.value) url.searchParams.set('start', select.value);
     else url.searchParams.delete('start');
     location.href = url.href;
   };
+  if(entry==='ruins') return ruinsStart;
+  if(entry==='climbing') return climbingStart;
+  if(entry==='passages') return passageStart;
   if(entry==='vault') return sprintRail;
   if(entry==='hurdle') return sprintHurdle;
   if(entry==='momentum') return momentumStart;
   if(entry==='equipment') return labSpawn;
+  if(entry==='cover') return coverSpawn;
   if(entry==='traversal') return drills.vertical;
   if(entry==='rival' || entry==='squad') return rivalSpawn;
   return entry && Object.hasOwn(drills, entry) ? drills[entry] : undefined;

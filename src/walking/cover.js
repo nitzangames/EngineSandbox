@@ -7,6 +7,7 @@ import { rayBox } from '../rayBox.js';
 // Outward normal n. The player's right along the wall is (nz,-nx).
 // Only static faces are shared. Each runner owns a single local coordinate.
 const inset=.48, gap=.59;
+export const lowCoverHeight=1.46;
 export { gap as coverGap };
 const clamp=(x,span)=>Math.max(-span,Math.min(x,span));
 export function createCover(parts,surfaces,faceLimit=Infinity){
@@ -15,7 +16,7 @@ export function createCover(parts,surfaces,faceLimit=Infinity){
     const id=bounds.length;
     bounds.push({x,z,w,d});
     if(h<1.18 || id>=faceLimit)return;
-    const low=h<=1.46;
+    const low=h<=lowCoverHeight;
     for(const sign of [-1,1]){
       if(w>=1.2)faces.push({block:id,height:h,x,z:z+sign*d*.5,nx:0,nz:sign,half:w*.5,low,left:-1,right:-1});
       if(d>=1.2)faces.push({block:id,height:h,x:x+sign*w*.5,z,nx:sign,nz:0,half:d*.5,low,left:-1,right:-1});
