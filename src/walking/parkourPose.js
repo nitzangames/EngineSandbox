@@ -183,9 +183,15 @@ export function createParkourPose(
         const plant = i === 0 || kind === HARD;
         // For the one-handed catch, sweep the other arm outside the
         // knee to counterbalance the forward pitch of the chest.
-        target.set(w.x, w.groundY + (plant ? palms[i].thickness : .50), w.z)
+        // fitLanding lifts the whole pose off the floor. Allow for its
+        // clearance here so the flattened fingers stay down as the chest rises.
+        const articulated = palms[i].fingers.length > 0;
+        const pad = palms[i].thickness - (articulated ? .004 : 0);
+        // Keep a little bend in the leading elbow through the push up.
+        const reachZ = i ? .48 : articulated ? .495 : .525;
+        target.set(w.x, w.groundY + (plant ? pad : .50), w.z)
           .addScaledVector(across, side * (plant ? .315 : .54))
-          .addScaledVector(forward, plant ? (i ? .48 : .525) : .025);
+          .addScaledVector(forward, plant ? reachZ : .025);
         reach(i, w.yaw, target, weight, plant ? -.1 : -.7, plant ? w : undefined);
       }
     }

@@ -120,7 +120,8 @@ def sleeves(s, layer):
                 layer([(h - 8, r - 8), (h, r + 1), (h + 5, r - 3)], seam, 0.34)
     if cut in ('wrap', 'forge', 'desert', 'guard', 'fencer', 'tech') or (cut == 'tee' and s < 0):
         layer(
-            [(323, 55), (331, 67), (366, 70), (429, 61), (497, 53), (533, 44), (548, 34)],
+            [(323, 55), (331, 67), (366, 70), (429, 61), (497, 53),
+             (533, 44), (546, 38), (549, 34), (549.5, 22)],
             web if cut != 'wrap' else contrast,
         )
         for h, r in [(340, 69), (469, 59), (496, 55)]:

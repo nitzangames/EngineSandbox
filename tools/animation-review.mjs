@@ -12,6 +12,8 @@ import { MACHINE_GUN } from '../src/walking/equipment.js';
 const base=process.env.SANDBOX_URL || 'http://127.0.0.1:5190/';
 const out=process.env.SHOTS || 'artifacts/animation-review';
 const label=process.env.VIDEO_LABEL;
+const hand=process.env.HAND;
+if (hand) assert.ok(hand==='L'||hand==='R','Use HAND=L or HAND=R');
 // A labeled 30 fps strip can be stacked with an earlier run of the same keys.
 function movie(name) {
   const encoder=spawn('ffmpeg',['-y','-loglevel','error','-framerate','30','-f','image2pipe',
@@ -45,7 +47,7 @@ await page.route('**/src/walking/main.js*',async route=>{
   }
   await route.fulfill({response,body:reviewed});
 });
-await page.addInitScript(()=>{
+await page.addInitScript(hand=>{
   Object.defineProperty(navigator,'getGamepads',{value:()=>[]});
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   canvas.width=4*480;canvas.height=540;
@@ -61,6 +63,35 @@ await page.addInitScript(()=>{
     const lens=camera.clone(), target=model.getObjectByName('hips').getWorldPosition(camera.position.clone());
     const heading=model.getWorldDirection(target.clone());
     const yaw=Math.atan2(heading.x,heading.z);
+    if(hand && !isolated){
+      // Two moving close-ups follow the forearm. Use its bind space
+      // so a loose wrist still moves against the sleeve in these views.
+      const sign=hand==='L'?1:-1;
+      const wrist=model.getObjectByName('hand_'+hand);
+      const bone=wrist.parent, q=bone.getWorldQuaternion(lens.quaternion.clone());
+      const end=wrist.getWorldPosition(target.clone());
+      const axis=wrist.position.clone().normalize();
+      const thumb=axis.clone().set(0,0,1);
+      thumb.addScaledVector(axis,-axis.dot(thumb)).normalize();
+      const back=thumb.clone().cross(axis).multiplyScalar(sign);
+      for(let i=1;i<=3;i++){
+        const focus=end.clone();
+        if(i===1){
+          lens.position.set(sign*Math.cos(yaw),.07,-sign*Math.sin(yaw)).multiplyScalar(1.58).add(end);
+        }else{
+          lens.up.copy(axis).negate().applyQuaternion(q);
+          focus.addScaledVector(lens.up,-.036);
+          const eye=thumb.clone().multiplyScalar(i===2?.25:1).addScaledVector(back,i===2?1:-.25);
+          lens.position.copy(eye.normalize().applyQuaternion(q)).multiplyScalar(.43).add(focus);
+        }
+        lens.fov=38;
+        lens.updateProjectionMatrix();
+        lens.lookAt(focus);
+        renderer.render(scene,lens);
+        record(i);
+      }
+      return;
+    }
     // See the pilot through the fuselage while leaving the actual follow
     // view intact. Use a temporary layer on the existing posed skeleton.
     const masks=new Map();
@@ -102,7 +133,7 @@ await page.addInitScript(()=>{
     }
     if(save)return canvas.toDataURL('image/jpeg',.94).split(',')[1];
   };
-});
+},hand);
 // Keyboard actions and frame numbers are independent of GPU and encoding time.
 const runs={
   idle:['footwork',{},[0,24,48,72,96,120,144,165,180,210,240,264,288,320,380,440]],
@@ -147,7 +178,8 @@ try {
   for(const name of names){
     assert.ok(Object.hasOwn(runs,name),"Unknown route "+name);
     const [drill,events,frames]=runs[name];
-    await page.goto(base+'?start='+drill);
+    const skin=process.env.CHARACTER;
+    await page.goto(base+'?start='+drill+(skin?'&character='+encodeURIComponent(skin):''));
     await page.waitForFunction(()=>!!window.__walking,null,{polling:60});
     await page.evaluate(()=>{for(let i=0;i<12;i++)window.advance(false);});
     const trace=[];

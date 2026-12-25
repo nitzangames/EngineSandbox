@@ -25,6 +25,76 @@ async function actors() {
   ];
 }
 
+test('both hands gather and release their fingers independently of the arm swing',async t=>{
+  const [actor]=await actors();
+  const fingers=['thumb','index','middle','ring','pinky'];
+  const tips=['L','R'].flatMap(side=>fingers.map(digit=>{
+    const wrist=actor.model.getObjectByName('hand_'+side);
+    const last=wrist.getObjectByName(digit+'_03_'+side);
+    const axis=new Vector3(side==='L'?.68:-.68,-.68,.27).normalize();
+    return {digit,wrist,last,axis};
+  }));
+  const p=new Vector3();
+  // Minimum change in pad reach in mm. The thumb moves across the
+  // palm, so it travels less along the palm's length than the others.
+  for(const [pace,thumbTravel,fingerTravel] of [
+    ['walk',4,20],['jog',4,10],['run',4,6],['idle',.5,4],['crouch',.5,4]
+  ]){
+    const still=pace==='idle'||pace==='crouch';
+    const w=createWalker(0);
+    actor.releaseContacts();
+    const ranges=tips.map(()=>({min:Infinity,max:-Infinity}));
+    for(let i=0;i<(still?360:180);i++){
+      if(still)stepWalker(w,0,0,STEP,'walk',false,0,pace==='crouch');
+      else stepWalker(w,0,1,STEP,pace);
+      actor.pose(w,STEP);
+      if(i<90)continue;
+      actor.model.updateMatrixWorld(true);
+      for(const [j,{wrist,last,axis}] of tips.entries()){
+        // Track the pad in palm space so a rigid hand cannot pass by swinging.
+        last.localToWorld(p.copy(last.position).multiplyScalar(.77));
+        const reach=wrist.worldToLocal(p).dot(axis)*1000;
+        const r=ranges[j];
+        r.min=Math.min(r.min,reach);
+        r.max=Math.max(r.max,reach);
+      }
+    }
+    for(const [j,{digit,last}] of tips.entries()){
+      const {min,max}=ranges[j];
+      const travel=digit==='thumb'?thumbTravel:fingerTravel;
+      assert.ok(max-min>travel,pace+' '+last.name+' moved only '+(max-min).toFixed(1)+' mm');
+      if(digit==='middle'){
+        t.diagnostic(pace+' '+last.name+' reach '+Math.round(min)+'–'+Math.round(max)+' mm');
+        if(still)assert.ok(min>120 && max<156,pace+' should keep a relaxed curve');
+        else assert.ok(pace==='walk'?min>85 && max>120:max<100,pace+' lost its hand shape');
+      }
+    }
+  }
+});
+
+test('the wrist and finger joints have skin spanning each bend',async()=>{
+  const {scene}=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
+  const {geometry,skeleton}=scene.getObjectByName('studio-runner');
+  const indices=geometry.index.array, joints=geometry.attributes.skinIndex;
+  // Check the exported triangles, including across UV splits. Separate
+  // rigid cylinders meeting at a joint have no edge across that joint.
+  const adjacent=skeleton.bones.map(()=>new Set());
+  for(let i=0;i<indices.length;i+=3){
+    for(let j=0;j<3;j++){
+      const a=joints.getX(indices[i+j]), b=joints.getX(indices[i+(j+1)%3]);
+      adjacent[a].add(b);
+      adjacent[b].add(a);
+    }
+  }
+  for(const side of ['L','R']){
+    const hand=scene.getObjectByName('hand_'+side);
+    hand.traverse(bone=>{
+      const parent=skeleton.bones.indexOf(bone.parent);
+      assert.ok(adjacent[skeleton.bones.indexOf(bone)].has(parent),'disconnected '+bone.name);
+    });
+  }
+});
+
 test('each pace flexes both elbows on their own hinges and carries the drive from the shoulder',async t=>{
   for(const actor of await actors()) {
     const hero=!!actor.model.getObjectByName('hips');

@@ -20,6 +20,8 @@ Walking Studio uses the launch foot to choose the leading arm and vertical speed
 
 Start the development server with `npm run dev`. In a second terminal, capture specific actions with `node tools/animation-review.mjs sprint cut slide hard swing rifle`. With no action names, it runs all 25 routes. Each route produces 16 timed JPEGs and a state trace under `artifacts/animation-review/`. The first column shows the centre of the live game camera. The others show the same skeleton from the front, side and above. The inspection cameras can see through the cabin, tunnel or ledge, and the front camera can see through a door.
 
+For a close look at a hand, run `HAND=L CHARACTER=mira SHOTS=artifacts/left-hand node tools/animation-review.mjs walk jog sprint idle`. Use `HAND=R` for the other side. The first column keeps the gameplay view. The others follow the wrist from the side, the back of the hand and the thumb edge. The close views follow forearm rotation so you can see the wrist bend against the cuff. Check bare wrists and gloves as the arm changes direction and the fingers settle.
+
 To compare two running worktrees, use their development server URLs, Playwright's Chrome channel and FFmpeg. Run the same capture script against both. The player and drill belong to the server being tested. The extra cameras and stepped clock exist only in the test page.
 
 ```sh

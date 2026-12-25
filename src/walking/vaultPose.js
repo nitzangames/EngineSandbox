@@ -9,7 +9,7 @@ import { CLIMB_GRIP_INSET, CLIMB_ONTO, CLIMB_OVER, climbPhase, KONG_VAULT, WINDO
 
 const ease = THREE.MathUtils.smootherstep;
 const RUNG_SETBACK = .048;
-const HOLD_SINK = .007;
+const HOLD_SINK = .003;
 export const CLIMB_PLANT = .185;
 
 // Work in metres in the character's facing frame. Only the supporting hand
@@ -40,7 +40,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     return {
       frame: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
         thumb, new THREE.Vector3().crossVectors(fingers, thumb), fingers)).invert(),
-      thickness: knuckle ? 0.0345 : 0.054,
+      thickness: knuckle ? 0.0305 : 0.054,
       fingers: hand.children.flatMap(base => base.children.length ? [base, ...base.children.filter(j => j.children.length)] : [])
     };
   });
@@ -117,7 +117,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     palm.set(w.vaultHandX, w.vaultTop + palms[1].thickness, w.vaultHandZ).addScaledVector(forward, -0.005);
     // Lift a full hand length on release before the fingers turn down.
     const t = w.vaultTime / VAULT_END;
-    const lift = w.vaultOnto ? .25 : .20 + .08 * ease(t,.50,.60);
+    const lift = w.vaultOnto ? .25 : .20 + (hasKnuckles ? .112 : .08) * ease(t,.50,.60);
     solveArm(1, palm, plant, lift, elbowY);
     // As the hips pass the rail, let the fingers peel off before the
     // forearm swings back. Keep full contact through the loaded interval.
@@ -183,7 +183,12 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
         const base = joint.parent === hand;
         const height = gripPoint.y - contact.thickness + HOLD_SINK + (base ? .013 : .011);
         goal.y = thumb ? -.21 : (height - hips.y) / (base ? .033 : .041);
-      } else goal.y = joint.parent === hand ? -0.04 : -0.18;
+      } else {
+        // Lay the pads along the ledge. Uncurl the last joint before
+        // contact so the running grip cannot drive a tip into the lip.
+        goal.y = joint.parent === hand ? -.01 : -.045;
+        if (joint.parent !== hand) child.quaternion.slerp(localQ.identity(), 1-(1-plant)**2);
+      }
       fingerDirection.lerp(goal.normalize(), plant).normalize();
       aim(joint, child, fingerGoal.copy(hips).add(fingerDirection));
     }

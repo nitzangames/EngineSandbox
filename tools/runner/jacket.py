@@ -251,8 +251,7 @@ def sleeve(s, edges):
     from outfits import arm, sleeve_cap
 
     if not original:
-        arm(s, tube, rig, edges)
-        return
+        return arm(s, tube, rig, edges)
     shape = [
         (90, 84),
         (151, 80),

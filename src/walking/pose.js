@@ -517,7 +517,9 @@ function createGroundedPose(model, mixer,
       tipAround(upperArms[i],strideAxis,(-.042*shift + side*(.052+.018*breath))*weight);
       tipAround(upperArms[i],rightAxis,(.035-.036*swing)*weight);
       flexElbow(i,(.10-.069*swing+.05*breath)*weight);
-      curlFingers(i,(.082+.031*swing+.019*breath)*weight);
+      // A loose cascade at rest. The smaller fingers close further and
+      // the thumb stays free as the weight shifts to the other hip.
+      curlFingers(i,(.34+.085*swing+.054*breath)*weight);
       tipAround(hands[i],strideAxis,side*.10*Math.sin(1.95*t+.7*side)*weight);
     }
   }
@@ -627,7 +629,9 @@ function createGroundedPose(model, mixer,
         tipAround(upperArms[i],rightAxis,-.42*crouch);
         tipAround(upperArms[i],strideAxis,(i ? -1 : 1)*.217*crouch);
         flexElbow(i,(1.37+.055*gather)*crouch);
-        curlFingers(i,(.11+.035*gather)*crouch);
+        // As the walking clip fades out, keep a relaxed curve at rest.
+        const hold = (.245+.04*gather)*(1-state.weight);
+        curlFingers(i,(.11+.035*gather+hold)*crouch);
       }
     }
     if (state.lookYaw !== 0) {

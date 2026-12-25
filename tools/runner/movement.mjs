@@ -50,6 +50,44 @@ export function movement(name, joints) {
   }
   const arms = [armFrame(1),armFrame(-1)];
 
+  // Split flexion over the knuckle, middle and tip joints. The bend axis
+  // follows the width of the palm in bind space, including the wrist pitch.
+  // The thumb opposes the first finger instead of flexing parallel to it.
+  function fingers(limb,s,beat,clock,load,float) {
+    const backOfHand = V(s,1,0).normalize();
+    const radial = V(-s*.19,.19,.962).normalize();
+    const forwardSwing = back ? s : -s;
+    for (const [n,[digit]] of digits.entries()) {
+      const thumb = !n;
+      for (let i=1;i<=3;i++) {
+        const joint = digit+'_0'+i;
+        // Ground contacts use the neutral hand in the idle clip.
+        if (rest) {
+          limb(joint,Q(0,0,-s*(.19+.016*sin(clock))*(thumb ? .52 : 1)));
+          continue;
+        }
+        // The smaller fingers gather first. Let the fingertips respond
+        // later than the knuckles as the arm brakes and reverses.
+        const pulse = forwardSwing*cos(beat-.36+.14*(n-2)-.17*(i-1));
+        const curl = jumping ? .46+.16*load-.24*float :
+          run ? 1.07+.105*pulse : jog ? .98+.138*pulse : .625+.15*pulse;
+        const turn = (axis,angle)=>new Quaternion().setFromAxisAngle(axis,s*angle);
+        const close = ease((curl-.3)/.82);
+        if (thumb) {
+          const oppose = i===1 ? .19+.42*curl : i===2 ? .15+.15*curl : .11+.08*curl;
+          const tuck = i===1 ? .08-.08*close : i===2 ? .17+.055*close : .21+.16*close;
+          limb(joint,turn(backOfHand,tuck).multiply(turn(radial,-oppose)));
+        } else {
+          const order = n-2;
+          const weight = (1+order*(.116-.084*close)) * (n===1 ? .93+.04*close : 1);
+          const bend = curl*weight*(i===1 ? .87+.09*close : i===2 ? 1.29 : .70);
+          const fan = i===1 ? order*(.039-.061*close) : 0;
+          limb(joint,turn(backOfHand,fan).multiply(turn(radial,-bend)));
+        }
+      }
+    }
+  }
+
   for (let frame=0; frame<=samples; frame++) {
     const phase = frame/samples, clock = phase*circle;
     times.push(phase*duration);
@@ -163,24 +201,15 @@ export function movement(name, joints) {
         limb('shoulder',Q(0,s*.095*sweep,s*lift));
         const arm = Q(pitch,-s*inward,s*open).multiply(bind);
         limb('upperarm',rib.clone().invert().multiply(arm));
-        const roll = s*(fast ? .32-.11*follow : .26);
+        // The wrist trails the elbow through a turn. Carry the turn of
+        // the palm on the forearm so the hand stays in line with the cuff.
+        const roll = s*(fast ? .32-.11*follow : jumping ? .26 : .285-.14*follow);
         limb('forearm',new Quaternion().setFromAxisAngle(hinge,flex).multiply(straight)
           .multiply(new Quaternion().setFromAxisAngle(shaft,roll)));
         const flick = jumping ? .082*sweep : (fast ? .075 : .118)*swingSign*cos(beat-.37);
         limb('hand',Q(-.025+.056*sweep,0,s*.045+flick));
       }
-      for (const [digit] of digits) {
-        // The smaller fingers wrap first. Keep the thumb relaxed and leave
-        // the hand open on jumps in preparation for a possible reach.
-        const grip = fast ? .81 : jumping ? .28-.11*float : .34;
-        const amount = grip + (jumping ? 0 : .055*s*cos(beat-.25));
-        const curl = amount*(digit==='index' ? .74 : digit==='middle' ? .93 : digit==='ring' ? 1.09 : 1.18);
-        for (let i=1;i<=3;i++) {
-          const bend = rest ? (.19+.016*sin(clock))*(digit==='thumb' ? .52 : 1) :
-            digit==='thumb' ? .14+.27*amount : curl*(i===1 ? .7 : i===2 ? 1.24 : .68);
-          limb(digit+'_0'+i,Q(0,0,-s*bend));
-        }
-      }
+      fingers(limb,s,beat,clock,load,float);
     }
   }
   return {name,times,tracks};
