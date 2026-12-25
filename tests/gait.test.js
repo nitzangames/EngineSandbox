@@ -72,6 +72,34 @@ test('both hands gather and release their fingers independently of the arm swing
   }
 });
 
+test('idle hands hang down with the thumbs turned in through both weight shifts',async()=>{
+  const [actor]=await actors();
+  const w=createWalker(0);
+  const hands=['L','R'].map(side=>{
+    const joint=name=>actor.model.getObjectByName(name+'_'+side);
+    return {wrist:joint('hand'),index:joint('index_01'),little:joint('pinky_01'),
+      middle:joint('middle_01'),last:joint('middle_03'),side:side==='L'?1:-1};
+  });
+  const origin=new Vector3(),across=new Vector3(),down=new Vector3(),point=new Vector3(),forearm=new Vector3();
+  for(let frame=0;frame<840;frame++){
+    stepWalker(w,0,0,STEP);
+    actor.pose(w,STEP);
+    if(frame%5)continue;
+    for(const {wrist,index,little,middle,last,side} of hands){
+      wrist.getWorldPosition(origin);
+      middle.getWorldPosition(down).sub(origin);
+      forearm.subVectors(origin,wrist.parent.getWorldPosition(point));
+      assert.ok(forearm.angleTo(down)<.20,wrist.name+' bent away from the forearm');
+      // Measure the back of the hand from its knuckles in the front view.
+      index.getWorldPosition(across).sub(little.getWorldPosition(point));
+      const back=across.cross(down).normalize().multiplyScalar(side);
+      assert.ok(back.z>.42 && side*back.x>.42,wrist.name+' turned edge-on or face-on');
+      const tip=last.localToWorld(point.copy(last.position).multiplyScalar(.77)).sub(origin);
+      assert.ok(tip.y<-.143 && Math.abs(tip.z)<.05,wrist.name+' hooked up at rest');
+    }
+  }
+});
+
 test('the wrist and finger joints have skin spanning each bend',async()=>{
   const {scene}=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
   const {geometry,skeleton}=scene.getObjectByName('studio-runner');

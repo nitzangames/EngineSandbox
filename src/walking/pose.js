@@ -329,11 +329,21 @@ function createGroundedPose(model, mixer,
     (i, yaw, weight) => placeFoot(legs[i], weight, yaw));
   const arms=hands.map(createArmHinge);
   const contacts=passageHands(hands,vault,aimBone);
+  // Bend for gestures, bend at rest, and the sideways angle at the
+  // knuckle. The last column brings the outer fingers closer together.
+  const digitPose={
+    thumb:  [.31,.26,-.083],
+    index:  [.69,.79,0],
+    middle: [.85,1,0],
+    ring:   [1,1.12,.045],
+    pinky:  [1,1.21,.102]
+  };
+  const palmNormals=[new THREE.Vector3(1,1,0).normalize(),new THREE.Vector3(-1,1,0).normalize()];
   const fingers=vault.palms.map((p,i)=>p.fingers.map(joint=>{
-    const name=joint.name;
-    const amount=name.startsWith('thumb') ? .31 : name.startsWith('index') ? .69 :
-      name.startsWith('middle') ? .85 : 1;
-    return {joint,curl:(i ? 1 : -1)*amount*(joint.parent===hands[i] ? .75 : 1.19)};
+    const [amount,relaxed,gather]=digitPose[joint.name.split('_')[0]];
+    const base=joint.parent===hands[i];
+    const bend=(i ? 1 : -1)*(base ? .75 : 1.19);
+    return {joint,curl:bend*amount,relaxed:bend*relaxed,gather:base ? gather : 0};
   }));
   function curlFingers(i,amount) {
     for(const f of fingers[i])f.joint.rotateZ(f.curl*amount);
@@ -514,13 +524,19 @@ function createGroundedPose(model, mixer,
     for (let i=0;i<2;i++) {
       const side = i ? -1 : 1;
       const swing = Math.sin(.81*t-.42)*side;
-      tipAround(upperArms[i],strideAxis,(-.042*shift + side*(.052+.018*breath))*weight);
-      tipAround(upperArms[i],rightAxis,(.035-.036*swing)*weight);
-      flexElbow(i,(.10-.069*swing+.05*breath)*weight);
-      // A loose cascade at rest. The smaller fingers close further and
-      // the thumb stays free as the weight shifts to the other hip.
-      curlFingers(i,(.34+.085*swing+.054*breath)*weight);
-      tipAround(hands[i],strideAxis,side*.10*Math.sin(1.95*t+.7*side)*weight);
+      // Let the arms hang just forward of the side pockets. Turn the
+      // thumbs toward the legs by rolling along the forearm after flexion.
+      tipAround(upperArms[i],strideAxis,(-.024*shift + side*(.07+.004*breath))*weight);
+      tipAround(upperArms[i],rightAxis,(-.029-.012*swing)*weight);
+      flexElbow(i,(.042-.026*swing+.018*breath)*weight);
+      elbows[i].quaternion.multiply(rotation.setFromAxisAngle(arms[i].shaft,side*(.77+.05*swing+.026*side)*weight));
+      hands[i].rotateX((.127+.016*breath)*weight);
+      hands[i].rotateZ(-side*(.064+.014*swing)*weight);
+      const curl=(.197+.04*swing+.03*breath)*weight;
+      for(const f of fingers[i]){
+        if(f.gather)f.joint.quaternion.premultiply(rotation.setFromAxisAngle(palmNormals[i],-side*f.gather*weight));
+        f.joint.rotateZ(f.relaxed*curl);
+      }
     }
   }
 
@@ -1317,6 +1333,7 @@ function createGroundedPose(model, mixer,
   // The normal gait owns the legs through the approach and retreat.
   // Match the hands to the same interpolated leaves seen by the camera.
   const wrist=new THREE.Vector3(),doorNormal=new THREE.Vector3(),alongDoor=new THREE.Vector3();
+  const doorWrist=hands.map(h=>h.quaternion.clone());
   function poseDoor(w,a,doors,panels,alpha) {
     const weight=a.previous+(a.weight-a.previous)*alpha;
     if(!weight)return;
@@ -1353,7 +1370,7 @@ function createGroundedPose(model, mixer,
       }else if(a.nearTips){
         // Nudge the inside edges together and let the leaves swing free.
         wrist.set(jamb-side*(p.w*p.orientation.c+(single ? .087 : .121)),y+.075,
-          e.z+2*(p.z-e.z)+a.side*(single ? .11+.145*(1-weight) : .085+.19*stroke));
+          e.z+2*(p.z-e.z)+a.side*(single ? .11+.145*(1-weight) : .093+.19*stroke));
       }else{
         // From the far side only the pivot end is within reach. Hook
         // the near face and draw it in until momentum takes over.
@@ -1365,6 +1382,8 @@ function createGroundedPose(model, mixer,
       }else{
         vault.guideArm(hand,w.yaw,wrist,weight,.68,1.14,-.73,.004);
         arms[hand].align();
+        // Release the resting wrist angle before curling around the edge.
+        hands[hand].quaternion.slerp(doorWrist[hand],weight);
         curlFingers(hand,weight*.74);
       }
     }
