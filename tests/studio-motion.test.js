@@ -64,6 +64,51 @@ for (const { gait, file, schedule, stride } of [
   });
 }
 
+test('both rigs roll through the walking step and recover the running heel behind the hip', async () => {
+  const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
+  const clips = await Promise.all(['walk', 'jog', 'run'].map(gait => loadGLB(gait + '.glb')));
+  const dummy = await loadGLB('practice-dummy.glb');
+  const actors = [
+    createWalkerPose(studio.scene, studio.animations, clips.flatMap(c => c.animations)),
+    createDummyPose(dummy.scene, dummy.animations)
+  ];
+  const hip = new Vector3(), knee = new Vector3(), ankle = new Vector3();
+  const shoe = new Vector3(), rotation = new Quaternion();
+  for (const actor of actors) for (const gait of ['walk', 'jog', 'run']) {
+    const w = createWalker(0);
+    actor.releaseContacts();
+    const steps = actor.feet.map(() => ({ heel: false, push: false, loaded: false, recovery: 0 }));
+    for (let frame = 0; frame < 140; frame++) {
+      stepWalker(w, 0, 1, STEP, gait);
+      actor.pose(w, STEP);
+      if (frame < 60) continue;
+      for (const [i, foot] of actor.feet.entries()) {
+        const step = steps[i];
+        foot.hip.getWorldPosition(hip);
+        foot.knee.getWorldPosition(knee);
+        foot.ankle.getWorldPosition(ankle);
+        if (ankle.z < hip.z) step.recovery = Math.max(step.recovery, ankle.y);
+        const flex = ankle.sub(knee).angleTo(knee.sub(hip)) * 180 / Math.PI;
+        if (gait === 'walk') {
+          const phase = (w.phase + 1 - (i ? WALK_CONTACT.right : WALK_CONTACT.left)) % 1;
+          shoe.set(0, 0, 1).applyQuaternion(foot.ankle.getWorldQuaternion(rotation));
+          if (phase > .91 && phase < .95) step.heel ||= shoe.y > .15;
+          if (phase < .025) step.loaded ||= flex > 8 && flex < 25;
+          if (phase > .44 && phase < .49) step.push ||= shoe.y < -.25;
+        } else if (foot.planted && foot.influence > .97) {
+          assert.ok(flex < 65, gait + ' sank too low on the supporting knee');
+          step.loaded = true;
+        }
+      }
+    }
+    for (const step of steps) {
+      assert.ok(step.loaded, gait + ' needs a stable supporting leg');
+      if (gait === 'walk') assert.ok(step.heel && step.push, 'Shoe should roll from heel to toe');
+      else assert.ok(step.recovery > (gait === 'run' ? .48 : .36), gait + ' trailing heel stayed low');
+    }
+  }
+});
+
 test('the practice dummy lowers its arms and keeps its supporting foot through starts, turns and stops', async () => {
   const { scene, animations } = await loadGLB('practice-dummy.glb');
   const actor = createDummyPose(scene, animations);

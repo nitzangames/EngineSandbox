@@ -5,7 +5,7 @@ import { balancingAfterJump, SWING, UP, REACH, HANG, LEDGE_JUMP, PRECISION, SHOU
 import { createFallPose } from './combatPose.js';
 import { SETTLED } from './reaction.js';
 import { createParkourPose, impactWeight, landingStride } from './parkourPose.js';
-import { faceAt, flatGround, groundAt, isBeam, shoeSupport } from './ground.js';
+import { faceAt, flatGround, groundAt, isBeam } from './ground.js';
 import * as THREE from 'three';
 import { JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_TAKES, LANDING_LOOKAHEAD, REBOUND_CONTACT, REBOUND_LOAD, RECEIVING_STEP, FROM_LANDING, jumpClipTime } from './jump.js';
 import { createCoverPose } from './coverPose.js';
@@ -94,7 +94,11 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
     ? run * (runStride(state.speed) - RUN_STRIDE) : 0;
   if (extra > 0) {
     strideAxis.set(Math.sin(yaw), 0, Math.cos(yaw));
-    const reach = extra * 0.04 * (1 - THREE.MathUtils.smoothstep(Math.min(contactPhase, 1 - contactPhase), 0, 0.23));
+    // Carry the longer stride through push-off. If the extra reach only
+    // happens on arrival, the ankle springs forward when its anchor fades.
+    const reach = extra * (.05 * THREE.MathUtils.smoothstep(contactPhase, .82, 1)
+      + (.05 - .18 * THREE.MathUtils.smoothstep(contactPhase, 0, .23))
+        * (1 - THREE.MathUtils.smoothstep(contactPhase, .23, .37)));
     toe.addScaledVector(strideAxis, reach);
     foot.target.addScaledVector(strideAxis, reach);
   }
@@ -141,6 +145,12 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
     : -mixGaits(0.15, 0.07, jumping ? .09 : .05, jog, run);
   foot.contactBlend = THREE.MathUtils.clamp(foot.contactBlend + dt * (1 + extra / RUN_STRIDE + directional * Math.max(0, state.speed - 1)) / contactTime, 0, 1);
   foot.influence = THREE.MathUtils.smootherstep(foot.contactBlend, 0, 1);
+  if (extra > 0 && supportOverride == null) {
+    // Start rolling off the anchor by phase, so the first release frame
+    // is continuous even when the support window ends between frames.
+    const roll = THREE.MathUtils.smoothstep(contactPhase, supportTime - .015, supportTime + .05);
+    foot.influence *= 1 - roll * THREE.MathUtils.smoothstep(extra, 0, .4);
+  }
   if (foot.influence > 0.002) {
     from.subVectors(foot.anchor, toe).setY(0).clampLength(0, foot.shin * 0.8);
     foot.target.addScaledVector(from, foot.influence);
@@ -225,14 +235,16 @@ export function placeFoot(foot, crouch = 0, facing = 0, slide = 0) {
 }
 
 export function createWalkerPose(model, clips, motions) {
-  return makeActor(model, [...clips, ...motions], studioRig, studioSoleSampler(model));
+  return makeActor(model, [...clips, ...motions], studioRig);
 }
 
 export function createDummyPose(model, clips) {
   return makeActor(model, clips, dummyRig);
 }
 
-function makeActor(model, clips, rig, sole) {
+function makeActor(model, clips, rig) {
+  // Both rounded soles need the actual contact point as the heel lifts.
+  const sole = studioSoleSampler(model);
   const mixer = new THREE.AnimationMixer(model);
   const legs = [footRig(model, rig.left), footRig(model, rig.right)];
   const play = clip => clip && mixer.clipAction(clip).play();
@@ -244,26 +256,6 @@ function makeActor(model, clips, rig, sole) {
     leftStep: action('strafe-left'), rightStep: action('strafe-right'), backStep: action('backpedal'),
     ...jumpActions(mixer, clips)
   }, rig, legs, sole);
-}
-
-// Blending two grounded rotations can still tip a rigid boot through the floor.
-// Project the four corners of the baked sole onto world Y before planting.
-function bootHeight(foot, surfaces, feather = 0, ceiling = Infinity, edge = 0) {
-  const bone = foot.ankle;
-  bone.updateWorldMatrix(true, false);
-  const m = bone.matrixWorld.elements;
-  const sole = bone.userData.sole;
-  if (surfaces) {
-    let lowest = Infinity;
-    for (let lateral = 0; lateral <= 1; lateral++) for (let length = 0; length <= 4; length++) {
-      const x = lateral ? sole.left : sole.right, z = sole.heel + (sole.toe - sole.heel) * length / 4;
-      from.set(x, sole.y, z).applyMatrix4(bone.matrixWorld);
-      lowest = Math.min(lowest, from.y - shoeSupport(from.x, from.z, surfaces, feather, ceiling, edge));
-    }
-    return lowest;
-  }
-  return m[13] + m[5] * sole.y + Math.min(m[1] * sole.left, m[1] * sole.right)
-    + Math.min(m[9] * sole.heel, m[9] * sole.toe);
 }
 
 // The fitted run needs only a penetration guard. Crossfades also need to
@@ -679,7 +671,6 @@ function createGroundedPose(model, mixer,
     if (takingOff) {
       for (let i = 0; i < legs.length; i++) legs[i].ankle.getWorldPosition(takeoffOffsets[i]);
     }
-    if (hasBootSoles) model.position.y = floorOffset(Math.min(bootHeight(left), bootHeight(right)), clearance * gaitWeight, runWeight * gaitWeight);
     const offGround = vaultT >= VAULT_TOE_OFF || (state.vaultJumpTime > 0 && state.vaultEntryHeight > 0);
     const gaitSupport = (offGround && vaultT < VAULT_TOUCHDOWN) || slide > 0.15 || settle > .1 ? false : null;
     // A sprint covers a full stance in less time than the landing clip.
@@ -773,10 +764,10 @@ function createGroundedPose(model, mixer,
         placeFoot(foot, crouch, state.yaw - i * 0.6 * slide, slide);
       }
     }
-    const fittedWeight = fastWeight + directional * state.weight + crouch + slide + state.load + Math.abs(shift);
+    const fittedWeight = state.weight + crouch + slide + state.load + Math.abs(shift);
     if (soleHeight && (fittedWeight > 0.00001 || jumpWeight > 0)) {
-      // A crossfade of two grounded rotations can put a tilted shoe below the
-      // floor. Ramp in the mesh correction as the faster gaits take weight.
+      // Heel contact and toe-off use different parts of the sole even at
+      // walking speed. Fade in the correction as the first step takes weight.
       const correction = floorOffset(soleHeight(), clearance * gaitWeight, runWeight * gaitWeight);
       model.position.y += correction * (jumping ? 1 : Math.min(1, 3 * fittedWeight));
     }

@@ -11,16 +11,26 @@ const { sin, cos, PI, min, max, sqrt } = Math;
 const circle = 2*PI;
 const clamp = t => min(1,max(0,t));
 const ease = t => clamp(t)**2*(3-2*clamp(t));
+const arcBetween = (t,start,peak,end) => ease((t-start)/(peak-start)) * ease((end-t)/(end-peak));
 const durations = { idle: 4, walk: 1.08, jog: .75, run: .62, 'strafe-left': .6, 'strafe-right': .6,
   backpedal: .65, jump: 1.2, leap: 1 };
 export const actions = Object.keys(durations);
+
+// The sole rolls around the heel on arrival and the ball on departure.
+// Move the ankle with that pivot, so lifting the heel doesn't drag the toe.
+function rollShoe(foot, pitch) {
+  const pivot = pitch < 0 ? -.084 : .20;
+  const height = foot.y;
+  foot.y = height*cos(pitch) + pivot*sin(pitch);
+  foot.z += height*sin(pitch) + pivot*(1-cos(pitch));
+}
 
 export function movement(name, joints) {
   const positions = new Map(joints.map(j => [j.name,new Vector3(...j.at)]));
   const tracks = new Map(), times = [];
   const duration = durations[name], samples = name === 'idle' ? 48 : 96;
   const rest = name === 'idle', run = name === 'run', jog = name === 'jog';
-  const fast = jog || run, leap = name === 'leap', jumping = name === 'jump' || leap;
+  const walk = name === 'walk', fast = jog || run, leap = name === 'leap', jumping = name === 'jump' || leap;
   const strafe = name === 'strafe-left' ? 1 : name === 'strafe-right' ? -1 : 0;
   const back = name === 'backpedal';
   const contact = run ? RUN_CONTACT : jog ? JOG_CONTACT : strafe || back ? STEP_CONTACT : WALK_CONTACT;
@@ -43,9 +53,10 @@ export function movement(name, joints) {
     const float = sin(PI*clamp((phase-.25)/.5));
     const clearance = run ? runClearance(phase) : jog ? jogClearance(phase) : 0;
     const hipY = rest ? .939 + .002*sin(clock) : jumping ? .914-.138*load :
-      fast ? (run ? .819 : .85) - (run ? .029 : .026)*compression :
+      fast ? (run ? .859 : .869) - (run ? .028 : .024)*compression :
+      walk ? .916+.020*cos(2*beat-2.3) :
       .904+.016*compression;
-    const sway = rest ? .006*sin(clock) : jumping ? 0 : (fast ? .009 : .024)*cos(beat-1);
+    const sway = rest ? .006*sin(clock) : jumping ? 0 : (fast ? .009 : walk ? .020 : .024)*cos(beat-1);
     const pelvis = V(sway, hipY, jumping ? -.055*load : 0);
     key('hips', pelvis);
     const twist = rest ? .015*sin(clock) : jumping ? (leap ? .085 : 0)*float : .12*swing;
@@ -67,7 +78,7 @@ export function movement(name, joints) {
       const u = clamp((t-contact.duration)/(1-contact.duration));
       const arc = sin(PI*u);
       // A linear push during stance, followed by a velocity-matched return.
-      const travel = stride*(contact.duration*.5 - t + ease(u)) - (name === 'walk' ? .039 : 0);
+      const travel = stride*(contact.duration*.5 - t + ease(u));
       const foot = at('foot'+k);
       let pitch = 0;
       if (jumping) {
@@ -79,20 +90,29 @@ export function movement(name, joints) {
           foot.z += drive*.235;
         }
         pitch = float*(leap && s===1 ? .62 : .13);
+      } else if (walk) {
+        // Flat support occupies only part of a step. Keep travelling over
+        // the toe until push-off, and reach the next heel ahead of the hip.
+        foot.x -= s*.009;
+        foot.z += stride*(contact.duration*.5 - t + ease((t-.455)/.515)) - .014;
+        pitch = .72*arcBetween(t,.335,.577,.79) - .23*arcBetween(t,.76,.93,1);
+        rollShoe(foot,pitch);
+        foot.y += .065*arcBetween(t,.49,.65,.935);
+      } else if (fast) {
+        // Lift the heel behind the hip first, then swing the bent leg
+        // through and extend the shin ahead of the next contact.
+        const recovery = arcBetween(t,contact.duration+.046,.55,run ? .89 : .91);
+        pitch = (run ? .99 : .85)*arcBetween(t,contact.duration-(run ? .135 : .09),.535,.867)
+          - .095*arcBetween(t,.845,.935,1);
+        rollShoe(foot,pitch);
+        foot.y += clearance + (run ? .325 : .22)*recovery;
+        foot.z += travel - .06 - .20*recovery
+          - (run ? .027 : .042)*arcBetween(t,run ? .82 : .75,run ? .95 : .913,1);
       } else if (!rest) {
         if (strafe) foot.x += strafe*travel + s*.083;
         else foot.z += travel;
-        if (fast) {
-          // Keep one shoe on the flight envelope while its partner folds up.
-          const recovery = sin(PI*clamp((u-.105)/.72))**2;
-          const extra = run ? .31 : .211;
-          foot.y += clearance + extra*recovery;
-          foot.z -= .145*recovery;
-          pitch = .64*recovery;
-        } else {
-          foot.y += arc**2*(strafe ? .083 : .119);
-          pitch = .24*arc**2;
-        }
+        foot.y += arc**2*(strafe ? .083 : .119);
+        pitch = .24*arc**2;
       }
       // Intersect two spheres for a knee on the forward side of the shin.
       const thigh = offset('thigh'+k,'calf'+k), shin = offset('calf'+k,'foot'+k);
