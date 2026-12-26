@@ -96,11 +96,11 @@ export function createParkourPose(
     tip(pelvis, forward, .18 * turn);
     tip(pelvis, across, .53 * weight);
     tip(spine, across, (.72 - .12 * transfer) * weight);
-    tip(chest, across, .57 * weight);
+    tip(chest, across, .65 * weight);
     tip(chest, vertical, -.36 * turn);
-    tip(neck, across, (.68 - .16 * recover) * weight);
+    tip(neck, across, (.76 - .22 * recover) * weight);
     tip(neck, vertical, -.32 * turn);
-    tip(head, across, .32 * weight);
+    tip(head, across, (.4 - .1 * recover) * weight);
     pelvis.getWorldPosition(center);
     for (let i = 0; i < 2; i++) {
       const f = legs[i], sign = i ? -1 : 1;
@@ -110,8 +110,10 @@ export function createParkourPose(
       const stride = (lead ? .11 : -.08) * recover - (lead ? .085 : .19) * tuck;
       target.copy(center).addScaledVector(across, sign * .15).addScaledVector(forward, stride);
       const length = f.thigh + f.shin;
-      target.y = THREE.MathUtils.lerp(w.groundY + .10, center.y - length * (lead ? .5 : .41), tuck);
-      target.y += length * (lead ? .12 : -.16) * unfold;
+      // Heels stay close to the hips through the inversion; no leg swings
+      // out overhead. The rear foot reaches down first to drive up.
+      target.y = THREE.MathUtils.lerp(w.groundY + .10, center.y - length * (lead ? .36 : .29), tuck);
+      target.y += length * (lead ? .03 : -.2) * unfold;
       f.target.lerp(target, weight);
       place(f, weight, w.yaw + sign * .19 * weight);
       orientShoe(f, soles[i], .08, weight * tuck);
@@ -125,6 +127,12 @@ export function createParkourPose(
         .addScaledVector(forward, (lead ? .48 : .44) - .32 * gather + .20 * recover);
       target.y -= .26;
       target.y += (w.groundY + .045 - target.y) * plant;
+      // Open into the run: the arm beside the rear foot comes forward while
+      // the other swings back.
+      const open = ease(t, .54, .74);
+      target.addScaledVector(across, sign * .16 * open)
+        .addScaledVector(forward, (lead ? -.3 : .24) * open);
+      target.y += (lead ? .16 : .34) * open;
       rollArm(i, w, target, weight);
     }
     // Rotate around the tucked mass. Floor fitting follows the changing
