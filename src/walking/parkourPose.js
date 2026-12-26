@@ -173,6 +173,8 @@ export function createParkourPose(
     const dip = depth * weight + .045 * brace + .018 * compress;
     pelvis.position.y -= dip;
     pelvis.position.z -= dip * 0.19;
+    // A block stop sits the hips back to keep the weight over both shoes.
+    if (kind === PRECISION) pelvis.position.z -= .06 * weight;
     const twist = kind === STUMBLE ? -0.26 : 0.08;
     tip(pelvis, forward, twist * weight * 0.56);
     tip(pelvis, across, dip * .84 + .39 * brace);
@@ -203,7 +205,7 @@ export function createParkourPose(
         // one a little further than the other.
         const swing = kind === SOFT ? (i ? .34 : .46) * (1 - landingStride(w))
           * ease(phase, .06 + .03 * i, .3) * (1 - ease(phase, .5, .92)) : 0;
-        tip(shoulders[i], forward, side * (kind === SOFT ? 0.2 : 0.79) * weight);
+        tip(shoulders[i], forward, side * (kind === STUMBLE ? .79 : kind === SOFT ? .2 : .34) * weight);
         tip(shoulders[i], across, weight * (kind === STUMBLE ? -0.85 + side * 0.44 : -0.18) + swing);
       } else {
         const plant = i === 0 || kind === HARD;

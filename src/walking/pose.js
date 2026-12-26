@@ -1115,17 +1115,28 @@ function createGroundedPose(model, mixer,
   // Open the arms before contact. If a queued jump interrupts the
   // landing, finish the sweep while the next takeoff loads.
   let blockContact = -Infinity;
+  // Reach ahead for the block, then circle the arms once to catch the
+  // balance over the shoes. A linked jump takes them back at once.
   function precisionArms(w, time) {
+    // A new jump fades the reach on its own clock, from wherever it was.
+    const linked = w.impact !== PRECISION && time >= 0;
     const brace = THREE.MathUtils.smoothstep(time, -LANDING_LOOKAHEAD, 0)
-      * (1 - THREE.MathUtils.smoothstep(time, .04, .21));
+      * (1 - THREE.MathUtils.smoothstep(time, .27, .41))
+      * (linked ? 1 - THREE.MathUtils.smoothstep(w.jumpTime, 0, .23) : 1);
     if (brace) {
-      const sweep = THREE.MathUtils.smoothstep(time, -.21, .16);
+      const turn = 2 * Math.PI * THREE.MathUtils.smoothstep(time, .02, .45);
       rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
       strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+      // Hands lead the way in ahead of the chest, open by contact.
+      const early = 1 - THREE.MathUtils.smoothstep(time, -.14, -.01);
       for (let i = 0; i < 2; i++) {
+        // One wheel: forward and up, over, back, down. The second hand runs behind.
+        const angle = turn - (i ? 1.3 : 0) * Math.sin(turn / 2);
+        const rise = (1 - Math.cos(angle)) / 2;
         upperArms[i].getWorldPosition(to);
-        to.addScaledVector(rightAxis, (i ? -1 : 1) * .38).addScaledVector(strideAxis, .23 - .48 * sweep);
-        to.y -= .33;
+        to.addScaledVector(rightAxis, (i ? -1 : 1) * (.36 - .1 * rise - .15 * early))
+          .addScaledVector(strideAxis, .12 + .19 * Math.sin(angle) + .26 * early - (linked ? .22 * THREE.MathUtils.smoothstep(w.jumpTime, 0, .16) : 0));
+        to.y += -.24 + .34 * rise - (i ? .11 : -.02);
         vault.reach(i, w.yaw, to, brace, -.4);
         arms[i].align();
       }
@@ -1320,7 +1331,7 @@ function createGroundedPose(model, mixer,
     if (state.impact !== PRECISION || state.y > 0) blockPlanted = false;
     if (!state.action && state.vaultTime === VAULT_END && state.traversalVersion >= 11) {
       if (state.touchSurface || state.impact === PRECISION) precisionLanding(state, surfaces);
-      else if (state.jumpTime < JUMP_LOAD && poseTime - blockContact < .21)
+      else if (state.jumpTime < JUMP_LOAD && poseTime - blockContact < .41)
         precisionArms(state, poseTime - blockContact);
     }
     if(hit && !state.action && state.vaultTime===VAULT_END && !state.slide && !state.impact) {
