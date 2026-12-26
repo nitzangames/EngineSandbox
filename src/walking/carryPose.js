@@ -698,5 +698,5 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       for(let i=0;i<digits.length;i++)gripPose[i].copy(digits[i].quaternion);
     }
   }
-  return {frame,solve,reset:()=>{grip.forEach(g=>g.reset());carried=releasing=false;clock=arrived=lastDraw=NaN;}};
+  return {frame,solve,reset:()=>{arms.releaseCatch();grip.forEach(g=>g.reset());carried=releasing=false;clock=arrived=lastDraw=NaN;}};
 }
