@@ -595,10 +595,17 @@ export function installDrills(entry) {
   const cover = document.createElement('optgroup');
   cover.label = 'Cover';
   cover.append(new Option(coverSpawn.name,'cover'),new Option(rivalSpawn.name,'rival'),new Option('Squad · 1v3','squad'));
-  select.append(shooter, cover, explorer, adventure);
+  const rendering = document.createElement('optgroup');
+  rendering.label = 'Rendering';
+  rendering.append(new Option('Crowd LOD','crowd-lod'));
+  select.append(shooter, cover, explorer, adventure, rendering);
   select.value = entry ?? '';
   if (select.selectedIndex < 0) select.selectedIndex = 0;
   select.onchange = () => {
+    if (select.value === 'crowd-lod') {
+      location.href = import.meta.env.BASE_URL + 'crowd/';
+      return;
+    }
     const url = new URL(location.href);
     url.searchParams.delete('profile');
     if (entry==='climbing') url.searchParams.delete('wall');

@@ -26,11 +26,13 @@ test('only current studio models and the generated movement library ship', async
   const files = (await readdir(folder)).filter(f=>!f.startsWith('.'));
   const ids = runners.map(r=>r.id);
   const motions = actions.filter(name=>name!=='idle');
-  assert.deepEqual(files.sort(),['cards', ...[...ids,...motions,'practice-dummy'].map(n=>n+'.glb')].sort());
+  assert.deepEqual(files.sort(),['cards', 'crowd', ...[...ids,...motions,'practice-dummy'].map(n=>n+'.glb')].sort());
   const cards = (await readdir(new URL('cards/',folder))).filter(f=>!f.startsWith('.'));
   assert.deepEqual(cards.sort(),ids.flatMap(id=>[id+'.webp',id+'.png']).sort());
-  for (const file of files) {
-    if (file==='cards') continue;
+  const crowd = (await readdir(new URL('crowd/',folder))).filter(f=>!f.startsWith('.'));
+  assert.deepEqual(crowd.sort(),[...ids,'idle'].map(n=>n+'.glb').sort());
+  for (const file of [...files,...crowd.map(f=>'crowd/'+f)]) {
+    if (file==='cards' || file==='crowd') continue;
     const doc = await header(file);
     assert.equal(doc.asset.generator,'Engine Sandbox / studio rig 2',file);
     assert.ok(doc.buffers.every(b=>!b.uri) && !doc.images?.some(i=>i.uri),file);
@@ -41,6 +43,11 @@ test('only current studio models and the generated movement library ship', async
     }
     const name=file.slice(0,-4);
     assert.deepEqual(doc.nodes.slice(0,joints.length).map(n=>n.name),joints.map(j=>j.name),file);
+    if(file.startsWith('crowd/')){
+      if(name==='crowd/idle')assert.deepEqual(doc.animations.map(a=>a.name),['idle']);
+      else assert.equal(doc.meshes.length,3);
+      continue;
+    }
     assert.deepEqual(doc.animations.map(a=>a.name),[ids.includes(name)?'idle':name],file);
   }
 });

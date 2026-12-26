@@ -102,7 +102,7 @@ Pass only the IDs you need to rebuild. The build and review commands default to 
 
 At a live switch, `runnerSwitcher` loads only the selected GLB. `replaceRunnerSkin` checks bone order, inverse binds and the blink channel. It samples the incoming mesh at rest before replacing geometry on the active skeleton, seat rigs and replay ghost. `contactSamples` in `src/walking/shoes.js` caches support indices by geometry because the vertex numbering changes across builds. Keep the ghost material independent and any textures still used by traffic drivers alive.
 
-For each runner a single skinned primitive with one material, three textures and one blink target serves the player and its independently posed replay clone. The selected mesh is shared between the player and ghost. No crowd LOD is included. The GLB uses meshopt compression and renderer-generated tangent space. Other engines may need tangents baked before import.
+For each runner a single skinned primitive with one material, three textures and one blink target serves the player and its independently posed replay clone. The selected mesh is shared between the player and ghost. For remote players, use the [separate crowd models and batch renderer](../../docs/CROWD_LOD.md). The GLB uses meshopt compression and renderer-generated tangent space. Other engines may need tangents baked before import.
 
 ## Validation scope
 

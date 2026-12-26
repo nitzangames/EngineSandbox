@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {chromium} from '@playwright/test';
+
+const dir='artifacts/crowd';
+const base=process.env.SANDBOX_URL || 'http://127.0.0.1:5190/';
+await mkdir(dir,{recursive:true});
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const page=await browser.newPage({viewport:{width:1240,height:800}});
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+const snap=name=>page.screenshot({path:dir+'/'+name+'.jpg',quality:94});
+const read=()=>page.evaluate(()=>window.__crowd.sample());
+try {
+  await page.goto(base);
+  await page.waitForFunction(()=>window.__walking);
+  await page.selectOption('#drill','crowd-lod');
+  await page.waitForURL('**/crowd/');
+  await page.waitForFunction(()=>window.__crowd);
+  await page.goto(new URL('crowd/?paused',base).href);
+  await page.waitForFunction(()=>window.__crowd && window.__crowd.sample().calls);
+  const files=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name));
+  assert.equal(files.filter(f=>/characters\/crowd\/.*\.glb$/.test(f)).length,46);
+  assert.ok(files.every(f=>!f.includes('/characters/') || /\/crowd\/|\/(walk|jog|run)\.glb$/.test(f)));
+  for(const count of [40,100]){
+    await page.click('#size [value="'+count+'"]');
+    let last=Infinity;
+    for(const quality of ['reference','auto','low']){
+      await page.click('#quality [value="'+quality+'"]');
+      await page.waitForTimeout(260);
+      const {tiers,triangles,outfits,time,calls}=await read();
+      assert.equal(outfits,Math.min(count,45));
+      assert.equal(time,0);
+      assert.equal(calls,1);
+      assert.equal(tiers[0]+tiers[1]+tiers[2],count);
+      assert.ok(triangles>0 && triangles<last);
+      if(quality==='low')assert.equal(tiers[0],0);
+      last=triangles;
+      console.log(count,quality,tiers.slice(0,3),triangles,'triangles,',calls,'draw');
+      await snap(count+'-'+quality);
+    }
+  }
+  await page.click('[value=auto]');
+  await page.focus('#pause');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>window.__crowd.sample().time>.25);
+  await page.mouse.move(530,410);
+  await page.mouse.wheel(0,-850);
+  await page.waitForTimeout(300);
+  await snap('zoom');
+  await page.mouse.down();
+  await page.mouse.move(850,402,{steps:5});
+  await page.mouse.up();
+  await snap('side');
+  await page.mouse.move(320,300);
+  await page.mouse.down();
+  await page.mouse.move(630,295,{steps:6});
+  await page.mouse.up();
+  await snap('reverse');
+  await page.mouse.down();
+  await page.mouse.move(630,585,{steps:6});
+  await page.mouse.up();
+  await snap('overhead');
+  await page.setViewportSize({width:390,height:844});
+  await page.click('#home');
+  await page.click('#pause');
+  await page.click('[value=low]');
+  await page.waitForTimeout(300);
+  await snap('phone');
+  assert.ok(await page.evaluate(()=>document.body.scrollWidth===innerWidth));
+  const standard=await read();
+  await page.goto(new URL('crowd/?memory=low&paused&count=100',base).href);
+  await page.waitForFunction(()=>window.__crowd && window.__crowd.sample().calls);
+  const compact=await read();
+  assert.equal(compact.tiers[0],0);
+  assert.equal(compact.calls,1);
+  assert.ok(compact.geometryBytes<standard.geometryBytes*.3);
+  console.log('Geometry bytes for 100 slots',standard.geometryBytes,'low memory',compact.geometryBytes);
+  await snap('compact');
+  assert.deepEqual(errors,[]);
+} finally {await browser.close();}

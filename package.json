@@ -16,6 +16,8 @@
     "test:city": "node tools/city.mjs",
     "test:world": "node tools/world.mjs",
     "test:yard": "node tools/parkour-endurance.mjs",
+    "crowd:bake": "node tools/runner/crowd.mjs",
+    "test:crowd": "node tools/crowd-review.mjs",
     "walk:check": "node --test tests/studio-motion.test.js",
     "walk:bake": "node tools/runner/bake-motion.mjs"
   },

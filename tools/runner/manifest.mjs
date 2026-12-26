@@ -14,6 +14,10 @@ export function runnerManifest(id) {
   Object.assign(manifest.measured, counts);
   const { files, catalog, actions } = manifest;
   files.mainModel = files.runtimeModel = 'public/characters/' + id + '.glb';
+  manifest.crowd = {
+    model: 'public/characters/crowd/' + id + '.glb', idle: 'public/characters/crowd/idle.glb',
+    triangleCaps: [2000, 520, 160], extension: 'MSFT_lod', textures: 0, review: '/crowd/'
+  };
   actions.find(a => a.id === 'idle').file = files.runtimeModel;
   catalog.cardImage = files.catalogPng = 'public/characters/cards/' + id + '.png';
   if (id !== profile.id) catalog.inspectorRoute += '&character=' + id;
