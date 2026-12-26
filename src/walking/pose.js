@@ -438,6 +438,20 @@ function createGroundedPose(model, mixer,
   const lowFrom = new Float64Array(4), lowTo = new Float64Array(3);
   const flatToe = new THREE.Quaternion(), toeBefore = new THREE.Vector3();
   const restArms = upperArms.map(joint => joint.quaternion.clone());
+  // Jumping again or cutting a landing short drops the pose on show in one
+  // tick. The difference is faded out of the hips, trunk, arms and loose shoes.
+  // The arms have the furthest to go, and trail the body a little.
+  const CHAIN_TIME = .14, CHAIN_ARMS = .22;
+  const chainJoints = [pelvis, spine, chest, neck, head, ...upperArms, ...elbows, ...hands,
+    ...upperArms.map(joint => joint.parent).filter(joint => joint !== chest)];
+  const chainTrunk = 5;
+  const shownJoints = chainJoints.map(joint => joint.quaternion.clone());
+  const chainJoint = chainJoints.map(() => new THREE.Quaternion());
+  const chainStep = new THREE.Quaternion();
+  const shownFeet = legs.map(() => new THREE.Vector3()), chainFeet = legs.map(() => new THREE.Vector3());
+  // Hips in the root's own frame, with their height counted from the ground.
+  const shownHips = new THREE.Vector3(), chainHips = new THREE.Vector3(), hipsNow = new THREE.Vector3();
+  let chainAge = CHAIN_ARMS, lastJumpTime = JUMP_END, shownPose = false;
 
   // The trunk hinges at the hips and rounds above them while the head stays
   // level. Cover, passages and aimed weapons keep the plain tuck.
@@ -1761,6 +1775,51 @@ function createGroundedPose(model, mixer,
       placeFoot(legs[i], Math.max(0, crouchBlend(state.crouch) - slide), state.yaw - i * 0.6 * slide, slide);
     }
   }
+  // A world point in the root's own frame, with height counted from the ground.
+  function rooted(w, point) {
+    model.worldToLocal(point);
+    point.y += model.position.y - w.groundY - w.y;
+    return point;
+  }
+  function chainBlend(w, dt, cut) {
+    rooted(w, pelvis.getWorldPosition(hipsNow));
+    for (let i = 0; i < legs.length; i++) legs[i].ankle.getWorldPosition(legs[i].target);
+    if (cut) {
+      chainAge = 0;
+      chainHips.subVectors(shownHips, hipsNow);
+      for (let i = 0; i < legs.length; i++) chainFeet[i].subVectors(shownFeet[i], rooted(w, to.copy(legs[i].target)));
+      for (let i = 0; i < chainJoints.length; i++)
+        chainJoint[i].copy(chainJoints[i].quaternion).invert().premultiply(shownJoints[i]);
+    }
+    if (chainAge < CHAIN_ARMS) {
+      chainAge = Math.min(CHAIN_ARMS, chainAge + dt);
+      const left = 1 - THREE.MathUtils.smoothstep(chainAge / CHAIN_TIME, 0, 1);
+      const arms = 1 - THREE.MathUtils.smoothstep(chainAge / CHAIN_ARMS, 0, 1);
+      for (let i = 0; i < legs.length; i++) legs[i].ankle.getWorldQuaternion(shoeFacing[i]);
+      for (let i = 0; i < chainJoints.length; i++)
+        chainJoints[i].quaternion.premultiply(chainStep.identity().slerp(chainJoint[i], i < chainTrunk ? left : arms));
+      pelvis.position.addScaledVector(chainHips, left);
+      // A shoe that has taken its contact stays on it.
+      let excess = 0;
+      for (let i = 0; i < legs.length; i++) {
+        const foot = legs[i];
+        to.copy(chainFeet[i]).applyAxisAngle(vertical, w.yaw);
+        foot.target.addScaledVector(to, left * (1 - foot.influence));
+        excess = Math.max(excess, requiredDrop(foot));
+      }
+      // Raised hips must not pull a shoe off its mark.
+      pelvis.position.y -= Math.min(excess, Math.max(0, chainHips.y * left));
+      for (let i = 0; i < legs.length; i++) {
+        placeFoot(legs[i]);
+        restoreShoe(i);
+      }
+    }
+    rooted(w, pelvis.getWorldPosition(shownHips));
+    for (let i = 0; i < legs.length; i++) rooted(w, legs[i].ankle.getWorldPosition(shownFeet[i]));
+    for (let i = 0; i < chainJoints.length; i++) shownJoints[i].copy(chainJoints[i].quaternion);
+    shownPose = true;
+  }
+
   function releasePlants() {
     for (const foot of legs) {
       foot.inStance = foot.planted = false;
@@ -1961,6 +2020,15 @@ function createGroundedPose(model, mixer,
     }
     lastVaultTime = state.vaultTime;
     lastFeet = state.groundY + state.y;
+    // A jump clip started over, a jump out of a slide, or a landing dropped
+    // before it finished. Hands and shoes on a ledge or a roll keep their solve.
+    const free = !state.action && state.vaultTime === VAULT_END && !state.impact && !climb;
+    const again = state.jumpTime < lastJumpTime - .05 && (lastJumpTime < JUMP_END || state.slide > 0);
+    const cut = shownPose && free && (again || (state.jumpTime === JUMP_END && lastJumpTime < JUMP_END - .1));
+    lastJumpTime = state.jumpTime;
+    if (!free) chainAge = CHAIN_ARMS;
+    // The fade below carries the arms, so their own easing must not run too.
+    if (cut) haveMotion = false;
     poseOnCourse(state, dt, surfaces, equipment);
     if (!ascending && !climb && state.action !== CLIMB && state.action !== PASSAGE) traversalPose(state, beamStance, surfaces, poseTime, motion.out[OWNERSHIP]);
     // Narrowing the stance after a leap can roll the edge of a shoe below
@@ -2061,6 +2129,7 @@ function createGroundedPose(model, mixer,
       tipAround(neck,rightAxis,.38*hit.back);
       tipAround(neck,vertical,-.56*hit.turn);
     }
+    chainBlend(state, dt, cut);
     if (equipment) carry.solve(state,equipment,hit?.fall);
     if(hit?.fall && fallPose){
       fallPose(state,hit);
@@ -2188,6 +2257,7 @@ function createGroundedPose(model, mixer,
     blockPlanted = false;
     blockContact = -Infinity;
     heldJump = 0;
+    shownPose = false; chainAge = CHAIN_ARMS; lastJumpTime = JUMP_END;
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
     releasePlants();
     lastAnkleY.fill(NaN);

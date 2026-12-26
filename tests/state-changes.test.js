@@ -92,6 +92,38 @@ test('stopping on the stair flight keeps both shoes down on their treads', () =>
   }
 });
 
+// Jump, then jump again a few ticks after touching down.
+function rejump(actor, names, forward, delay) {
+  const w = createWalker(0);
+  actor.releaseContacts();
+  const joints = meter(actor, names);
+  let landed, pressed;
+  for (let tick = 0; tick < 200 && !(tick > pressed + 12); tick++) {
+    if (tick > 75 && landed === undefined && !w.y && w.jumpTime >= .8 - 1e-6) landed = tick;
+    const again = tick === landed + delay;
+    if (again) pressed = tick;
+    const jump = tick === 70 || again;
+    stepWalker(w, 0, forward, STEP, forward ? 'walk' : 'jog', jump, undefined, false, [], [], false, false, jump, 'adventure');
+    actor.pose(w, STEP, []);
+    joints.step(w, tick >= pressed);
+  }
+  return joints.worst;
+}
+
+// Slide out of a run, then jump from it.
+function slideJump(actor, names, press) {
+  const w = createWalker(0);
+  actor.releaseContacts();
+  const joints = meter(actor, names);
+  for (let tick = 0; tick < press + 12; tick++) {
+    const jump = tick === press;
+    stepWalker(w, 0, 1, STEP, 'run', jump, undefined, tick > 60 && tick < 100, [], [], false, false, jump, 'adventure');
+    actor.pose(w, STEP, []);
+    joints.step(w, tick >= press);
+  }
+  return joints.worst;
+}
+
 function sweep(run, count) {
   const worst = {};
   for (let i = 0; i < count; i++)
@@ -104,6 +136,20 @@ function hold(label, worst, limits) {
   for (const [key, limit] of Object.entries(limits))
     assert.ok(worst[key] < limit, label + ' moved ' + key + ' ' + worst[key].toFixed(3) + ' m in one tick');
 }
+
+test('jumping again during a landing keeps the body where it was', () => {
+  for (const [rig, actor, names] of rigs) {
+    hold(rig + ' standing', sweep(delay => rejump(actor, names, 0, delay), 20),
+      { hips: .09, head: .11, handL: .18, handR: .18, footL: .06, footR: .06 });
+    hold(rig + ' walking', sweep(delay => rejump(actor, names, 1, delay), 20),
+      { hips: .08, head: .09, handL: .11, handR: .18, footL: .14, footR: .2 });
+  }
+});
+
+test('jumping out of a slide never throws the right hand', () => {
+  for (const [rig, actor, names] of rigs)
+    hold(rig + ' slide jump', sweep(i => slideJump(actor, names, 62 + i * 2), 20), { handR: .25 });
+});
 
 // Walk, jump, and let go of the stick some time later.
 function jumpAndStop(actor, names, takeoff, release) {
