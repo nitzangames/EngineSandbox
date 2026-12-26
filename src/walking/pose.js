@@ -444,7 +444,7 @@ function createGroundedPose(model, mixer,
   // Jumping again or cutting a landing short drops the pose on show in one
   // tick. The difference is faded out of the hips, trunk, arms and loose shoes.
   // The head and arms have the furthest to go, and trail the body a little.
-  const CHAIN_TIME = .14, CHAIN_ARMS = .22;
+  const CHAIN_TIME = .14, CHAIN_ARMS = .22, CHAIN_STRIDE = .28;
   const chainJoints = [pelvis, spine, chest, neck, head, ...upperArms, ...elbows, ...hands,
     ...upperArms.map(joint => joint.parent).filter(joint => joint !== chest)];
   const chainTrunk = 3;
@@ -455,7 +455,9 @@ function createGroundedPose(model, mixer,
   const chainOwn = new Float64Array(2);
   // Hips in the root's own frame, with their height counted from the ground.
   const shownHips = new THREE.Vector3(), chainHips = new THREE.Vector3(), hipsNow = new THREE.Vector3();
-  let chainAge = CHAIN_ARMS, lastJumpTime = JUMP_END, shownPose = false, braced = false;
+  let chainAge = CHAIN_STRIDE, lastJumpTime = JUMP_END, shownPose = false, braced = false;
+  // How far onto the wall the last pose was, and whether it was coming off.
+  let lastBrace = 0, unbracing = false, chainLoose = false;
 
   // The trunk hinges at the hips and rounds above them while the head stays
   // level. Cover, passages and aimed weapons keep the plain tuck.
@@ -1802,24 +1804,27 @@ function createGroundedPose(model, mixer,
       for (let i = 0; i < chainJoints.length; i++)
         chainJoint[i].copy(chainJoints[i].quaternion).invert().premultiply(shownJoints[i]);
     }
-    if (chainAge < CHAIN_ARMS) {
-      chainAge = Math.min(CHAIN_ARMS, chainAge + dt);
+    if (chainAge < CHAIN_STRIDE) {
+      chainAge = Math.min(CHAIN_STRIDE, chainAge + dt);
       const left = 1 - THREE.MathUtils.smoothstep(chainAge / CHAIN_TIME, 0, 1);
       const arms = 1 - THREE.MathUtils.smoothstep(chainAge / CHAIN_ARMS, 0, 1);
       for (let i = 0; i < legs.length; i++) legs[i].ankle.getWorldQuaternion(shoeFacing[i]);
       for (let i = 0; i < chainJoints.length; i++)
         chainJoints[i].quaternion.premultiply(chainStep.identity().slerp(chainJoint[i], i < chainTrunk ? left : arms));
       pelvis.position.addScaledVector(chainHips, left);
-      // A shoe that has taken its contact stays on it.
+      // A shoe that has taken its contact stays on it. Off the wall there is
+      // further to go, so the shoes take a whole stride about it.
+      const stride = chainLoose ? CHAIN_STRIDE : CHAIN_TIME;
+      const feet = 1 - THREE.MathUtils.smoothstep(chainAge / stride, 0, 1);
       let excess = 0;
       for (let i = 0; i < legs.length; i++) {
-        const foot = legs[i];
+        const foot = legs[i], loose = chainLoose ? 1 : 1 - foot.influence;
         chainOwn[i] = foot.target.y;
         to.copy(chainFeet[i]).applyAxisAngle(vertical, w.yaw);
-        foot.target.addScaledVector(to, left * (1 - foot.influence));
+        foot.target.addScaledVector(to, feet * loose);
         // A shoe crossing a long way steps over the floor.
-        foot.target.y += Math.min(.05, .2 * to.length()) * (1 - foot.influence)
-          * Math.sin(Math.PI * Math.min(1, chainAge / CHAIN_TIME));
+        foot.target.y += Math.min(.05, .2 * to.length()) * loose
+          * Math.sin(Math.PI * Math.min(1, chainAge / stride));
         excess = Math.max(excess, requiredDrop(foot));
       }
       // Raised hips must not pull a shoe off its mark.
@@ -2054,12 +2059,20 @@ function createGroundedPose(model, mixer,
     // Running off a ledge, or jumping just past it, has no crouch to ease in.
     const late = state.jumpTime < JUMP_END && (lastJumpTime === JUMP_END ? state.jumpTime >= JUMP_LOAD - 1e-6
       : skipped && lastJumpTime < JUMP_LOAD - .03);
-    const cut = shownPose && free && (again || late || (braced && state.jumpTime < JUMP_END) ||
+    // Leaving the wall by any way out drops the stance's shoes and trunk.
+    const bracing = equipment?.brace ?? 0;
+    const left = braced && bracing < lastBrace && !unbracing;
+    unbracing = bracing < lastBrace || unbracing && bracing === lastBrace && bracing < 1;
+    lastBrace = bracing;
+    const offWall = left || braced && state.jumpTime < JUMP_END;
+    const cut = shownPose && free && (offWall || again || late ||
       (skipped && state.jumpTime > JUMP_END - .1 && lastJumpTime <= JUMP_END - .1));
+    // Off the wall the new pose plants at once, far from where the shoes are.
+    if (cut) chainLoose = offWall;
     lastJumpTime = state.jumpTime;
     // Only a tick that reaches the cover stance sets this again.
     braced = false;
-    if (!free) chainAge = CHAIN_ARMS;
+    if (!free) chainAge = CHAIN_STRIDE;
     // The fade below carries the arms, so their own easing must not run too.
     if (cut) haveMotion = false;
     poseOnCourse(state, dt, surfaces, equipment);
@@ -2293,7 +2306,8 @@ function createGroundedPose(model, mixer,
     blockPlanted = false;
     blockContact = -Infinity;
     heldJump = 0;
-    shownPose = false; chainAge = CHAIN_ARMS; lastJumpTime = JUMP_END; braced = false;
+    shownPose = false; chainAge = CHAIN_STRIDE; lastJumpTime = JUMP_END; braced = false;
+    lastBrace = 0; unbracing = chainLoose = false;
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
     releasePlants();
     lastAnkleY.fill(NaN);

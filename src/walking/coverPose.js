@@ -18,7 +18,7 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
   const delta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   let free=-1, last=-1, start=0, duration=1, lastTime=NaN, lastYaw=0;
   // How far the low stance has settled from a split step into a kneel.
-  let kneel=0, stance=0;
+  let kneel=0, stance=0, held=0, exiting=false;
   // Critically damped followers for the trunk and the watching head, so
   // neither turns any faster than the body does into a peek.
   const eased=new Float64Array(2), speeds=new Float64Array(2);
@@ -28,7 +28,7 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     speeds[i]=(speeds[i]-rate*b*dt)*k;
     return eased[i]=target+(e+b*dt)*k;
   }
-  function reset(){lastTime=NaN;free=last=-1;kneel=stance=0;}
+  function reset(){lastTime=NaN;free=last=-1;kneel=stance=held=0;exiting=false;}
 
   const slideTarget=new THREE.Vector3();
   function rush(w,a,low){
@@ -65,6 +65,8 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
 
   function brace(w, a, low) {
     const weight=ease(a.brace,0,1);
+    exiting=a.brace<held || exiting && a.brace===held && a.brace<1;
+    held=a.brace;
     const angle=w.yaw-a.wallYaw, side=Math.sin(angle), outward=Math.cos(angle);
     const aim=ease(a.focus,0,1);
     // Look past the block with the eyes and gun, follow with the shoulders
@@ -206,7 +208,10 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       const lift=Math.sin(Math.PI*swing)*ease(shoe.anchor.distanceTo(shoe.goal),0,.14);
       const goal=shoe.goal.lerp(shoe.anchor,1-swing);
       goal.y+=lift*(.051+.024*pace);
-      foot.target.lerp(goal,weight);
+      // Leaving, the shoes belong to the way out, and the pose fade carries
+      // them there. A step's goal would turn and jump with the body.
+      const hold=exiting ? 0 : weight;
+      foot.target.lerp(goal,hold);
       // Raise the rear heel about the ball of the foot, toes left flat.
       const rear=(1-(i ? -1 : 1)*a.side)*.5;
       const back=ease((i ? -1 : 1)*side,-.8,.8);
@@ -216,17 +221,17 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
         // The deep heel rolls onto the toe box, which reaches past the ball.
         const rise=.06*(Math.cos(heel)-1)+(.13+toeDip*split)*Math.sin(heel);
         const roll=.06*Math.sin(heel)+.13*(1-Math.cos(heel));
-        foot.target.x+=Math.sin(yaw)*roll*weight;
-        foot.target.z+=Math.cos(yaw)*roll*weight;
-        foot.target.y+=rise*weight;
+        foot.target.x+=Math.sin(yaw)*roll*hold;
+        foot.target.z+=Math.cos(yaw)*roll*hold;
+        foot.target.y+=rise*hold;
       }
       sole.setFromAxisAngle(up,yaw).multiply(flatShoes[i]);
       foot.ankle.parent.getWorldQuaternion(local).invert().multiply(sole);
-      foot.ankle.quaternion.slerp(local,weight);
-      foot.toe.quaternion.slerp(foot.restToe,weight);
+      foot.ankle.quaternion.slerp(local,hold);
+      foot.toe.quaternion.slerp(foot.restToe,hold);
       if(heel>0){
         foot.toe.getWorldQuaternion(flatToe);
-        tip(foot.ankle,hinge.set(Math.cos(yaw),0,-Math.sin(yaw)),heel*weight);
+        tip(foot.ankle,hinge.set(Math.cos(yaw),0,-Math.sin(yaw)),heel*hold);
         foot.toe.quaternion.copy(foot.ankle.getWorldQuaternion(local).invert()).multiply(flatToe);
       }
       if(swing===1){shoe.anchor.copy(goal);shoe.yaw=yaw;free=-1;}
