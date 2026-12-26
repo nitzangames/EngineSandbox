@@ -577,12 +577,17 @@ function createGroundedPose(model, mixer,
     if (prepare && state.y > 0) {
       phase = (1 + landingPhase(state) - .14 * THREE.MathUtils.smoothstep(state.touchIn, 0, .2)) % 1;
     }
-    const loadWeight = loadingAgain ? THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD, JUMP_LOAD) :
+    // A pad's short load starts partway through the clip, so ease a walking
+    // body into it. A bounce out of a fall already holds that weight.
+    const loadWeight = state.launchPad && state.jumpTime < JUMP_LOAD ?
+      Math.max(heldJump, THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD - .03, JUMP_LOAD)) :
+      loadingAgain ? THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD, JUMP_LOAD) :
       THREE.MathUtils.smootherstep(state.jumpTime, 0, .15);
     const exit = runningJump ? THREE.MathUtils.smoothstep(state.jumpTime, JUMP_LAND, JUMP_LAND + .16) :
       THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LAND + (sprintLeap ? .025 : .14), JUMP_END);
     const jumpWeight = jumping ? (1 - crouchBlend(beamStep)) * (1-settle) * loadWeight
       * (1 - exit) * (1 - .82 * prepare * state.leap) : 0;
+    heldJump = jumpWeight;
     if (jump && leap && rightLeap) {
       jump.time = jumpClipTime(state.jumpTime, JUMP_TAKES.jump);
       leap.time = jumpClipTime(state.jumpTime, JUMP_TAKES.leap);
@@ -1115,6 +1120,7 @@ function createGroundedPose(model, mixer,
   // Open the arms before contact. If a queued jump interrupts the
   // landing, finish the sweep while the next takeoff loads.
   let blockContact = -Infinity;
+  let heldJump = 0;
   // Reach ahead for the block, then circle the arms once to catch the
   // balance over the shoes. A linked jump takes them back at once.
   function precisionArms(w, time) {
@@ -1421,6 +1427,7 @@ function createGroundedPose(model, mixer,
     transition = lastAction = 0; wasFlying = false;
     blockPlanted = false;
     blockContact = -Infinity;
+    heldJump = 0;
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
     releasePlants();
     lastAnkleY.fill(NaN);
