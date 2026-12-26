@@ -7,6 +7,7 @@ import { createWalker } from './controller.js';
 import { RADIUS } from './course.js';
 import { JUMP_FLIGHT, JUMP_LOAD } from './jump.js';
 import { applyGrid } from './floor.js';
+import { createPedestrianStyle } from './pedestrianStyle.js';
 
 function paintStreets(scene,traffic,marks,hatch){
   const tile=document.createElement('canvas');
@@ -281,6 +282,7 @@ export function pedestrianView(scene,p,actors){
     w.idleOffset=i*2.37;
     return w;
   });
+  const styles=actors.map((a,i)=>createPedestrianStyle(a.model,i));
   const lerp=T.MathUtils.lerp;
   return (a,dt,eye)=>{
     for(let i=0;i<actors.length;i++){
@@ -299,6 +301,7 @@ export function pedestrianView(scene,p,actors){
       w.curveLean=lerp(p.oldBank[i],p.bank[i],a);
       forwardGait(w,w.speed);
       actors[i].pose(w,dt,p.b.surfaces);
+      styles[i].apply(w,dt);
     }
   };
 }

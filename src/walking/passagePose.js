@@ -25,6 +25,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
   const liftOff=new Float32Array(2);
   const ankleY=legs.map(f=>f.ankle.getWorldPosition(point).y);
   const shoulders=hands.map(h=>h.parent.parent);
+  const collars=shoulders.map(j=>j.parent);
   pelvis.getWorldPosition(point);
   const relaxed=shoulders.map(j=>j.getWorldPosition(new Vector3()).sub(point));
   let motion,breath,shift,glance;
@@ -163,21 +164,31 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     axis.set(-dir,0,0);
     forward.set(0,0,-dir);
     startStep(w);
+    // Positive while the left palm carries, as the right one reaches.
+    const bend=(lift(phase(cycle+1.03))-lift(phase(cycle+.53)))*motion;
     // Move the shoulder over its planted palm before lifting the opposite
     // knee. At rest share the load across both hands and both knees.
     pelvis.getWorldPosition(point);
     model.position.y+=(w.groundY+.486+.016*rock*rock+.006*breath-point.y)*m;
     model.position.z+=(w.z+(.168+.011*roll+.016*shift)*dir-point.z)*m;
-    model.position.x+=dir*(.029*rock+.013*shift)*m;
+    model.position.x+=dir*(.035*rock+.013*shift)*m;
     tip(pelvis,axis,(1.12+.025*roll+.024*(1-motion))*m);
+    // The loaded side's hip and shoulder draw together.
+    tip(pelvis,vertical,-.055*bend*m);
     tip(pelvis,forward,-.22*rock*m);
     tip(spine,forward,.16*rock*m);
     tip(chest,axis,(.08+.023*breath)*m);
-    tip(spine,vertical,(.079*rock+.04*shift)*m);
+    tip(spine,vertical,(.079*rock+.04*shift+.085*bend)*m);
+    for(let i=0;i<2;i++) {
+      const side=i?-1:1, load=Math.max(0,side*bend);
+      tip(collars[i],forward,side*.17*load*m);
+    }
     tip(chest,forward,(-.085*roll+.04*shift)*m);
     tip(neck,axis,(-.64-.048*breath)*m);
     tip(head,axis,(-.23+.036*rock+.12*glance)*m);
     tip(neck,vertical,(glance-.054*rock)*m);
+    // A small look toward the hand that is about to land.
+    tip(head,vertical,-.09*bend*m);
     // Settle onto the supporting knee. As a knee recovers, tilt that
     // side of the pelvis up and let the opposite thigh carry the weight.
     let lower=Infinity;
@@ -244,8 +255,13 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     tip(spine,forward,(-.08*rock+.026*shift+.105*(tuck-brace*(1-trail)))*m);
     tip(chest,vertical,(-.13+.055*rock+.038*shift)*m);
     tip(chest,axis,(.04+.018*breath)*m);
+    // Hips and shoulders turn against each other over a short stride, the
+    // back rounds and the head stays low with the eyes up.
+    tip(pelvis,vertical,.09*rock*m);
+    tip(chest,vertical,-.06*rock*m);
+    tip(neck,axis,.03*m);
     tip(neck,vertical,(.11+glance)*m);
-    tip(head,axis,(-.073-.035*breath+.028*rock)*m);
+    tip(head,axis,(-.19-.035*breath+.028*rock)*m);
     for(let i=0;i<2;i++) {
       const sign=i?-1:1;
       const t=phase(cycle+.5*i), up=lift(t)*motion;
@@ -256,13 +272,13 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     // stepping knee, keeping the open side of the face unobstructed.
     // Lead with the elbow, then let the fingers trail the wrist. Approach
     // from in front of the shoulder even when arriving at a sprint.
-    const reach=.026*Math.sin(TAU*cycle+.82)*motion+.27*(1-feel)-.28*trail;
+    const reach=.026*Math.sin(TAU*cycle+.82)*motion+.27*(1-feel)-.14*trail;
     const height=s.other.y-pads[1]-.0035-.43*feel*(1-feel);
     const spread=.262-.026*brace+.065*(1-feel)*(1-brace);
     point.set(w.x+dir*spread,height,z-dir*reach);
     normal.set(0,-1,0);
     fingers.set(dir*(.09-.30*trail),0,dir);
-    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.25-.05*brace*(2-feel),.24,1.23);
+    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.25-.05*brace*(2-feel),.36,1.12);
     const swing=-Math.sin(TAU*cycle-.76)*motion;
     point.set(w.x-dir*(.25+.034*shift-.036*tuck),w.groundY+.752+.066*swing+.037*breath,
       w.z-dir*(.384+.108*swing+.036*shift));
