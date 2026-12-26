@@ -440,18 +440,18 @@ function createGroundedPose(model, mixer,
   const restArms = upperArms.map(joint => joint.quaternion.clone());
   // Jumping again or cutting a landing short drops the pose on show in one
   // tick. The difference is faded out of the hips, trunk, arms and loose shoes.
-  // The arms have the furthest to go, and trail the body a little.
+  // The head and arms have the furthest to go, and trail the body a little.
   const CHAIN_TIME = .14, CHAIN_ARMS = .22;
   const chainJoints = [pelvis, spine, chest, neck, head, ...upperArms, ...elbows, ...hands,
     ...upperArms.map(joint => joint.parent).filter(joint => joint !== chest)];
-  const chainTrunk = 5;
+  const chainTrunk = 3;
   const shownJoints = chainJoints.map(joint => joint.quaternion.clone());
   const chainJoint = chainJoints.map(() => new THREE.Quaternion());
   const chainStep = new THREE.Quaternion();
   const shownFeet = legs.map(() => new THREE.Vector3()), chainFeet = legs.map(() => new THREE.Vector3());
   // Hips in the root's own frame, with their height counted from the ground.
   const shownHips = new THREE.Vector3(), chainHips = new THREE.Vector3(), hipsNow = new THREE.Vector3();
-  let chainAge = CHAIN_ARMS, lastJumpTime = JUMP_END, shownPose = false;
+  let chainAge = CHAIN_ARMS, lastJumpTime = JUMP_END, shownPose = false, braced = false;
 
   // The trunk hinges at the hips and rounds above them while the head stays
   // level. Cover, passages and aimed weapons keep the plain tuck.
@@ -1515,6 +1515,7 @@ function createGroundedPose(model, mixer,
     if (groundedCarry?.dash) coverPose.rush(state, groundedCarry, crouch);
     const cover = groundedCarry?.brace ? groundedCarry : null;
     if (!cover) coverPose.reset();
+    braced = !!cover;
     const open = cover ? coverPose.brace(state, cover, crouch) : 0;
     const spread = cover ? .31 * cover.brace * (1 - .9 * coverPose.split) : 0;
     pelvisDrop = Math.min(0.065, Math.max(requiredDrop(left), requiredDrop(right), pelvisDrop * Math.exp(-16 * dt)));
@@ -1805,6 +1806,9 @@ function createGroundedPose(model, mixer,
         const foot = legs[i];
         to.copy(chainFeet[i]).applyAxisAngle(vertical, w.yaw);
         foot.target.addScaledVector(to, left * (1 - foot.influence));
+        // A shoe crossing a long way steps over the floor.
+        foot.target.y += Math.min(.05, .2 * to.length()) * (1 - foot.influence)
+          * Math.sin(Math.PI * Math.min(1, chainAge / CHAIN_TIME));
         excess = Math.max(excess, requiredDrop(foot));
       }
       // Raised hips must not pull a shoe off its mark.
@@ -2020,12 +2024,15 @@ function createGroundedPose(model, mixer,
     }
     lastVaultTime = state.vaultTime;
     lastFeet = state.groundY + state.y;
-    // A jump clip started over, a jump out of a slide, or a landing dropped
-    // before it finished. Hands and shoes on a ledge or a roll keep their solve.
+    // A jump clip started over, a jump out of a slide or off low cover, or a
+    // landing dropped early. Hands and shoes on a ledge or a roll keep their solve.
     const free = !state.action && state.vaultTime === VAULT_END && !state.impact && !climb;
     const again = state.jumpTime < lastJumpTime - .05 && (lastJumpTime < JUMP_END || state.slide > 0);
-    const cut = shownPose && free && (again || (state.jumpTime === JUMP_END && lastJumpTime < JUMP_END - .1));
+    const cut = shownPose && free && (again || (braced && state.jumpTime < JUMP_END) ||
+      (state.jumpTime === JUMP_END && lastJumpTime < JUMP_END - .1));
     lastJumpTime = state.jumpTime;
+    // Only a tick that reaches the cover stance sets this again.
+    braced = false;
     if (!free) chainAge = CHAIN_ARMS;
     // The fade below carries the arms, so their own easing must not run too.
     if (cut) haveMotion = false;
@@ -2257,7 +2264,7 @@ function createGroundedPose(model, mixer,
     blockPlanted = false;
     blockContact = -Infinity;
     heldJump = 0;
-    shownPose = false; chainAge = CHAIN_ARMS; lastJumpTime = JUMP_END;
+    shownPose = false; chainAge = CHAIN_ARMS; lastJumpTime = JUMP_END; braced = false;
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
     releasePlants();
     lastAnkleY.fill(NaN);

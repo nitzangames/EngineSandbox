@@ -10,6 +10,9 @@ import { createWalkerPose, createDummyPose } from '../src/walking/pose.js';
 import { createWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { courseParts } from '../src/walking/course.js';
 import { groundAt, studioGround } from '../src/walking/ground.js';
+import { createCover, moveInCover } from '../src/walking/cover.js';
+import { createEquipment, equipmentInput, stepEquipment } from '../src/walking/equipment.js';
+import { duelDecks, duelParts, yardX } from '../src/walking/rivalYard.js';
 
 async function load(name) {
   const bytes = await readFile(new URL('../public/characters/' + name, import.meta.url));
@@ -171,5 +174,38 @@ test('a shoe replanted after a walking jump crosses over instead of jumping', ()
   for (const [rig, actor, names] of rigs) {
     const worst = sweep(i => jumpAndStop(actor, names, 40 + (i % 4) * 9, 60 + (i >> 2) * 3), 24);
     hold(rig + ' walking jump', worst, { footL: .13, footR: .13 });
+  }
+});
+
+// Settle behind a low yard wall, then leave it with a jump. `tap` presses the
+// cover key with the jump; otherwise the stick pulls back and the jump follows.
+function coverJump(actor, names, x, tap, delay) {
+  const w = createWalker(Math.PI);
+  Object.assign(w, { x: yardX + x, z: 7.3 });
+  const kit = createEquipment(false, true), input = equipmentInput();
+  const cover = kit.cover = createCover(duelParts, duelDecks);
+  actor.releaseContacts();
+  const joints = meter(actor, names);
+  let low = false;
+  input.yaw = 0;
+  for (let tick = 0; tick < 220; tick++) {
+    const t = tick - 170;
+    const toggle = tick === 20 || (tap && t === 0), back = !tap && t >= 0, jump = t === delay;
+    const moving = moveInCover(cover, w, kit, duelParts, duelDecks, 0, 0, back ? -1 : 0, false, toggle, jump, jump);
+    if (!moving) stepWalker(w, 0, back ? 1 : 0, STEP, 'jog', jump, Math.PI, false, duelParts, duelDecks, false, false, jump, 'combat');
+    stepEquipment(kit, w, input, STEP, duelParts, duelDecks);
+    actor.pose(w, STEP, duelDecks, kit.carry);
+    if (t === -1) low = cover.active >= 0 && !!cover.low;
+    joints.step(w, t >= 0);
+  }
+  assert.ok(low, 'the run should end up behind a low wall');
+  return joints.worst;
+}
+
+test('jumping out of low cover eases out of the crouched stance', () => {
+  for (const [rig, actor, names] of rigs) for (const x of [-3, 0]) {
+    hold(rig + ' cover key and jump', coverJump(actor, names, x, true, 0), { hips: .11, head: .15, footL: .2, footR: .2 });
+    for (const delay of [0, 1, 2, 4])
+      hold(rig + ' back and jump +' + delay, coverJump(actor, names, x, false, delay), { hips: .15, head: .15, footL: .24, footR: .2 });
   }
 });
