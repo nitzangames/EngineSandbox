@@ -49,12 +49,13 @@ export const ARM_BOOST = SPRINGS.length, OWNERSHIP = ARM_BOOST + 1;
 const OUTPUTS = OWNERSHIP + 1;
 // Filtered inputs and history.
 const VX = 0, VZ = 1, YAW = 2, SPEED = 3, ACCEL = 4, RATE = 5, ENVELOPE = 6, BOOST = 7, OWN = 8, SEEN = 9,
-  ENTRY = 10, BRACE = 11;
+  ENTRY = 10, BRACE = 11, SHED = 12;
+const SHED_RATE = 3;
 
 export function createBodyMotion() {
   return {
     spring: new Float64Array(SPRINGS.length * 2),
-    history: new Float64Array(12),
+    history: new Float64Array(13),
     out: new Float64Array(OUTPUTS)
   };
 }
@@ -130,7 +131,12 @@ export function stepBodyMotion(m, w, dt, free) {
     // Weight thrown forward before the first shoe lands, and the momentum
     // that carries on as the last one stops. Measured by the speed gained or
     // lost near a standstill, so every frame rate gives the same push.
-    const gained = pickedUp, lost = shed * (.35 + .65 * stride);
+    const gained = pickedUp;
+    // A dead stop sheds a whole stop's push in one tick. Hand it over no
+    // faster than a hard stop would, so a wall does not fling the arms.
+    h0[SHED] += shed * (.35 + .65 * stride);
+    const lost = Math.min(h0[SHED], SHED_RATE * h);
+    h0[SHED] -= lost;
     s[CHEST_PITCH*2+1] += 75 * DEG * gained * smooth(accel, 2, 9);
     s[CARRY*2+1] += 260 * DEG * lost;
     s[SHOULDER*2+1] += 620 * DEG * lost;

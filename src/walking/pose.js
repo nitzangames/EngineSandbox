@@ -573,7 +573,7 @@ function createGroundedPose(model, mixer,
     const depth = (legs[1].target.x - legs[0].target.x) * strideAxis.x + (legs[1].target.z - legs[0].target.z) * strideAxis.z;
     for (let i = 0; i < 2; i++) {
       const foot = legs[i], side = i ? -1 : 1;
-      const heel = .62 * smooth(-depth * side, .07, .21) * heelIn * crouch * lowLegs;
+      const heel = .62 * smooth(depth * side, .07, .21) * heelIn * crouch * lowLegs;
       if (heel > 0) {
         const rise = .06 * (Math.cos(heel) - 1) + .13 * Math.sin(heel);
         const roll = .06 * Math.sin(heel) + .13 * (1 - Math.cos(heel));

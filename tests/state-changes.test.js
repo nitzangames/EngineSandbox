@@ -88,8 +88,9 @@ test('stopping on the stair flight keeps both shoes down on their treads', () =>
         hover = Math.max(hover, result.hover);
       }
       const label = rig + (crouch ? ' crouched' : ' standing') + (direction < 0 ? ' going up' : ' going down');
-      // A crouched stop lifts a shoe over and raises one heel, so it stands higher.
-      assert.ok(hover < (crouch ? .246 : .2), label + ' held a shoe ' + hover.toFixed(3) + ' m over the ground');
+      // A crouched stop lifts a shoe over and rests on a raised rear heel, so its
+      // ankle stands higher. Counting the tread twice gave .31.
+      assert.ok(hover < (crouch ? .26 : .2), label + ' held a shoe ' + hover.toFixed(3) + ' m over the ground');
       assert.ok(step < (!crouch && direction > 0 ? .13 : .152), label + ' moved a shoe ' + step.toFixed(3) + ' m in one tick');
     }
   }
@@ -234,4 +235,18 @@ test('a jump off a ledge eases into flight', () => {
   for (const [rig, actor, names] of rigs) for (const pace of ['walk', 'jog', 'run'])
     hold(rig + ' ' + pace + ' off the ledge', sweep(i => edgeJump(actor, names, pace, i - 1), 3),
       { footL: .22, footR: .22, handL: .2, handR: .2 });
+});
+
+test('a settled crouch rests on a flat front shoe and a raised rear heel', () => {
+  for (const [rig, actor] of rigs) {
+    const w = createWalker(0);
+    actor.releaseContacts();
+    for (let tick = 0; tick < 90; tick++) {
+      stepWalker(w, 0, 0, STEP, 'jog', false, undefined, true);
+      actor.pose(w, STEP, []);
+    }
+    actor.model.updateMatrixWorld(true);
+    const feet = actor.feet.map(foot => foot.ankle.getWorldPosition(new Vector3())).sort((a, b) => b.z - a.z);
+    assert.ok(feet[1].y - feet[0].y > .04, rig + ' rear ankle ' + feet[1].y.toFixed(3) + ' m, front ' + feet[0].y.toFixed(3) + ' m');
+  }
 });
