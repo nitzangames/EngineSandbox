@@ -215,14 +215,16 @@ export function createParkourPose(
   // A nearby lip and the receiving stride both take priority.
   function balanceInAir(w, t, weight) {
     const side = w.launchFoot || 1;
-    const sway = side * Math.sin(4.4*t);
+    const sway = side * Math.sin(3.6*t);
+    // A real drop pedals wider than the settling motion of a jump.
+    const stroke = .19 + .12*ease(w.fall,3.8,7);
     tip(chest, forward, .084*sway*weight);
     tip(neck, forward, -.06*sway*weight);
     tip(spine, across, .063*Math.sin(3.3*t)*weight);
     tip(head, across, (.12*ease(w.fall,0,5) - .05*Math.sin(3.3*t))*weight);
     for (let i=0;i<2;i++) {
       const foot = legs[i], sign = i ? -1 : 1;
-      const fold = sign*side*.19*Math.sin(4.4*t-.74) + .07*Math.sin(6.6*t+sign);
+      const fold = sign*side*stroke*(i ? .7 : 1)*Math.sin(3.6*t-.74) + .07*Math.sin(5.9*t+sign);
       tip(foot.hip, across, -fold*weight);
       tip(foot.knee, across, (.13+fold*.84)*weight);
       tip(foot.ankle, across, (.13-.65*fold)*weight);
@@ -319,36 +321,38 @@ export function createParkourPose(
 
   // Wrist target for a balancing arm, left in the shared target vector.
   function airCircle(i, t, speed, brace, side) {
-    const turn = 7.2 * t + (i ? 2.3 : 0) + (i ? .5 * Math.sin(2.1 * t) : 0);
-    const radius = (.07 + .12 * speed) * (i ? .8 : 1) * (1 - brace);
+    const turn = 7.2 * t + (i ? 3.6 : 0) + (i ? .5 * Math.sin(2.1 * t) : 0);
+    const radius = (.11 + .1 * speed) * (i ? .8 : 1) * (1 - brace);
     shoulders[i].getWorldPosition(target);
-    target.addScaledVector(across, side * (.27 + .15 * speed - .13 * brace + .5 * radius * Math.sin(turn)))
-      .addScaledVector(forward, .06 + radius * Math.cos(turn) + .2 * brace);
-    target.y += -.23 + .24 * speed * (i ? .7 : 1) - .08 * brace + radius * Math.sin(turn);
+    // Stay inside arm's length so the circle shows and the elbow stays soft.
+    target.addScaledVector(across, side * (.32 + .09 * speed - .1 * brace + .5 * radius * Math.sin(turn)))
+      .addScaledVector(forward, .05 + radius * Math.cos(turn) + .2 * brace);
+    target.y += -.14 + .24 * speed * (i ? .5 : 1) - .08 * brace + 1.25 * radius * Math.sin(turn);
   }
 
   // A step into a gap has no authored takeoff. Release the running stride
-  // into a staggered brace instead of pedalling all the way down.
+  // into a slow uneven pedal, circle the arms for balance and gather
+  // them a quarter second before the shoes arrive.
   function stepOff(w, t, weight, prepare) {
-    const sway = Math.sin(4.9*t);
-    // Close the wide balancing reach on the way down. On a high drop
-    // the elbows come in before the legs take the impact.
-    const gather = ease(w.fall,6,8.5) * (1 - ease(w.y,.1,1.95));
-    tip(chest,forward,.11*sway*weight);
-    tip(neck,forward,-.08*sway*weight);
+    // Walk-offs have no landing prediction, so time the drop from here.
+    const contact = (Math.sqrt(w.fall*w.fall + 2*w.gravity*w.y) - w.fall) / w.gravity;
+    const brace = 1 - THREE.MathUtils.smoothstep(contact, .03, .25);
+    const speed = ease(w.fall, 2, 7.5), loose = 1 - brace;
+    // The chest answers the arm circles and the eyes hold the landing.
+    tip(chest,forward,.12*Math.sin(7.2*t)*weight*loose);
+    tip(chest,vertical,.13*Math.sin(4.4*t)*weight*loose);
+    tip(neck,forward,-.08*Math.sin(7.2*t)*weight*loose);
     tip(head,across,.17*weight*(1-prepare));
     for (let i=0;i<2;i++) {
       const side = i ? -1 : 1, foot = legs[i];
-      const reachOut = side*Math.sin(4.9*t+.42)*(1-.8*gather);
-      shoulders[i].getWorldPosition(target);
-      target.addScaledVector(across,side*(.46+.04*reachOut-.24*gather))
-        .addScaledVector(forward,.13-.14*reachOut+.12*prepare);
-      target.y += .16*reachOut-.16*prepare-.235*gather;
+      airCircle(i, t, speed, brace, side);
       reach(i,w.yaw,target,weight,-.75);
-      const fold = side*Math.sin(4.9*t-.85)*(1-prepare);
-      target.set(w.x,model.position.y+.23+.095*fold-.09*prepare,w.z)
+      // The second leg makes a shorter stroke and trails the first, then
+      // the feet settle one ahead of the other to meet the floor.
+      const fold = Math.sin(4.4*t + (i ? 3.7 : 0)) * (i ? .65 : 1) * loose * (1-prepare);
+      target.set(w.x,model.position.y+.24+.13*fold-(i ? .09 : .14)*prepare,w.z)
         .addScaledVector(across,side*.155)
-        .addScaledVector(forward,-.085-.19*fold+.11*prepare);
+        .addScaledVector(forward,-.07-.24*fold+(i ? .05 : .17)*prepare);
       foot.ankle.getWorldPosition(foot.target).lerp(target,weight);
       foot.ankle.getWorldQuaternion(soles[i]);
       place(foot,weight,w.yaw);
