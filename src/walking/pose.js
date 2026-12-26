@@ -27,11 +27,13 @@ import { jogClearance, runClearance, mixGaits, landingPhase, JOG_CONTACT, RUN_CO
 
 const studioRig = {
   left: ['thigh_L', 'calf_L', 'foot_L', 'toe_L'], right: ['thigh_R', 'calf_R', 'foot_R', 'toe_R'],
-  hips: 'hips', spine: 'spine1', chest: 'chest', neck: 'neck', head: 'head', elbows: ['forearm_L', 'forearm_R']
+  hips: 'hips', spine: 'spine1', chest: 'chest', neck: 'neck', head: 'head', elbows: ['forearm_L', 'forearm_R'],
+  heel: .03 // how far a resting heel comes off the floor
 };
 const dummyRig = {
   left: ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToe'], right: ['RightUpLeg', 'RightLeg', 'RightFoot', 'RightToe'],
-  hips: 'Hips', spine: 'Spine', chest: 'Chest', neck: 'Neck', head: 'Head', elbows: ['LeftForeArm', 'RightForeArm']
+  hips: 'Hips', spine: 'Spine', chest: 'Chest', neck: 'Neck', head: 'Head', elbows: ['LeftForeArm', 'RightForeArm'],
+  heel: 0 // its shoe is one rigid block, which would dig its front into the floor
 };
 
 export function footRig(model, names) {
@@ -400,7 +402,8 @@ function createGroundedPose(model, mixer,
   const lastAnkles = legs.map(() => new THREE.Vector3()), lastToes = legs.map(() => new THREE.Vector3());
   const lastHeights = new Float64Array(2);
   const shoeFacing = legs.map(() => new THREE.Quaternion());
-  let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, atDoor = false, armed = 0;
+  let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, onLeg = 0, rested = 0, atDoor = false, armed = 0;
+  const heelAxis = new THREE.Vector3();
   const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround);
   // Standing hip height, the reference a crouch and its walk are held to.
   const standHip = pelvis.position.y;
@@ -1068,7 +1071,7 @@ function createGroundedPose(model, mixer,
     const t = poseTime + (w.idleOffset ?? 0), ease = THREE.MathUtils.smootherstep;
     const breath = idling[IDLE_BREATH], calmBreath = THREE.MathUtils.clamp(breath, -1, 1);
     // Behind a drawn weapon the trunk squares up and only the hips shift.
-    const square = 1 - Math.min(1, 2*draw), hips = idling[IDLE_SHIFT] * poise, ribs = idling[IDLE_CHEST] * poise * square;
+    const square = 1 - Math.min(1, 2*draw), hips = idling[IDLE_SHIFT] * onLeg, ribs = idling[IDLE_CHEST] * onLeg * square;
     // The glance makes way for a fidget and returns after it, never in one frame.
     const id = idling[IDLE_FIDGET], at = idling[IDLE_FIDGET_TIME];
     const fidgeting = id < 0 ? 0 : idling[IDLE_FIDGET_WEIGHT]
@@ -1079,7 +1082,7 @@ function createGroundedPose(model, mixer,
     const glance = (.39*ease(cycle,1.8,2.48)*(1-ease(cycle,3.2,4.35))
       - .31*ease(cycle,8.1,8.68)*(1-ease(cycle,9.05,9.97))) * weight
       * (1-ease(Math.abs(w.lookYaw),0,.22)) * (1-fidgeting);
-    pelvis.position.x += .031*hips;
+    pelvis.position.x += .043*hips;
     pelvis.position.y -= (.012 + .008*idling[IDLE_DIP] - .003*calmBreath)*weight;
     rightAxis.set(Math.cos(w.yaw),0,-Math.sin(w.yaw));
     strideAxis.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
@@ -1395,8 +1398,12 @@ function createGroundedPose(model, mixer,
       Math.max(state.weight, state.guard * .4, state.balance, state.touchWeight, crouch, draw * .4, busy), 0, 1));
     // A hand on a door squares the body up again.
     const settled = atDoor ? 0 : rest;
-    // Settle onto one leg a moment after stopping, and leave it at once.
+    // Let the arms loosen a moment after stopping, and ready them at once.
     poise = seenFeet ? poise + (settled - poise) * (1 - Math.exp(-(settled > poise ? 4 : 16) * dt)) : settled;
+    // The hips stand square for the first second before the weight goes onto one leg.
+    rested = state.speed < .02 && settled > 0 ? rested + dt : 0;
+    const relaxed = settled * THREE.MathUtils.smootherstep(rested, .9, 1.9);
+    onLeg += (relaxed - onLeg) * (1 - Math.exp(-(relaxed > onLeg ? 4 : 16) * dt));
     // Tilting the hips must not tip the shoes.
     for (let i = 0; i < 2; i++) legs[i].ankle.getWorldQuaternion(shoeFacing[i]);
     moveHips(state);
@@ -1435,15 +1442,26 @@ function createGroundedPose(model, mixer,
     placeFoot(left, guideKnee, leftKnee, slide);
     placeFoot(right, Math.max(guideKnee, slideGrab), rightKnee, tucked);
     crouchGround(crouch, guideKnee, leftKnee, rightKnee, slide, state.weight);
-    // The free knee softens forward and rolls out a little.
+    // The free knee softens forward and rolls out a little, and its heel comes
+    // light: the shoe rocks up about the ball, so the toe stays where it was.
     for (let i = 0; i < 2; i++) {
-      const side = i ? -1 : 1, free = Math.max(0, -idling[IDLE_SHIFT] * side) * poise * (1 - Math.min(1, state.guard));
+      const side = i ? -1 : 1, free = Math.max(0, -idling[IDLE_SHIFT] * side) * onLeg * (1 - Math.min(1, state.guard));
       if (!free) continue;
       const foot = legs[i];
       foot.ankle.getWorldQuaternion(shoeFacing[i]);
       foot.hip.getWorldPosition(hip);
       tipAround(foot.hip, axis.subVectors(hip, foot.ankle.getWorldPosition(ankle)).normalize(), .19 * free * side);
       restoreShoe(i);
+      const rise = rig.heel * free * (1 - draw);
+      if (!rise) continue;
+      foot.toe.getWorldPosition(toe);
+      foot.ankle.getWorldPosition(foot.target).sub(toe);
+      const light = rise / Math.hypot(foot.target.x, foot.target.z);
+      heelAxis.set(-foot.target.z, 0, foot.target.x).normalize();
+      foot.target.applyAxisAngle(heelAxis, light).add(toe);
+      placeFoot(foot);
+      tipAround(foot.ankle, heelAxis, light);
+      tipAround(foot.toe, heelAxis, -light);
     }
     // The toe of the trailing sneaker can dip by a few millimetres at
     // toe-off. Correct that ankle without lifting the hips and head.
@@ -2087,7 +2105,7 @@ function createGroundedPose(model, mixer,
     for (const s of stances) s.fill(0);
     for (const foot of legs) foot.shift.set(0, 0, 0);
     seenFeet = caughtFeet = false;
-    poise = 0;
+    poise = onLeg = rested = 0;
     crouchLast = crouchRise = overshoot = overshootRate = heelIn = 0;
     lowBody = lowLegs = lowDown = lowPitch = lowWalk = lowStride = 0;
     slideIn = slideOut = slideLift = slideGrab = 0; sliding = catching = false;

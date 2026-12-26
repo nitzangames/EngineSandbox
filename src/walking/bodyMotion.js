@@ -202,10 +202,11 @@ export function stepIdle(s, clock, dt, calm, sprinting, offset = 0) {
     s[SWITCH] += 5 + 1.6 * hash(s[HOLD] + offset * 3);
   }
   const from = s[HOLD] % 2 ? -1 : 1, t = clock - s[SWITCH];
-  const u = clamp(t, 0, 1);
+  const u = clamp(t / 1.15, 0, 1);
   // A fresh actor stands square, then sinks onto one leg.
   const settle = clock - s[START] - .2;
-  s[IDLE_SHIFT] = (from - 2 * from * smoother(u)) * smoother(clamp(settle / 1.4, 0, 1));
+  // A flatter curve than the ribs', so a wide shift never hurries the arms.
+  s[IDLE_SHIFT] = (from - 2 * from * u * u * (3 - 2 * u)) * smoother(clamp(settle / 1.4, 0, 1));
   s[IDLE_DIP] = Math.sin(Math.PI * u) ** 2;
   // The ribs follow the hips late and more slowly.
   s[IDLE_CHEST] = (from - 2 * from * smoother(clamp((t - .1) / 2.3, 0, 1)))

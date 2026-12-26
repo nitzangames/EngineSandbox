@@ -944,7 +944,7 @@ test('idle elbow motion stays continuous between ticks and through both ends of 
       }
     }
     assert.ok(glance > .25 && glance < .65, 'Look aside without turning the whole body');
-    assert.ok(maxX - minX > .045 && maxX - minX < .09, 'Shift between the supporting legs');
+    assert.ok(maxX - minX > .045 && maxX - minX < .11, 'Shift between the supporting legs');
     // Only the action clock changes. A vanishing arm weight must leave the
     // sampled elbow in place at both reach and release.
     for (const time of [0, 0.001, VAULT_END - 0.001]) {
