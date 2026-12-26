@@ -465,10 +465,10 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       shoe.y+shoe.h+ankleHeight[i]+.004,h.side ? contact : shoe.z+shoe.d/2+.138);
   }
 
-  function explorerFoot(w,i,swing,hanging,brace,plant) {
+  function explorerFoot(w,i,swing,hanging,brace,plant,rest=0) {
     const foot=feet[i], side=i ? -1 : 1;
     foot.ankle.getWorldPosition(foot.target).lerp(targetFoot,plant);
-    placeFoot(i,w.yaw+side*(.70-.40*hanging),plant);
+    placeFoot(i,w.yaw+side*(.70-.40*hanging)+.55*rest*(1-swing),plant);
     worldQ.setFromAxisAngle(axis.set(0,1,0),w.yaw+side*(.15+.09*brace)).multiply(neutralShoes[i]);
     worldQ.premultiply(localQ.setFromAxisAngle(across,.26*swing+.37*hanging-.58*brace*(1-swing)));
     foot.ankle.quaternion.slerp(foot.ankle.parent.getWorldQuaternion(parentQ).invert().multiply(worldQ),plant);
@@ -508,6 +508,15 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     tip(spine,axis.set(0,1,0),.22*shift-.12*look);
     tip(neck,axis.set(0,1,0),-.5*look);
     tip(neck,across,-.28*up);
+    // Rest on one side of the body, never square to the wall like a frog.
+    // Each hold picks the other side, so the hips swap over on the move.
+    // The roof grips stay square for the pull that follows.
+    const side0=a.part.roof ? 0 : w.holdId&1 ? 1 : -1;
+    const side1=b.part.roof ? 0 : (w.nextHold<0 ? w.holdId : w.nextHold)&1 ? 1 : -1;
+    const rest=THREE.MathUtils.lerp(side0,side1,ease(t,0,1))*weight;
+    model.position.addScaledVector(across,.06*rest);
+    tip(pelvis,forward,.10*rest);
+    tip(spine,forward,-.10*rest);
     for (let i=0;i<2;i++) {
       const side=i ? -1 : 1, first=side===-lead;
       const step=leap ? ease(t,.24,.93) : first ? ease(t,.04,.57) : ease(t,.43,.98);
@@ -525,7 +534,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       targetFoot.y+=swing*(leap ? .24 : .10)+hanging*(.05*side+.035*Math.sin(3*w.actionTime+2*i));
       targetFoot.addScaledVector(forward,hanging*(.068*Math.sin(3.6*w.actionTime+2*i)-.055));
       const plant=ease(w.actionTime,i ? .10 : .06,i ? .35 : .28);
-      explorerFoot(w,i,swing,hanging,brace,plant);
+      explorerFoot(w,i,swing,hanging,brace,plant,rest);
 
       // Across a short gap, plant the leading palm before lifting the
       // other one. On a leap, catch with one arm, then gather the other.
