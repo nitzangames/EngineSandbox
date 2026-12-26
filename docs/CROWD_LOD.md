@@ -4,7 +4,13 @@ Use this renderer for remote players or background pedestrians. Keep the local p
 
 ## Try the reference scene
 
-Open **Rendering → Crowd LOD** in Walking Studio or visit [/crowd/](http://127.0.0.1:5190/crowd/). Drag to orbit, scroll to zoom, or right-drag to pan. Pause to compare the same pose. The 40-person setting has 40 distinct outfits. The 100-person setting uses all 45 outfits and repeats some. This scene reserves 100 slots and preloads all outfits so changing the count is instantaneous. A host game can allocate exactly the slots it needs.
+Open **Rendering → Crowd LOD** in Walking Studio or visit [/crowd/](http://127.0.0.1:5190/crowd/). Drag to orbit, scroll to zoom, or right-drag to pan. Pause to compare the same pose. The 40-person setting has 40 distinct outfits. The 100-person setting uses all 45 outfits and repeats some. This scene reserves 100 slots and preloads all lightweight outfits. A host game can allocate exactly the slots it needs.
+
+- [Original](http://127.0.0.1:5190/crowd/?detail=original) loads the full Studio models and materials for the requested population. The models share the crowd's animation samples so you can pause and switch detail without a change in pose. This is a geometry and material comparison. It does not run the local player's IK, blink or weapon systems.
+- [Compare](http://127.0.0.1:5190/crowd/?compare=breakwater&paused) shows one original and its 2K mesh with the same camera, pose, and lighting. Select an outfit and idle, walk, jog or run. Drag or zoom either half to move both cameras together. **Crowd** returns to your previous framing.
+- Full models load on demand and stay cached for this page session. **Original** can require over 100 MB of downloads and substantially more memory once textures are decoded. Use **Compare** to load a single original. The permanent low-memory mode omits both controls.
+
+The 2K bake fits the outfit onto a single smoothed shell. It samples the colour atlas into vertex colours. For example, Breakwater's 88,482-triangle original has 53,528 vertices plus colour, normal and finish textures. The 2,000-triangle shell has 1,002 vertices and no textures. Colour interpolates across each triangle, so the eyes, zipper, emblem and other small features blur together. The bake makes this tradeoff to allow multiple outfits in one draw. A textured mesh at the same triangle count can retain finer surface detail.
 
 | Crowd tier | Triangle cap | Auto, on approach | Low, on approach |
 | --- | ---: | ---: | ---: |
@@ -12,16 +18,16 @@ Open **Rendering → Crowd LOD** in Walking Studio or visit [/crowd/](http://127
 | Mid | 520 | ≥ 7.8% | ≥ 12.48% |
 | Far | 160 | Smaller | Smaller |
 
-The renderer estimates a 1.8 m figure's projected height from camera depth, projection and actor scale. Zooming in increases detail. On departure the cutoffs are 19% and 6.6% in Auto and 10.56% in Low. The gap prevents chatter at a boundary. Offscreen slots skip pose sampling and draw no triangles. The host keeps advancing their movement.
+Auto selects only among the three crowd levels. The renderer estimates a 1.8 m figure's projected height from camera depth, projection and actor scale. Zooming in increases detail. On departure the cutoffs are 19% and 6.6% in Auto and 10.56% in Low. The gap prevents chatter at a boundary. Offscreen slots skip pose sampling and draw no triangles. The host keeps advancing their movement.
 
 These are WebGL measurements from the paused opening view at 1240 × 800. Change the camera or player distribution and the totals change.
 
-| Active characters | Fixed 2K | Auto | Low |
-| --- | ---: | ---: | ---: |
-| 40 | 80,000 | 26,000 | 13,594 |
-| 100 | 200,000 | 35,588 | 23,182 |
+| Active characters | Original | Fixed 2K | Auto | Low |
+| --- | ---: | ---: | ---: | ---: |
+| 40 | 3,109,712 | 80,000 | 26,000 | 13,594 |
+| 100 | 7,747,326 | 200,000 | 35,588 | 23,182 |
 
-Each case used a single character draw for the main camera. The totals exclude the practice floor, grid and contact patches. Shadow passes, equipment and promoted player models cost extra. The measurements cover submitted geometry. Frame rate depends on the host game. Test the consuming game on its target devices.
+Original used one draw per visible character. Fixed 2K, Auto and Low each used one character draw for the whole population. The totals exclude the practice floor, grid and contact patches. Shadow passes, equipment and promoted player models cost extra. The measurements cover submitted geometry. Frame rate depends on the host game. Test the consuming game on its target devices.
 
 ## Use it in another Three.js game
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {PerspectiveCamera,Vector3} from 'three';
 import {loadWalkerRig} from '../tools/walker-glb.mjs';
 import {runners} from '../src/walking/runner.js';
+import {bindOriginal} from '../src/crowd/originals.js';
 import {crowdFrame,crowdTier,HIDDEN} from '../src/crowd/detail.js';
 import {sampleClips,createCrowdView,crowdLevels} from '../src/crowd/view.js';
 
@@ -109,5 +110,37 @@ test('100 actors share one batch with independent animation, transforms and cull
   assert.ok(compact.mesh.geometry.attributes.position.count<geometry.attributes.position.count*.3);
   assert.equal(compact.mesh.geometry.index.array.constructor,Uint16Array);
   compact.dispose();
+  view.dispose();
+});
+
+test('originals retain player geometry and materials while following the matching crowd slot', async()=>{
+  const original=await loadWalkerRig({withMesh:true});
+  const source=original.scene.getObjectByName('studio-runner');
+  const proxy=await outfit('breakwater');
+  const levels=await crowdLevels(proxy);
+  const bank=sampleClips(proxy.scene,original.animations);
+  const view=createCrowdView([levels,levels],bank);
+  const first=bindOriginal(source,view.mesh,0);
+  const second=bindOriginal(source,view.mesh,1);
+  assert.equal(first.geometry,source.geometry);
+  assert.equal(second.material,source.material);
+  assert.notEqual(first.skeleton,source.skeleton);
+  assert.notEqual(first.skeleton,second.skeleton);
+  assert.equal(first.skeleton.bones[0],view.mesh.skeleton.bones[0]);
+  assert.equal(second.skeleton.bones[0],view.mesh.skeleton.bones[source.skeleton.bones.length]);
+  const frame=crowdFrame(2);
+  frame.z.fill(-6);
+  frame.x[1]=2;
+  const camera=new PerspectiveCamera(50,1,.1,100);
+  view.update(frame,camera,'reference');
+  const a=new Vector3(),b=new Vector3();
+  first.getVertexPosition(0,a);
+  second.getVertexPosition(0,b);
+  assert.ok(b.sub(a).distanceTo(new Vector3(2,0,0))<1e-5);
+  frame.phase[1]=.65;
+  view.update(frame,camera,'reference');
+  assert.ok(!first.skeleton.bones[0].matrixWorld.equals(second.skeleton.bones[0].matrixWorld));
+  first.skeleton.dispose();
+  second.skeleton.dispose();
   view.dispose();
 });

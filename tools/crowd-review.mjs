@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {chromium} from '@playwright/test';
+import {runners} from '../src/walking/runner.js';
+import {runnerManifest} from './runner/manifest.mjs';
 
 const dir='artifacts/crowd';
 const base=process.env.SANDBOX_URL || 'http://127.0.0.1:5190/';
@@ -23,9 +25,53 @@ try {
   const files=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name));
   assert.equal(files.filter(f=>/characters\/crowd\/.*\.glb$/.test(f)).length,46);
   assert.ok(files.every(f=>!f.includes('/characters/') || /\/crowd\/|\/(walk|jog|run)\.glb$/.test(f)));
+  // Original comparison is opt-in. Check the isolated pair before the
+  // full crowd so the network trace can catch an accidental roster load.
+  await page.click('#compare');
+  await page.waitForFunction(()=>window.__crowd.sample().compare==='breakwater' && window.__crowd.sample().calls===2);
+  const pair=await read();
+  assert.equal(pair.triangles,runnerManifest('breakwater').measured.triangles+2000);
+  const originals=()=>page.evaluate(()=>performance.getEntriesByType('resource')
+    .map(e=>e.name).filter(url=>/\/characters\/[^/]+\.glb$/.test(url) && !/\/(walk|jog|run)\.glb$/.test(url)));
+  assert.equal((await originals()).length,1);
+  await snap('compare-front');
+  await page.selectOption('#motion','3');
+  await page.mouse.move(490,380);
+  await page.mouse.down();
+  await page.mouse.move(690,380,{steps:5});
+  await page.mouse.up();
+  await snap('compare-side');
+  await page.selectOption('#motion','2');
+  await page.mouse.down();
+  await page.mouse.move(890,380,{steps:5});
+  await page.mouse.up();
+  await snap('compare-back');
+  await page.selectOption('#motion','0');
+  await page.mouse.down();
+  await page.mouse.move(890,570,{steps:5});
+  await page.mouse.up();
+  await snap('compare-overhead');
+  await page.click('#home');
+  await page.selectOption('#runner','ribbit');
+  await page.waitForFunction(()=>window.__crowd.sample().compare==='ribbit');
+  await snap('compare-mascot');
+  await page.click('#compare');
+  assert.equal((await read()).time,0);
   for(const count of [40,100]){
     await page.click('#size [value="'+count+'"]');
-    let last=Infinity;
+    await page.click('[value=original]');
+    await page.waitForFunction(count=>{
+      const sample=window.__crowd.sample();
+      return !sample.loading && sample.quality==='original' && sample.calls===count;
+    },count,{timeout:90000});
+    const full=await read();
+    let expected=0;
+    for(let i=0;i<count;i++)expected+=runnerManifest(runners[(i*7)%runners.length].id).measured.triangles;
+    assert.equal(full.triangles,expected);
+    assert.equal(full.time,0);
+    console.log(count,'original',full.triangles,'triangles,',full.calls,'draws');
+    await snap(count+'-original');
+    let last=full.triangles;
     for(const quality of ['reference','auto','low']){
       await page.click('#quality [value="'+quality+'"]');
       await page.waitForTimeout(260);
@@ -41,6 +87,7 @@ try {
       await snap(count+'-'+quality);
     }
   }
+  assert.equal((await originals()).length,runners.length);
   await page.click('[value=auto]');
   await page.focus('#pause');
   await page.keyboard.press('Enter');
@@ -70,10 +117,16 @@ try {
   await snap('phone');
   assert.ok(await page.evaluate(()=>document.body.scrollWidth===innerWidth));
   const standard=await read();
+  await page.click('#compare');
+  await page.waitForFunction(()=>window.__crowd.sample().compare==='ribbit');
+  await snap('compare-phone');
+  assert.ok(await page.evaluate(()=>document.body.scrollWidth===innerWidth));
   await page.goto(new URL('crowd/?memory=low&paused&count=100',base).href);
   await page.waitForFunction(()=>window.__crowd && window.__crowd.sample().calls);
   const compact=await read();
   assert.equal(compact.tiers[0],0);
+  assert.equal((await originals()).length,0);
+  assert.ok(await page.isHidden('#compare'));
   assert.equal(compact.calls,1);
   assert.ok(compact.geometryBytes<standard.geometryBytes*.3);
   console.log('Geometry bytes for 100 slots',standard.geometryBytes,'low memory',compact.geometryBytes);

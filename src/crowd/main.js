@@ -4,6 +4,7 @@ import { runners } from '../walking/runner.js';
 import { STRIDE, JOG_STRIDE, RUN_STRIDE } from '../walking/gait.js';
 import { crowdFrame, HIDDEN } from './detail.js';
 import { loadCrowd } from './view.js';
+import { originalView } from './originals.js';
 
 const byId=id=>document.getElementById(id);
 const status=byId('status');
@@ -11,10 +12,17 @@ const params=new URLSearchParams(location.search);
 const frame=crowdFrame(100);
 frame.count=params.get('count')==='100'?100:40;
 let quality=['reference','low'].includes(params.get('detail'))?params.get('detail'):'auto';
+const ids=Array.from({length:100},(_,i)=>runners[(i*7)%runners.length].id);
+const pair=crowdFrame(ids.length);
+pair.active.fill(0);
+let slot=-1;
+const runner=byId('runner'), motion=byId('motion');
+for(const r of runners)runner.add(new Option(r.name,r.id));
+if(ids.includes(params.get('compare')))runner.value=params.get('compare');
 const lowMemory=params.get('memory')==='low';
 if (lowMemory) {
   quality='low';
-  byId('quality').hidden=true;
+  byId('quality').hidden=byId('compare').hidden=true;
   byId('legend').textContent='Low memory';
 }
 let time=0, paused=params.has('paused');
@@ -27,6 +35,12 @@ controls.maxPolarAngle=Math.PI*.495;
 controls.minDistance=1;
 controls.maxDistance=86;
 function reset(){
+  if(slot>=0){
+    camera.position.set(0,1.08,Math.max(innerHeight<560?4.6:3.85,1.34/camera.aspect));
+    controls.target.set(0,.86,0);
+    controls.update();
+    return;
+  }
   const distance=Math.max(8.35,6.9/camera.aspect);
   camera.position.set(0,4.55+(distance-8.35)*.16,distance);
   controls.target.set(0,1,-1.1);
@@ -34,7 +48,7 @@ function reset(){
 }
 function resize(){
   renderer.setSize(innerWidth,innerHeight,false);
-  camera.aspect=innerWidth/innerHeight;
+  camera.aspect=innerWidth/innerHeight/(slot>=0?2:1);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize',resize);
@@ -86,54 +100,163 @@ function sample(){
   shadows.instanceMatrix.needsUpdate=true;
 }
 
+const savedEye=new T.Vector3(), savedTarget=new T.Vector3();
+function selectSlot(next){
+  if(next===slot)return;
+  if(slot>=0)pair.active[slot]=0;
+  if(next>=0)pair.active[next]=1;
+  const changeCamera=(slot<0)!==(next<0);
+  slot=next;
+  if(!changeCamera)return;
+  resize();
+  if(slot>=0){
+    savedEye.copy(camera.position);
+    savedTarget.copy(controls.target);
+    reset();
+  }else{
+    camera.position.copy(savedEye);
+    controls.target.copy(savedTarget);
+    controls.update();
+  }
+}
+
 function refresh(){
   for(const button of document.querySelectorAll('fieldset button')){
     const current=button.parentElement.id==='size'?String(frame.count):quality;
     button.setAttribute('aria-pressed',String(button.value===current));
   }
   byId('pause').textContent=paused?'Resume':'Pause';
+  byId('compare').setAttribute('aria-pressed',String(slot>=0));
+  byId('compare').textContent=slot>=0?'Crowd':'Compare';
+  byId('population').hidden=slot>=0;
+  byId('comparison').hidden=byId('split').hidden=slot<0;
+  byId('baseline').textContent=quality==='original'?'Tris vs 2K':'Saved vs 2K';
+  byId('tier-label').textContent=quality==='original'?'Original':'Near';
 }
-byId('home').onclick=reset;
-byId('pause').onclick=()=>{paused=!paused;refresh();};
-for(const button of document.querySelectorAll('fieldset button')){
-  button.onclick=()=>{
-    if(button.parentElement.id==='size')frame.count=Number(button.value);
-    else quality=button.value;
-    refresh();
-  };
-}
-refresh();
+
+const durations=[4,1.08,.75,.62];
+const text=(id,value)=>{byId(id).textContent=value.toLocaleString('en-US');};
 
 async function start(){
-  const ids=Array.from({length:100},(_,i)=>runners[(i*7)%runners.length].id);
-  const crowd=await loadCrowd(ids,import.meta.env.BASE_URL+'characters/',{lowMemory});
-  scene.add(crowd.mesh);
-  status.hidden=true;
-  let calls=0, before=0, triangles=0, full=0;
-  crowd.mesh.onBeforeRender=()=>{before=renderer.info.render.triangles;};
-  crowd.mesh.onAfterRender=()=>{calls++;triangles+=renderer.info.render.triangles-before;};
-  const text=(id,value)=>{byId(id).textContent=value.toLocaleString('en-US');};
+  const base=import.meta.env.BASE_URL+'characters/';
+  const crowd=await loadCrowd(ids,base,{lowMemory});
+  let calls=0, before=0, triangles=0;
+  function track(mesh){
+    mesh.onBeforeRender=()=>{before=renderer.info.render.triangles;};
+    mesh.onAfterRender=()=>{calls++;triangles+=renderer.info.render.triangles-before;};
+  }
+  track(crowd.mesh);
+  const originals=originalView(ids,base,crowd,track);
+  scene.add(crowd.mesh,originals.root);
   const geometry=crowd.mesh.geometry;
   const geometryBytes=Object.values(geometry.attributes).reduce((sum,a)=>sum+a.array.byteLength,geometry.index.array.byteLength);
-  let last=performance.now(), next=0;
+
+  // Commit a change only once every requested skin is available. A new
+  // selection cancels the previous load without disturbing the live view.
+  let ticket=0, loading=false, next=0;
+  let requestedSize=frame.count, requestedDetail=quality;
+  async function choose(size,detail,selected){
+    requestedSize=size;
+    requestedDetail=detail;
+    const request=++ticket;
+    const current=()=>request===ticket;
+    const needed=selected>=0?[selected]:detail==='original'?Array.from({length:size},(_,i)=>i):[];
+    loading=needed.length>0;
+    status.hidden=!loading;
+    if(loading){
+      status.textContent='Loading original models…';
+      try{
+        await originals.prepare(needed,current,(done,total)=>{
+          status.textContent='Loading originals · '+done+' / '+total;
+        });
+      }catch(error){
+        if(!current())return;
+        ticket++;
+        requestedSize=frame.count;
+        requestedDetail=quality;
+        loading=false;
+        if(slot>=0)runner.value=ids[slot];
+        status.textContent='Could not load the original. Choose another character or try again.';
+        console.warn(error);
+        return;
+      }
+      if(!current())return;
+    }
+    loading=false;
+    status.hidden=true;
+    quality=detail;
+    frame.count=size;
+    selectSlot(selected);
+    if(slot>=0){
+      text('original-count',originals.triangles(slot).toLocaleString('en-US')+' triangles');
+      text('proxy-count',crowd.fullTriangles[slot].toLocaleString('en-US')+' triangles');
+    }
+    next=0;
+    refresh();
+  }
+  byId('home').onclick=reset;
+  byId('pause').onclick=()=>{paused=!paused;refresh();};
+  byId('compare').onclick=()=>choose(frame.count,quality,slot<0?ids.indexOf(runner.value):-1);
+  runner.onchange=()=>choose(frame.count,quality,ids.indexOf(runner.value));
+  for(const button of document.querySelectorAll('fieldset button')){
+    button.onclick=()=>button.parentElement.id==='size'
+      ?choose(Number(button.value),requestedDetail,-1):choose(requestedSize,button.value,-1);
+  }
+  refresh();
+  choose(frame.count,!lowMemory && params.get('detail')==='original'?'original':quality,
+    !lowMemory && params.has('compare')?ids.indexOf(runner.value):-1);
+
+  function compare(){
+    const clip=Number(motion.value);
+    pair.motion[slot]=clip;
+    pair.phase[slot]=(time/durations[clip])%1;
+    shadows.count=1;
+    shadows.setMatrixAt(0,placement.makeTranslation(0,.018,0));
+    shadows.instanceMatrix.needsUpdate=true;
+    crowd.update(pair,camera,'reference');
+    // Render the two skins through exactly the same lens and lighting.
+    const half=Math.floor(innerWidth/2);
+    renderer.setScissorTest(true);
+    renderer.setViewport(0,0,half,innerHeight);
+    renderer.setScissor(0,0,half,innerHeight);
+    originals.show();
+    const visible=crowd.mesh.visible;
+    crowd.mesh.visible=false;
+    renderer.render(scene,camera);
+    originals.root.visible=false;
+    crowd.mesh.visible=visible;
+    renderer.setViewport(half,0,innerWidth-half,innerHeight);
+    renderer.setScissor(half,0,innerWidth-half,innerHeight);
+    renderer.render(scene,camera);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0,0,innerWidth,innerHeight);
+  }
+  let last=performance.now();
   renderer.setAnimationLoop(now=>{
-    if(!paused)time+=Math.max(0,now-last)/1000;
+    if(!paused && !loading)time+=Math.max(0,now-last)/1000;
     last=now;
-    sample();
-    crowd.update(frame,camera,quality);
     calls=triangles=0;
+    if(slot>=0){compare();return;}
+    sample();
+    const original=quality==='original';
+    crowd.update(frame,camera,original?'reference':quality);
+    originals.root.visible=original;
+    if(original){
+      originals.show();
+      crowd.mesh.visible=false;
+    }
     renderer.render(scene,camera);
     if(now>=next){
       next=now+120;
       const [near,mid,far]=crowd.counts;
       text('near',near);text('mid',mid);text('far',far);
       text('visible',near+mid+far);text('triangles',triangles);text('draws',calls);
-      full=0;
+      let full=0;
       for(let i=0;i<frame.count;i++)if(crowd.tiers[i]!==HIDDEN)full+=crowd.fullTriangles[i];
-      text('savings',(full?Math.round(100*(1-triangles/full)):0)+'%');
+      text('savings',!full?'–':original?(triangles/full).toFixed(1)+'×':Math.round(100*(1-triangles/full))+'%');
     }
   });
   window.__crowd={sample:()=>({count:frame.count,paused,quality,time,calls,triangles,tiers:Array.from(crowd.counts),
-    outfits:new Set(ids.slice(0,frame.count)).size,geometryBytes})};
+    loading,compare:ids[slot],outfits:new Set(ids.slice(0,frame.count)).size,geometryBytes})};
 }
-start().catch(error=>{status.textContent='Could not load the crowd. Reload to retry.';console.error(error);});
+start().catch(error=>{status.hidden=false;status.textContent='Could not load the crowd. Reload to retry.';console.error(error);});

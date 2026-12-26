@@ -10,28 +10,40 @@
 <body>
   <canvas aria-label="Animated character crowd. Drag to orbit and scroll to zoom."></canvas>
   <header>
-    <a href="/" aria-label="Back to Walking Studio">←</a>
+    <a href="../" aria-label="Back to Walking Studio">←</a>
     <div><small>Walking Studio</small><h1>Crowd LOD</h1></div>
+    <button id="compare" aria-pressed="false">Compare</button>
     <button id="home">Reset view</button>
     <button id="pause">Pause</button>
   </header>
   <p id="status" role="status">Loading crowd…</p>
-  <footer>
+  <div id="split" hidden>
+    <div>Original · Textured <b id="original-count"></b></div>
+    <div>2K · Vertex colors <b id="proxy-count"></b></div>
+  </div>
+  <footer id="comparison" hidden>
+    <label>Character <select id="runner"></select></label>
+    <label>Motion <select id="motion">
+      <option value="0">Idle</option><option value="1" selected>Walk</option>
+      <option value="2">Jog</option><option value="3">Run</option>
+    </select></label>
+  </footer>
+  <footer id="population">
     <div class="figures">
       <div><strong id="visible">–</strong>Visible</div>
       <div><strong id="triangles">–</strong>Triangles</div>
       <div><strong id="draws">–</strong>Draw calls</div>
-      <div><strong id="savings">–</strong>Saved</div>
+      <div><strong id="savings">–</strong><span id="baseline">Saved vs 2K</span></div>
     </div>
     <div class="levels">
-      <span>Near <b id="near">–</b></span>
+      <span><span id="tier-label">Near</span> <b id="near">–</b></span>
       <span>Mid <b id="mid">–</b></span>
       <span>Far <b id="far">–</b></span>
       <span id="legend">Character geometry only</span>
     </div>
     <div class="controls">
       <fieldset id="size"><legend>Characters</legend><button value="40">40</button><button value="100">100</button></fieldset>
-      <fieldset id="quality"><legend>Detail</legend><button value="reference" title="Always draw the 2,000-triangle crowd mesh">Fixed 2K</button><button value="auto" title="Choose by projected size">Auto</button><button value="low" title="Cap detail at 520 triangles">Low</button></fieldset>
+      <fieldset id="quality"><legend>Detail</legend><button value="original" title="Load the full Studio outfits and materials">Original</button><button value="reference" title="Always draw the 2,000-triangle crowd mesh">Fixed 2K</button><button value="auto" title="Choose by projected size">Auto</button><button value="low" title="Cap detail at 520 triangles">Low</button></fieldset>
     </div>
   </footer>
   <script type="module" src="/src/crowd/main.js"></script>
