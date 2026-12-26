@@ -357,6 +357,8 @@ function createGroundedPose(model, mixer,
   const face = model.getObjectByName('studio-runner');
   const blink = face?.morphTargetDictionary?.blink;
   let poseTime = 0, pelvisDrop = 0;
+  // When the canopy opened, and the spring that drags the legs through turns.
+  let openedAt = -1, fallAt = NaN, trail = 0, trailRate = 0;
   let hipHeight = NaN, hipVelocity = 0;
   // Keep the fitted toe-off pose continuous when the last world-space contact
   // releases. These offsets decay in flight and never anchor a foot in the air.
@@ -1326,10 +1328,14 @@ function createGroundedPose(model, mixer,
       carry.frame.tokenSize=0;
     }
   }
-  // The normal gait owns the legs through the approach and retreat.
+  // The normal gait owns the legs through the approach and retreat. At the
+  // door, one foot steps in or back and the hips carry the weight over it.
   // Match the hands to the same interpolated leaves seen by the camera.
   const wrist=new THREE.Vector3(),doorNormal=new THREE.Vector3(),alongDoor=new THREE.Vector3();
   const doorWrist=hands.map(h=>h.quaternion.clone());
+  // placeFoot reuses the shared stride axis, so the door keeps its own.
+  const doorShift=new THREE.Vector3(),doorForward=new THREE.Vector3();
+  const doorAnkles=legs.map(()=>new THREE.Vector3()),doorSoles=legs.map(()=>new THREE.Quaternion());
   function poseDoor(w,a,doors,panels,alpha) {
     const weight=a.previous+(a.weight-a.previous)*alpha;
     if(!weight)return;
@@ -1338,55 +1344,99 @@ function createGroundedPose(model, mixer,
     const stroke=a.opening?travel:1-travel;
     const lead=single && a.opening?1:-1;
     rightAxis.set(Math.cos(w.yaw),0,-Math.sin(w.yaw));
-    const lean=single || a.nearTips ? .22 : .49;
-    tipAround(spine,rightAxis,weight*(a.opening ? .16+.26*stroke : lean*(1-stroke)));
-    tipAround(neck,rightAxis,weight*.09);
-    if(single)tipAround(chest,vertical,lead*a.side*.26*weight);
+    doorForward.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
+    // A single leaf leaves one arm free. Push off the opposite foot, or
+    // step back with the pulling side.
+    const near=single ? (lead===-a.side?0:1) : -1;
+    const stepper=single ? (a.opening?1-near:near) : (a.opening?0:1);
+    const turn=(single ? (near?1:-1)*.26 : .11)*(a.opening?1:-.85)*weight;
+    const drive=THREE.MathUtils.smoothstep(stroke,0,.45);
+    const carry=weight*(a.opening ? .05+.075*drive : -(.035+.075*drive));
+    for(let i=0;i<2;i++){
+      legs[i].ankle.getWorldPosition(doorAnkles[i]);
+      legs[i].ankle.getWorldQuaternion(doorSoles[i]);
+    }
+    pelvis.getWorldPosition(doorShift).addScaledVector(doorForward,carry);
+    doorShift.y-=.032*weight;
+    pelvis.position.copy(pelvis.parent.worldToLocal(doorShift));
+    tipAround(pelvis,vertical,turn);
+    // Elbows start bent with the chest close, then the arms extend as the
+    // weight follows through. A pull opens the chest and sits back.
+    const lean=single || a.nearTips ? .2 : .4;
+    tipAround(spine,rightAxis,weight*(a.opening ? .17+.2*drive : lean*(1-stroke)-.13*drive));
+    tipAround(neck,rightAxis,weight*(a.opening ? .03 : .11));
+    if(single)tipAround(chest,vertical,lead*a.side*.24*weight);
+    // Keep watching the door while the hips and shoulders turn into it.
+    tipAround(neck,vertical,-.45*turn);
+    tipAround(head,vertical,-.45*turn-(single ? .1*lead*a.side*weight : 0));
+    for(let i=0;i<2;i++){
+      const foot=legs[i],stepping=i===stepper;
+      foot.target.copy(doorAnkles[i]);
+      if(stepping){
+        // Stride from wherever the gait left the other shoe.
+        const gap=doorShift.subVectors(doorAnkles[1-i],doorAnkles[i]).dot(doorForward);
+        foot.target.addScaledVector(doorForward,(gap+(a.opening ? .3 : -.3))*weight);
+        foot.target.y+=.028*Math.sin(Math.PI*weight);
+      }
+      foot.ankle.quaternion.copy(foot.ankle.parent.getWorldQuaternion(parent).invert().multiply(doorSoles[i]));
+      placeFoot(foot,0,w.yaw);
+    }
+    if(single){
+      // The spare arm trails low and close for balance.
+      const free=1-near,side=free?-1:1;
+      tipAround(upperArms[free],rightAxis,weight*(a.opening ? .26+.2*drive : -.1));
+      tipAround(upperArms[free],doorForward,side*.13*weight);
+      flexElbow(free,.22*weight);
+    }
     // Follow the normal as the panel rotates. Extend the fingers toward
     // the push bar as the last few centimetres of reach leave the palm.
     const push=THREE.MathUtils.smoothstep(stroke,0,.22);
     const depth=(single ? .206 : .185)+.022*push;
-    const y=e.y+(a.opening ? 1.08 : 1.14);
+    const y=e.y+(a.opening ? 1.08 : 1.03);
     for(let j=0;j<e.count;j++){
       const p=panels[e.first+j],side=j?1:-1;
       const hand=(single?lead:side)===-a.side?0:1;
+      // One hand stays on a moment longer, so the pair never lets go as one.
+      const hold=single || hand ? Math.pow(weight,.78) : weight;
       const jamb=e.x+side*e.opening/2;
       const collar=upperArms[hand].parent;
-      if(collar!==chest)collar.rotateY((hand ? 1 : -1)*weight*(a.opening ? .28+.13*push : .1));
+      if(collar!==chest)collar.rotateY((hand ? 1 : -1)*hold*(a.opening ? .28+.13*push : .2));
       doorNormal.set(p.orientation?.s ?? 0,0,p.orientation?.c ?? 1).multiplyScalar(a.side);
       if(!p.orientation){
         // Pull the sliding handles apart or gather them from their pockets.
         const grip=a.opening ? Math.max(.055,p.w-.16) : .12+.65*p.w;
         const pull=.128+.098*THREE.MathUtils.smoothstep(stroke,0,.45);
-        wrist.set(jamb-side*grip,y+(a.opening ? 0 : .175),p.z+a.side*(a.opening ? depth : pull));
+        wrist.set(jamb-side*grip,y,p.z+a.side*(a.opening ? depth : pull));
       }else if(a.opening){
         const inset=single ? .2 : .235;
         wrist.set(jamb-side*(p.w-inset)*p.orientation.c,y,
           e.z+2*(p.z-e.z)*(1-inset/p.w)).addScaledVector(doorNormal,depth);
       }else if(a.nearTips){
         // Nudge the inside edges together and let the leaves swing free.
-        wrist.set(jamb-side*(p.w*p.orientation.c+(single ? .087 : .121)),y+.075,
-          e.z+2*(p.z-e.z)+a.side*(single ? .11+.145*(1-weight) : .093+.19*stroke));
+        wrist.set(jamb-side*(p.w*p.orientation.c+(single ? .087 : .121)),y+.04,
+          e.z+2*(p.z-e.z)+a.side*(single ? .112+.145*(1-weight) : .093+.19*stroke));
       }else{
         // From the far side only the pivot end is within reach. Hook
         // the near face and draw it in until momentum takes over.
-        wrist.set(jamb-side*(.055+.36*stroke),y+(single ? .10 : .175),e.z+a.side*((single ? .135 : .04)+.19*stroke));
+        wrist.set(jamb-side*(.055+.36*stroke),y+(single ? .05 : 0),e.z+a.side*((single ? .135 : .04)+.19*stroke));
       }
       if(a.opening){
         alongDoor.set(-side*(p.orientation?.c ?? 1),single ? 1.15 : .46,side*(p.orientation?.s ?? 0));
-        contacts.place(hand,w,wrist,weight,doorNormal,alongDoor,(single ? .938 : .73)+.17*push,.046,.65,1.36,1,-.52);
+        contacts.place(hand,w,wrist,hold,doorNormal,alongDoor,(single ? .938 : .73)+.17*push,.046,.65,1.36,1,-.52);
       }else{
-        vault.guideArm(hand,w.yaw,wrist,weight,.68,1.14,-.73,.004);
+        // Elbows hang under the grip, not out to the sides.
+        vault.guideArm(hand,w.yaw,wrist,hold,.42,1.45,-.73,.004);
         arms[hand].align();
         // Release the resting wrist angle before curling around the edge.
-        hands[hand].quaternion.slerp(doorWrist[hand],weight);
-        curlFingers(hand,weight*.74);
+        hands[hand].quaternion.slerp(doorWrist[hand],hold);
+        curlFingers(hand,hold*.74);
       }
     }
   }
   function releaseContacts() {
     resting=false;
     poseTime=0;
+    openedAt=-1;fallAt=NaN;trail=trailRate=0;
     carry.reset();
     coverPose.reset();
     haveMotion = false;
@@ -1413,48 +1463,70 @@ function createGroundedPose(model, mixer,
   // Spread out in free fall, then sit into the harness as the lines take load.
   // Use elapsed pose time for corrections so changes in descent rate and
   // support height don't speed up the limbs or skip part of their arc.
+  // Slow, unmatched trims start at each hand. The shoulders, hips and heels
+  // read the same signal later, so the correction travels down the body.
+  const drift=(u,side)=>.68*Math.sin(1.45*u+side*2.1)+.32*Math.sin(2.55*u+.7+side*1.3);
   function poseFreeFall(w,fill,bank,weight=1){
     const harness=THREE.MathUtils.smoothstep(fill,.05,.9);
     const spread=weight*THREE.MathUtils.smoothstep(w.fall,1,10)*THREE.MathUtils.smoothstep(w.y,1,13)*(1-harness);
-    if(!spread&&!harness)return;
+    if(fill<=.05)openedAt=-1;
+    if(!spread&&!harness){fallAt=NaN;return;}
     const seat=harness*THREE.MathUtils.smoothstep(w.y,.1,4);
     const t=poseTime;
-    const roll=.14*Math.sin(2.65*t)+.052*Math.sin(5.7*t+.4);
-    const arch=Math.sin(3.4*t+.45*Math.sin(1.7*t));
-    const pitch=(1.31+.065*arch)*spread-.17*seat;
+    if(fill>.05 && openedAt<0)openedAt=t;
+    // The legs swing through under the opening canopy and settle in about
+    // 1.2 seconds. The hips take the same swing with less of it.
+    const since=openedAt<0?9:t-openedAt,after=Math.max(0,since-.08);
+    const jolt=Math.exp(-since/.45)*Math.sin(6.6*since);
+    const pendulum=Math.exp(-after/.45)*Math.sin(6.6*after);
+    // Exact damped step, so the trailing legs match at any frame rate.
+    const dt=Number.isFinite(fallAt)?Math.min(.1,Math.max(0,t-fallAt)):0;
+    fallAt=t;
+    const omega=4.4,damping=.32,ring=omega*Math.sqrt(1-damping*damping);
+    const decay=Math.exp(-damping*omega*dt),cos=Math.cos(ring*dt),sin=Math.sin(ring*dt);
+    const off=trail-bank;
+    const rate=decay*(trailRate*cos-(omega*omega*off+damping*omega*trailRate)/ring*sin);
+    trail=bank+decay*(off*cos+(trailRate+damping*omega*off)/ring*sin);
+    trailRate=rate;
+    const roll=.085*drift(t-.28,.5)+.018*Math.sin(5.7*t+.4);
+    const arch=drift(t-.2,1.7);
+    const pitch=(1.31+.055*arch)*spread-(.17+.15*jolt)*seat;
     const swing=Math.sin(2.35*t);
     rightAxis.set(Math.cos(w.yaw),0,-Math.sin(w.yaw));
     strideAxis.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
     tipAround(pelvis,rightAxis,pitch);
-    tipAround(pelvis,strideAxis,roll*spread+.055*swing*seat);
-    tipAround(spine,rightAxis,(-.15+.042*arch)*spread);
+    tipAround(pelvis,strideAxis,roll*spread+(.055*swing+.11*trail)*seat);
+    tipAround(spine,rightAxis,(-.15+.035*arch)*spread);
     tipAround(spine,strideAxis,.13*bank*harness);
-    tipAround(neck,rightAxis,-.51*spread+.15*seat);
-    tipAround(head,vertical,.19*Math.sin(1.96*t)*spread-.17*bank*seat);
+    // The chin dips as the harness snatches the shoulders.
+    tipAround(neck,rightAxis,-.51*spread+(.15+.24*Math.exp(-since/.22)*Math.min(1,since*8))*seat);
+    tipAround(head,vertical,.17*drift(t*.8,.3)*spread-.17*bank*seat);
     // Splay the thighs in the plane of the pitched body. The heels trail
     // the correction at the shoulders, then swing freely below the canopy.
     axis.copy(strideAxis).multiplyScalar(Math.cos(pitch));
     axis.y=-Math.sin(pitch);
     for(let i=0;i<2;i++){
       const sign=i?-1:1, foot=legs[i];
-      const lift=sign*.21*Math.sin(3.85*t-.87)+.09*Math.sin(6.2*t+sign);
+      const lift=.19*drift(t-.42,i)+.028*Math.sin(5.2*t+sign);
       if(spread){
-        // Elbows out, forearms forward. Let each wrist make a smaller,
-        // faster trim adjustment while the shoulders right the body.
-        const trim=.058*Math.sin(4.1*t+sign)+.021*Math.sin(8.7*t-sign);
-        steerLimb(upperArms[i],elbows[i],sign*.29,.025+sign*.34*roll,trim-.045,spread);
-        steerLimb(elbows[i],hands[i],sign*(.12+.65*trim),.08+trim-sign*.23*roll,.24,spread);
-        tipAround(hands[i],rightAxis,(-.20+trim)*spread);
-        tipAround(foot.hip,axis,sign*(.31+.07*arch+.24*lift)*spread);
+        // Elbows out, forearms forward. Each hand makes its own trim, and
+        // the wind buffets the forearm a little.
+        const hand=drift(t,i),shoulder=drift(t-.14,i),flutter=.01*Math.sin(11.3*t+i*2.4);
+        steerLimb(upperArms[i],elbows[i],sign*(.29+.025*shoulder),.025+sign*.34*roll+.055*shoulder,
+          -.045+.045*shoulder,spread);
+        steerLimb(elbows[i],hands[i],sign*(.12+.08*hand),.08+.08*hand-sign*.23*roll+flutter,.24-.045*hand,spread);
+        tipAround(hands[i],rightAxis,(-.2+.04*hand)*spread);
+        tipAround(foot.hip,axis,sign*(.31+.06*arch+.2*lift)*spread);
         tipAround(foot.hip,rightAxis,(.075+lift*.55)*spread);
-        tipAround(foot.knee,rightAxis,(.86+lift)*spread);
+        tipAround(foot.knee,rightAxis,(.86+lift*1.35)*spread);
         tipAround(foot.ankle,rightAxis,(.27-.36*lift)*spread);
       }
       if(harness){
         const brake=Math.max(0,-sign*bank);
-        tipAround(foot.hip,rightAxis,(-.53+.09*swing+sign*.13*Math.sin(2.9*t))*seat);
-        tipAround(foot.knee,rightAxis,(.85+lift*.55)*seat);
-        tipAround(foot.hip,strideAxis,(sign*.075-.16*bank)*seat);
+        tipAround(foot.hip,rightAxis,(-.53+.05*swing+sign*.13*Math.sin(2.9*t)-(.85-.12*i)*pendulum)*seat);
+        tipAround(foot.knee,rightAxis,(.85+lift*.55+.7*Math.max(0,pendulum))*seat);
+        // Lagging hips swing the feet out to the far side of each turn.
+        tipAround(foot.hip,strideAxis,(sign*.075+.2*trail)*seat);
         steerLimb(upperArms[i],elbows[i],sign*.22,.075-.27*brake,.17,harness);
         steerLimb(elbows[i],hands[i],sign*.015,.3-.12*brake,.08,harness);
       }

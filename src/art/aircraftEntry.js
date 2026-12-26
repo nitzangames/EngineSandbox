@@ -4,6 +4,7 @@ import { createEntrySkeleton } from './entrySkeleton.js';
 
 const {lerp,smoothstep}=MathUtils;
 const vec=(x,y,z)=>new Vector3(x,y,z);
+const swell=(t,a,b,c)=>smoothstep(t,a,b)*(1-smoothstep(t,b,c));
 
 // Door travel is shared by the visible panel and the hand targets in the
 // baked motion. The plane swings forward, the helicopter slides aft.
@@ -32,17 +33,22 @@ export function createPilotRig(source){
     const stand=lerp(a.doorX,e.x+.74,gather)+(plane?.31:.06)*back;
     const x=lerp(lerp(stand,e.stepX+.02,step),0,sit);
     const z=lerp(a.doorZ,plane?-1.02:-1.22,gather)+(plane?.18:.05)*back;
-    const y=lerp(.934-.095*reach-.075*step,1.29,lift)-.07*ramp(.55,.72);
+    // The hips drop into the cushion, then ride back up a little.
+    const y=lerp(.934-.095*reach-.075*step,1.29,lift)-.07*ramp(.55,.72)-.028*swell(t,.66,.73,.86);
     for(let j=0;j<joints.length;j++)joints[j].quaternion.copy(rest[j]);
     model.position.set(0,0,0);
     model.rotation.set(0,yaw,0);
     model.position.copy(vec(s*x,y,lerp(z,a.seatZ,sit)).sub(pos(hips)));
 
-    const fold=.38*reach+.13*back+(plane?.85:.66)*duck+.12*turn;
-    bend(spine,.65*fold);bend(chest,.35*fold);bend(neck,-.58*fold);
-    neck.rotateY(s*(.17*reach-.21*step*(1-turn)+.15*close));
+    // The chest leads up over the step, then settles back into the seat.
+    const fold=.38*reach+.13*back+(plane?.85:.66)*duck+.12*turn+.17*swell(t,.24,.4,.58);
+    const look=swell(t,.17,.31,.46);
+    bend(spine,.65*fold-.3*sit);bend(chest,.35*fold+.04*sit);
+    bend(neck,-.58*fold+.22*look+.2*sit);
+    neck.rotateY(s*(.3*reach-.21*step*(1-turn)+.15*close));
     const axis=vec(0,0,1).applyQuaternion(spine.parent.getWorldQuaternion(new Quaternion()).invert());
-    if(plane)spine.quaternion.premultiply(new Quaternion().setFromAxisAngle(axis,-s*.38*close));
+    // Hang out to catch the door and rock back as it latches.
+    if(plane)spine.quaternion.premultiply(new Quaternion().setFromAxisAngle(axis,-s*(.38*close-.07*swell(t,.86,.91,1))));
     for(const l of limbs){
       const side=-l.sign,outer=side===s;
       const foot=vec(s*a.doorX,.085,a.doorZ+(outer?-.10:.10)),hand=pos(l.hand);
@@ -68,11 +74,15 @@ export function createPilotRig(source){
       const track=e.x+(plane?0:.12*open),front=e.front+open*e.slide;
       const latch=vec(s*(track+.097*cos+handle*sin),e.sill-.065,front+handle*cos-.097*sin);
       const pull=vec(s*(track-.10*cos+.34*sin),e.sill-.07,front+.34*cos+.1*sin);
-      const brace=vec(s*(e.x+.095),1.69+.15*lift,outer?e.front+.045:e.back-.04);
+      // One hand hauls from high on the front post, the other follows lower
+      // on the rear post and then steadies on the seat back.
+      const brace=outer?vec(s*(e.x+.095),1.45+.17*lift,e.front+.045):
+        vec(s*(e.x+.095),1.2+.14*lift,e.back-.04);
+      const seatBack=vec(s*.23,a.seatY+.34,a.seatZ+.2);
       const controls=vec(side*.145,a.seatY+.285,a.seatZ-.40);
       if(outer){
         hand.lerp(latch,ramp(0,.145));
-        hand.lerp(brace,ramp(.245,.38));
+        hand.lerp(brace,ramp(.22,.36));
         if(plane){
           hand.lerp(pull,ramp(.535,.702));
           hand.lerp(controls,ramp(.845,.975));
@@ -82,14 +92,18 @@ export function createPilotRig(source){
           hand.lerp(controls,ramp(.5,.72));
         }
       }else{
-        hand.lerp(brace,ramp(.17,.338));
-        hand.lerp(controls,ramp(.435,.649));
+        hand.lerp(brace,ramp(.19,.37));
+        hand.lerp(seatBack,ramp(.47,.63));
+        hand.lerp(controls,ramp(.69,.85));
       }
       const fingers=vec(-s,-.38,0).lerp(vec(0,.1,-1),turn);
+      // Behind the body the fingers trail after the forearm.
+      if(!outer)fingers.lerp(vec(0,-.45,1),swell(t,.42,.6,.82));
       const latchGrip=outer?ramp(.08,.15)*(1-ramp(.24,.33)):0;
       const grab=outer&&plane?close:0;
       const hold=outer&&plane?ramp(.88,.98):ramp(.55,.72);
-      grasp(l,hand,fingers,.53*latchGrip+.45*grab+.67*hold,ramp(0,.12));
+      // Elbows stay under a high grip instead of winging out beside the head.
+      grasp(l,hand,fingers,.53*latchGrip+.45*grab+.67*hold,ramp(0,.12),.55*swell(t,.16,.38,.66));
     }
     const start=ramp(0,.1);
     if(start<1)for(let j=1;j<joints.length;j++)joints[j].quaternion.slerp(rest[j],1-start);
