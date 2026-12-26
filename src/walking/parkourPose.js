@@ -75,6 +75,8 @@ export function createParkourPose(
     vertex = new THREE.Vector3();
   const mesh = (model.getObjectByName('studio-runner') ?? model.getObjectByName('humanoid'));
   const collars = shoulders.map(shoulder => shoulder.parent);
+  // The pendulum angle a moment ahead of (or behind) now.
+  const swingShape = (w, lead) => THREE.MathUtils.clamp(w.swingAngle + w.swingRate * lead, -1.2, 1.2);
   const soles = legs.map(() => new THREE.Quaternion());
   const parent = new THREE.Quaternion();
   model.updateMatrixWorld(true);
@@ -440,8 +442,7 @@ export function createParkourPose(
       const effort = Math.min(1, Math.hypot(w.swingAngle, w.swingRate / 3));
       // The body shape runs as a wave from chest to feet, read from where
       // the pendulum is about to be, so it needs no state of its own.
-      const shape = lead => THREE.MathUtils.clamp(w.swingAngle + w.swingRate * lead, -1.2, 1.2);
-      const chestWave = shape(.09), hipWave = shape(.02), kneeWave = shape(-.05);
+      const chestWave = swingShape(w, .09), hipWave = swingShape(w, .02), kneeWave = swingShape(w, -.05);
       // Hanging weight drags the shoulders up toward the ears at the bottom.
       const stretch = Math.cos(w.swingAngle) ** 2 * (.45 + .55 * effort);
       for (let i = 0; i < 2; i++) tip(collars[i], forward, (i ? -1 : 1) * (.14 + .16 * stretch) * blend);
@@ -464,7 +465,7 @@ export function createParkourPose(
         tip(legs[i].hip, across, -(hip + trail) * blend);
         tip(legs[i].knee, across, knee * blend);
         // Toes pointed, leading the front swing.
-        tip(legs[i].ankle, across, (.22 + .18 * Math.max(0, shape(-.1))) * blend);
+        tip(legs[i].ankle, across, (.22 + .18 * Math.max(0, swingShape(w, -.1))) * blend);
       }
       return;
     }
