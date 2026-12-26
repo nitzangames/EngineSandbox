@@ -753,14 +753,14 @@ function createGroundedPose(model, mixer,
     const lead = part(smooth(s, .15, .8), smooth(s, .3, 1)), plant = part(smooth(s, 0, .55), slide);
     const free = part(smooth(s, .05, .6), slide);
     // The palm leaves the floor before the hips rise.
-    const palm = part(smooth(s, .1, 1), smooth(s, .55, 1));
+    const palm = part(smooth(s, .1, 1), smooth(s, .25, 1));
     const lay = part(smooth(s, .1, 1), slide);
     // Entry: the chest stays over the plant leg, the lead shoe whips out and
     // the outside arm flies up.
     const forward = slideIn * bell(s, 0, .3, .4, .8), kick = slideIn * bell(s, .2, .45, .55, .9);
     const fly = slideIn * bell(s, .2, .5, .6, 1);
     // Exit: the tucked shoe catches, the hips roll over it and the chest drives.
-    const drive = slideOut * run * bell(u, .1, .5, .7, 1), roll = slideOut * run * bell(u, .1, .45, .6, 1);
+    const drive = slideOut * run * bell(u, .1, .45, .45, 1), roll = slideOut * run * bell(u, .1, .45, .6, 1);
     const grab = slideOut * run * bell(u, 0, .22, .45, .7) * smooth(state.speed, 1, 3);
     // Flat out: the floor chatters through the body and fades with the speed.
     const held = ground ? smooth(s, .9, 1) : 0, t = poseTime + (state.idleOffset ?? 0);
