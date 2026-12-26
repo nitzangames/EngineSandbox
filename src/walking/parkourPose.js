@@ -398,7 +398,8 @@ export function createParkourPose(
     }
   }
 
-  function pose(w, beamStance, surfaces, time) {
+  // `own` is how much of the ground lean the motion layer has taken over.
+  function pose(w, beamStance, surfaces, time, own = 0) {
     if (w.vaultTime < VAULT_END || w.slide > 0) return;
     forward.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
     across.set(forward.z, 0, -forward.x);
@@ -582,21 +583,22 @@ export function createParkourPose(
       return;
     }
     if ((w.jumpTime < JUMP_END && !balancingAfterJump(w)) || w.crouch > 0) return;
-    const shift = w.rightLift - w.leftLift;
-    const bank = .155 * w.bank + .10 * w.lateral + .054 * shift;
+    const shift = w.rightLift - w.leftLift, rest = 1 - own;
+    const bank = .155 * w.bank * rest + .10 * w.lateral + .054 * shift;
+    const load = w.load * rest, drive = w.drive * rest;
     tip(spine, forward, -bank);
     tip(neck, forward, .53 * bank);
-    tip(spine, across, .105 * w.pitch + .115 * w.load);
+    tip(spine, across, .105 * w.pitch * rest + .115 * load);
     if (w.load || shift) {
       // The chest follows the push, the eyes stay closer to level. Open
       // the arms to counter lateral acceleration and soften the elbows.
-      tip(chest, across, .045 * w.drive + .04 * w.load);
-      tip(neck, across, -.10 * w.drive - .09 * w.load);
+      tip(chest, across, .045 * drive + .04 * load);
+      tip(neck, across, -.10 * drive - .09 * load);
       for (let i = 0; i < 2; i++) {
         const side = i ? -1 : 1;
-        tip(shoulders[i], forward, side * (.09 * w.load + .075 * Math.abs(shift)) + .095 * w.lateral);
-        tip(shoulders[i], across, .12 * w.drive);
-        tip(elbows[i], across, -.14 * w.load);
+        tip(shoulders[i], forward, side * (.09 * load + .075 * Math.abs(shift)) + .095 * w.lateral);
+        tip(shoulders[i], across, .12 * drive);
+        tip(elbows[i], across, -.14 * load);
       }
     }
     edgeBalance(w, beamStance, impact);
