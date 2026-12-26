@@ -196,6 +196,8 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
   const gripPose=digits.map(()=>new THREE.Quaternion());
   const outgoing=torso.map(()=>new THREE.Quaternion());
   let carried=false, releasing=false;
+  // The way the body faced at the last full brace, for the swing off the wall.
+  let braceYaw=NaN;
   function solve(w,a,fall) {
     frame.tokenSize=0;
     const dt=a.time-clock;
@@ -264,6 +266,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     const shoulderAim=raise*weight*(1-exchange)*(1-.75*a.over)*(1-a.blind);
     const turned=facing*(1-load)*(1-.66*exchange);
     const yaw=w.yaw+a.turn*turned;
+    if(a.brace>=.999)braceYaw=yaw;else if(!a.brace)braceYaw=NaN;
     const stance=aiming*(1-.6*a.loading)*(1-a.blind)*(1-.55*a.brace)*(1-.66*exchange)*ease(a.draw,.6,1);
     right.set(-Math.cos(yaw),0,Math.sin(yaw));
     forward.set(Math.sin(yaw),0,Math.cos(yaw));
@@ -583,7 +586,10 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         // line to the contact runs through the joint and spins the arm over.
         armTarget.sub(shoulder[i]);target.sub(shoulder[i]);
         const from=Math.max(target.length(),.001), to=Math.max(armTarget.length(),.001);
-        via.set(0,0,0).addScaledVector(right,sign*.7).addScaledVector(forward,1);
+        // The body turns away as it leaves, which would carry this way round
+        // past the far side of the hand and reverse the swing.
+        const held=Number.isNaN(braceYaw)?yaw:braceYaw, sin=Math.sin(held), cos=Math.cos(held);
+        via.set(sin-sign*.7*cos,0,cos+sign*.7*sin);
         via.y=-.3;via.normalize();
         via.x+=2*Math.sin(a.wallYaw);via.z+=2*Math.cos(a.wallYaw);via.normalize();
         target.divideScalar(from);armTarget.divideScalar(to);
@@ -698,5 +704,5 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       for(let i=0;i<digits.length;i++)gripPose[i].copy(digits[i].quaternion);
     }
   }
-  return {frame,solve,reset:()=>{arms.releaseCatch();carried=releasing=false;clock=arrived=lastDraw=NaN;}};
+  return {frame,solve,reset:()=>{arms.releaseCatch();carried=releasing=false;braceYaw=clock=arrived=lastDraw=NaN;}};
 }
