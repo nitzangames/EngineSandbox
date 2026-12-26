@@ -32,7 +32,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   const grips = hands.map(() => new THREE.Vector3()), plants = new Float32Array(2), holds = new Float32Array(2);
   // The catch and the weight shift only run while hanging. Keep their last
   // values so a pull-up or a leap leaves from the same pose.
-  let hung = 0, hangShift = 0, hangTrail = 0, hangBounce = 0, hangBreath = 0, hangLag = 0;
+  let hung = 0, hungX = NaN, hungZ = NaN, hangShift = 0, hangTrail = 0, hangBounce = 0, hangBreath = 0, hangLag = 0;
   const footStart = feet.map(() => new THREE.Vector3());
   const shinUp = new THREE.Vector3(), hinge = new THREE.Vector3(), calfSide = new THREE.Vector3();
   const shoeQ = feet.map(() => new THREE.Quaternion());
@@ -820,7 +820,9 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const impact = onto ? 0 : ease(t, 0.86, 0.935) * (1 - ease(t, 0.935, 1));
     // The arms take the weight at the plant and the hips swing in below
     // them. A pull starts from there. Running climbs never stop to hang.
-    if (t < .17) hung = 0;
+    // A new catch or a new lip starts from its own state, so replays match.
+    if (t < .17 || Math.abs(w.vaultHandX - hungX) + Math.abs(w.vaultHandZ - hungZ) > .05) hung = 0;
+    hungX = w.vaultHandX; hungZ = w.vaultHandZ;
     hung = Math.max(hung, hanging);
     const direct = onto && !w.movingClimb && !wall && !w.vaultFromWall && !pulling;
     const load1 = ease(t, .115, .19) * (1 - ease(t, .215, .42));

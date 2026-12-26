@@ -427,6 +427,8 @@ export function createParkourPose(
         // Open out of the release tuck and trail one leg as the hands lead.
         tip(legs[i].hip, across, (i ? .58 : .93) * transfer);
         tip(legs[i].knee, across, (i ? -.15 : .14) * transfer);
+        // The shoulders go up with the reaching hands.
+        tip(collars[i], forward, (i ? -1 : 1) * .2 * amount);
         target.set(w.x, w.reachBarY + transfer * (i ? .98 : .65), w.reachBarZ)
           .addScaledVector(across, i ? -.26 : .26);
         reach(i, w.yaw, target, .96 * amount, -.65);
@@ -496,8 +498,10 @@ export function createParkourPose(
           const braceDistance = 0.389 - .07 * free - (up ? .095 : .083) * (1 - ease(blend, .64, 1));
           target.x += w.nx * braceDistance;
           target.z += w.nz * braceDistance;
-          if (up) target.addScaledVector(across, 0.26 * side);
-          else {
+          if (up) {
+            target.addScaledVector(across, 0.26 * side);
+            tip(collars[i], forward, side * .2 * Math.max(0, wave) * blend);
+          } else {
             target.addScaledVector(forward, .08 + wave * .13 + .14 * free + .20 * (1-ease(blend,.35,1)));
             target.y += .11 * free;
           }
