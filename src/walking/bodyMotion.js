@@ -247,8 +247,8 @@ export function stepIdle(s, clock, dt, calm, sprinting, offset = 0) {
 
 // Where one shoe stands relative to the idle clip, and the small step that
 // takes it there. A loaded shoe never slides.
-export const STANCE_X = 0, STANCE_Z = 1, STANCE_YAW = 2, STANCE_LIFT = 3;
-const STEP = 4, FROM = 5, TO = 9;
+export const STANCE_X = 0, STANCE_Z = 1, STANCE_YAW = 2, STANCE_LIFT = 3, STANCE_STEP = 4;
+const STEP = STANCE_STEP, FROM = 5, TO = 9;
 export function createStance() {
   return new Float64Array(12);
 }

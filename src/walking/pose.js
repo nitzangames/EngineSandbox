@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_TAKES, LANDING_LOOKAHEAD, REBOUND_CONTACT, REBOUND_LOAD, RECEIVING_STEP, FROM_LANDING, jumpClipTime } from './jump.js';
 import { createCoverPose } from './coverPose.js';
 import { FIDGET_TIME, createBodyMotion, createIdle, createStance, resetBodyMotion, resetIdle, stepBodyMotion, stepIdle, footImpact,
-  standingStance, caughtStance, settleStance, STANCE_X, STANCE_Z, STANCE_YAW, STANCE_LIFT,
+  standingStance, caughtStance, settleStance, STANCE_X, STANCE_Z, STANCE_YAW, STANCE_LIFT, STANCE_STEP,
   PELVIS_PITCH, CHEST_PITCH, HEAD_PITCH, PELVIS_ROLL, CHEST_ROLL, HEAD_ROLL, PELVIS_YAW, CHEST_YAW, HEAD_YAW,
   SHOULDER as SWING_ON, ELBOW, CARRY, ARM_BOOST, OWNERSHIP,
   BRAKE, BRAKE_ARM, BRAKE_LEAN,
@@ -58,6 +58,8 @@ export function footRig(model, names) {
 // Combined width of the two posed cuffs and shoes, plus turning clearance.
 const MIN_ANKLE_SPACING = 0.165;
 const MAX_PLANTED_TURN = THREE.MathUtils.degToRad(20);
+// How far a flat shoe reaches behind and ahead of its ankle.
+const SOLE_HEEL = .09, SOLE_TIP = .21;
 const hip = new THREE.Vector3(), knee = new THREE.Vector3(), ankle = new THREE.Vector3(), toe = new THREE.Vector3();
 const rightAxis = new THREE.Vector3(), strideAxis = new THREE.Vector3();
 const axis = new THREE.Vector3(), bend = new THREE.Vector3(), kneeTarget = new THREE.Vector3();
@@ -401,6 +403,8 @@ function createGroundedPose(model, mixer,
   });
   const lastAnkles = legs.map(() => new THREE.Vector3()), lastToes = legs.map(() => new THREE.Vector3());
   const lastHeights = new Float64Array(2);
+  // How far the course raised each shoe off the flat pose, this tick.
+  const courseRise = new Float64Array(2);
   const shoeFacing = legs.map(() => new THREE.Quaternion());
   let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, onLeg = 0, rested = 0, atDoor = false, armed = 0;
   const heelAxis = new THREE.Vector3();
@@ -584,7 +588,26 @@ function createGroundedPose(model, mixer,
 
   // Front shoe flat under the lead knee, the other a stride behind. Only a
   // lifted shoe moves, one at a time.
-  function settleCrouch(dt) {
+  // A shoe standing below a riser with its toe or heel over it would be seated
+  // on the tread above, and float. Returns how far to draw it back.
+  function riserShift(w, x, z, surfaces) {
+    const sin = Math.sin(w.yaw), cos = Math.cos(w.yaw);
+    const wx = w.x + cos*x + sin*z, wz = w.z + cos*z - sin*x;
+    const reach = wz + Math.min(-SOLE_HEEL * cos, SOLE_TIP * cos);
+    for (const p of surfaces) {
+      if (p.kind === 'tread' && Math.abs(wx - p.x) <= p.w/2 && wz > p.front && reach < p.front)
+        return p.front + .07 - reach;
+    }
+    return 0;
+  }
+  // The middle of a settling step, when a shoe can be carried over a riser.
+  function stepArc(i) {
+    if (!caughtFeet) return 0;
+    if (lowStanding) return Math.sin(Math.PI * stances[i][STANCE_STEP]);
+    return lowStepping === i ? Math.sin(Math.PI * lowStepTime) : 0;
+  }
+
+  function settleCrouch(w, dt, surfaces) {
     if (lowStanding) {
       // Take over from a standing step part way through.
       for (const s of stances) caughtStance(s, s[STANCE_X], s[STANCE_Z], s[STANCE_YAW], s[STANCE_LIFT]);
@@ -605,9 +628,13 @@ function createGroundedPose(model, mixer,
       const s = stances[i];
       if (s[STANCE_LIFT] > 0) s[STANCE_LIFT] = s[STANCE_LIFT] < .002 ? 0 : s[STANCE_LIFT] * Math.exp(-18 * dt);
       const side = i ? -1 : 1, front = i === frontFoot;
-      const x = side * (front ? .128 : .142) - idleAnkle[i].x, z = (front ? .05 : -.2) - idleAnkle[i].z;
+      const goalX = side * (front ? .128 : .142), goalZ = front ? .05 : -.2;
+      const back = riserShift(w, goalX, goalZ, surfaces);
+      const x = goalX - idleAnkle[i].x - Math.sin(w.yaw) * back, z = goalZ - idleAnkle[i].z + Math.cos(w.yaw) * back;
       const yaw = side * (front ? .03 : .13);
-      const off = Math.max(Math.hypot(s[STANCE_X] - x, s[STANCE_Z] - z) / .045, Math.abs(s[STANCE_YAW] - yaw) / .25);
+      let off = Math.max(Math.hypot(s[STANCE_X] - x, s[STANCE_Z] - z) / .045, Math.abs(s[STANCE_YAW] - yaw) / .25);
+      // Near enough is not good enough for a shoe still caught across a riser.
+      if (riserShift(w, idleAnkle[i].x + s[STANCE_X], idleAnkle[i].z + s[STANCE_Z], surfaces)) off = Math.max(off, 1.1);
       if (off > error) {
         worst = i;
         error = off;
@@ -884,7 +911,7 @@ function createGroundedPose(model, mixer,
 
   // Shoes keep their place through a stop, then take small lifted steps into
   // the standing stance. Offsets only move under a shoe that is off the floor.
-  function placeStance(w, dt) {
+  function placeStance(w, dt, surfaces) {
     const air = w.y > 0 || w.vaultTime < VAULT_END || w.action || w.slide > 0;
     const moving = w.weight > .04 || w.speed > .12;
     const low = w.crouch > 0 && lowLegs > .5;
@@ -894,7 +921,7 @@ function createGroundedPose(model, mixer,
       if (!caughtFeet) { catchFeet(); lowStepping = -1; }
       else if (!w.pivotFoot && !w.leftYaw && !w.rightYaw) {
         // Rising, the feet stay split while the front leg drives, then gather.
-        if (low && !(crouchRise > .5 && w.crouch < .45)) settleCrouch(dt);
+        if (low && !(crouchRise > .5 && w.crouch < .45)) settleCrouch(w, dt, surfaces);
         else { lowStanding = true; settleStance(stances, frontFoot, dt); }
       }
       caughtFeet = true;
@@ -935,7 +962,8 @@ function createGroundedPose(model, mixer,
     for (let i = 0; i < 2; i++) {
       legs[i].ankle.getWorldPosition(lastAnkles[i]);
       legs[i].toe.getWorldPosition(lastToes[i]);
-      lastHeights[i] = model.worldToLocal(to.copy(lastAnkles[i])).y;
+      // A caught stance is set on the flat pose, and the course lifts it again.
+      lastHeights[i] = model.worldToLocal(to.copy(lastAnkles[i])).y - courseRise[i];
     }
     seenFeet = true;
   }
@@ -1352,7 +1380,7 @@ function createGroundedPose(model, mixer,
     const release = sprintLeap && state.jumpTime < JUMP_LOAD ? false : gaitSupport;
     const stance = jumpStance || loadingAgain;
     const pushRight = runningJump && state.launchFoot < 0;
-    placeStance(state, dt);
+    placeStance(state, dt, surfaces);
     crouchReach(state, directional);
     planFoot(left, phase, 'left', state, jogBlend, runBlend, directional, dt, stance ? !pushRight : release, surfaces);
     planFoot(right, phase, 'right', state, jogBlend, runBlend, directional, dt, stance ? pushRight || state.leap < 0.5 : release, surfaces);
@@ -1640,6 +1668,7 @@ function createGroundedPose(model, mixer,
     return pitch;
   }
   function poseOnCourse(state, dt, surfaces, equipment) {
+    courseRise.fill(0);
     sampleMotion(state, dt, surfaces, equipment);
     beamStance = beamStride(state, surfaces);
     if (state.vaultOnto !== STEP_VAULT && state.vaultTime < VAULT_END) { gradeDrop = 0; lastAnkleY.fill(NaN); return; }
@@ -1658,7 +1687,7 @@ function createGroundedPose(model, mixer,
     for (let i = 0; i < legs.length; i++) {
       const foot = legs[i];
       foot.ankle.getWorldPosition(foot.target);
-      const { x, z } = foot.target;
+      const { x, y, z } = foot.target;
       if (!airborne) {
         // A heel can already be over level ground while the hips are still
         // on the slope. Remove the body's pitch even beyond the ramp.
@@ -1671,7 +1700,9 @@ function createGroundedPose(model, mixer,
         }
         if (incline !== pitch) tipAround(foot.ankle, across, incline - pitch);
       }
-      const gap = airSoles[i]?.(surfaces, 0.10 * (1 - foot.influence) * Math.min(1, state.weight * 2), bound ? Infinity : ceiling, bound ? 0.32 : 0) ?? 0;
+      // A stepping shoe starts to rise before it reaches a riser, not on it.
+      const feather = Math.max(0.10 * (1 - foot.influence) * Math.min(1, state.weight * 2), .12 * stepArc(i));
+      const gap = airSoles[i]?.(surfaces, feather, bound ? Infinity : ceiling, bound ? 0.32 : 0) ?? 0;
       // A shoe beyond the lip must not drag the hips down to a lower
       // floor and spring back up as soon as the other foot leaves.
       const unsupported = gap - clearance[i] > .39;
@@ -1701,8 +1732,11 @@ function createGroundedPose(model, mixer,
       // contact over the remaining landing frames, at the pace of the gait.
       if (!airborne && Number.isFinite(lastAnkleY[i])) {
         foot.target.y = Math.max(foot.target.y, lastAnkleY[i] - Math.max(2.1, state.speed * 1.6) * dt);
+        // A shoe settling on the spot climbs onto a tread, never jumps to it.
+        if (caughtFeet) foot.target.y = Math.min(foot.target.y, lastAnkleY[i] + 5 * dt);
       }
       lastAnkleY[i] = airborne ? NaN : foot.target.y;
+      if (!airborne) courseRise[i] = foot.target.y - y;
     }
     gradeDrop = airborne ? 0 : Math.min(0.19, Math.max(requiredDrop(left), requiredDrop(right), gradeDrop * Math.exp(-12 * dt)));
     // Avoid pulling the seated hips below the crest for a dangling heel.

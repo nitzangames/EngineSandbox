@@ -1,0 +1,93 @@
+// One action cut into another must not throw the body or a shoe across a single tick.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadWalkerRig } from '../tools/walker-glb.mjs';
+import { runnerFile } from '../src/walking/runner.js';
+import { createWalkerPose, createDummyPose } from '../src/walking/pose.js';
+import { createWalker, stepWalker, STEP } from '../src/walking/controller.js';
+import { courseParts } from '../src/walking/course.js';
+import { groundAt, studioGround } from '../src/walking/ground.js';
+
+async function load(name) {
+  const bytes = await readFile(new URL('../public/characters/' + name, import.meta.url));
+  return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
+}
+
+const rigs = await (async () => {
+  const studio = await loadWalkerRig({ path: 'public/characters/' + runnerFile, withMesh: true });
+  const takes = [];
+  for (const name of ['walk', 'jog', 'run', 'jump', 'leap', 'strafe-left', 'strafe-right', 'backpedal'])
+    takes.push(...(await load(name + '.glb')).animations);
+  const dummy = await load('practice-dummy.glb');
+  return [
+    ['studio', createWalkerPose(studio.scene, studio.animations, takes),
+      { hips: 'hips', head: 'head', handL: 'hand_L', handR: 'hand_R', footL: 'foot_L', footR: 'foot_R' }],
+    ['dummy', createDummyPose(dummy.scene, dummy.animations),
+      { hips: 'Hips', head: 'Head', handL: 'LeftHand', handR: 'RightHand', footL: 'LeftFoot', footR: 'RightFoot' }]
+  ];
+})();
+
+// The furthest each named joint moves in one tick, measured from the body.
+function meter(actor, names) {
+  const keys = Object.keys(names), joints = keys.map(key => actor.model.getObjectByName(names[key]));
+  const last = keys.map(() => new Vector3()), now = new Vector3(), up = new Vector3(0, 1, 0);
+  let seen = false;
+  return {
+    worst: Object.fromEntries(keys.map(key => [key, 0])),
+    step(w, record) {
+      actor.model.updateMatrixWorld(true);
+      for (let i = 0; i < joints.length; i++) {
+        joints[i].getWorldPosition(now);
+        now.x -= w.x; now.y -= w.groundY + w.y; now.z -= w.z;
+        now.applyAxisAngle(up, -w.yaw);
+        if (seen && record) this.worst[keys[i]] = Math.max(this.worst[keys[i]], now.distanceTo(last[i]));
+        last[i].copy(now);
+      }
+      seen = true;
+    }
+  };
+}
+
+const at = new Vector3();
+
+// Walk the studio stair flight and let go. Returns the worst shoe step, and how
+// far an ankle stood over the ground beneath it while the stance settled.
+function stairStop(actor, names, direction, crouch, release) {
+  const w = createWalker(direction < 0 ? Math.PI : 0);
+  w.x = 8.2; w.z = direction < 0 ? -1.2 : -6.6;
+  if (direction > 0) w.groundY = .9;
+  actor.releaseContacts();
+  const joints = meter(actor, { footL: names.footL, footR: names.footR });
+  let hover = 0;
+  for (let tick = 0; tick < release + 90; tick++) {
+    stepWalker(w, 0, tick < release ? direction : 0, STEP, 'walk', false, undefined, crouch, courseParts, studioGround);
+    actor.pose(w, STEP, studioGround);
+    joints.step(w, tick >= release);
+    if (tick < release + 6 || tick >= release + 30) continue;
+    for (const foot of actor.feet) {
+      foot.ankle.getWorldPosition(at);
+      hover = Math.max(hover, at.y - groundAt(at.x, at.z, studioGround) - .084);
+    }
+  }
+  return { step: Math.max(joints.worst.footL, joints.worst.footR), hover };
+}
+
+test('stopping on the stair flight keeps both shoes down on their treads', () => {
+  for (const [rig, actor, names] of rigs) {
+    for (const crouch of [false, true]) for (const direction of [-1, 1]) {
+      let step = 0, hover = 0;
+      for (let stop = 0; stop < 60; stop += 3) {
+        const result = stairStop(actor, names, direction, crouch, 90 + stop * 2);
+        step = Math.max(step, result.step);
+        hover = Math.max(hover, result.hover);
+      }
+      const label = rig + (crouch ? ' crouched' : ' standing') + (direction < 0 ? ' going up' : ' going down');
+      // A crouched stop lifts a shoe over and raises one heel, so it stands higher.
+      assert.ok(hover < (crouch ? .246 : .2), label + ' held a shoe ' + hover.toFixed(3) + ' m over the ground');
+      assert.ok(step < (!crouch && direction > 0 ? .13 : .152), label + ' moved a shoe ' + step.toFixed(3) + ' m in one tick');
+    }
+  }
+});
