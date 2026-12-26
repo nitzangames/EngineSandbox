@@ -57,7 +57,7 @@ export const styles = {
     tilt: 9, ripple: 1.5, tiltAt: .32, yaw: 6, yawAt: .9, chestYaw: 11, chestRoll: -.4,
     sway: .015, swayAt: .2, lean: 12.5, leanRipple: 1.6, leanAt: .2,
     shoulder: cycle([[.42,17],[.68,-11],[.93,-40],[.17,-11]]),
-    elbow: cycle([[.46,95],[.73,82],[.96,88],[.2,82]]),
+    elbow: cycle([[.46,94],[.73,70],[.96,82],[.2,71]]),
     clavicle: 5, rise: 2.2, open: 13, spread: 3, inward: 7, reach: 7
   },
   run: {
@@ -65,7 +65,7 @@ export const styles = {
     tilt: 11, ripple: 1.8, tiltAt: .32, yaw: 8, yawAt: .88, chestYaw: 14, chestRoll: -.42,
     sway: .012, swayAt: .18, lean: 19, leanRipple: 1.3, leanAt: .2,
     shoulder: cycle([[.41,33],[.66,-10],[.91,-57],[.16,-10]]),
-    elbow: cycle([[.45,104],[.67,76],[.93,95],[.17,79]]),
+    elbow: cycle([[.45,103],[.67,70],[.93,90],[.17,71]]),
     clavicle: 7.5, rise: 4, open: 12, spread: 6, inward: 8, reach: 7
   },
   // Walking backwards the foot behind lands first, so that hip goes back
