@@ -640,6 +640,87 @@ function createGroundedPose(model, mixer,
     return press;
   }
 
+  // The cut being posed: its clock runs on past the plant, and the travel it
+  // is fighting is taken when it starts.
+  let cutAge = -1, cutSide = 0, cutRun = 0, cutSink = 0, cutGate = 1, cutChest = 0, travelX = 0, travelZ = 1;
+  let cutYaw = 0, cutPast = 0;
+  const cutLine = new THREE.Vector3(), cutRoot = new THREE.Vector3(), cutAxis = new THREE.Vector3();
+
+  // Tip the trunk toward a world direction until hips to neck reach the angle.
+  // Only ever adds lean, so a deeper gait pose is left alone.
+  function leanCut(x, z, angle, amount) {
+    neck.updateWorldMatrix(true, false);
+    cutLine.setFromMatrixPosition(neck.matrixWorld).sub(cutRoot.setFromMatrixPosition(pelvis.matrixWorld));
+    const turn = Math.max(0, angle - Math.atan2(cutLine.x * x + cutLine.z * z, cutLine.y)) * amount;
+    if (!turn) return;
+    cutAxis.set(z, 0, -x);
+    tipAround(pelvis, cutAxis, .35 * turn);
+    tipAround(spine, cutAxis, .5 * turn);
+    tipAround(chest, cutAxis, .45 * turn);
+    tipAround(neck, cutAxis, -.7 * turn);
+    tipAround(head, cutAxis, -.25 * turn);
+  }
+
+  // A cut fights the old momentum: the trunk leans back against it and away
+  // from the planted shoe, the arms spread, and the head leads the turn.
+  function cutBody(w, dt, equipment, free) {
+    const smooth = THREE.MathUtils.smoothstep;
+    // Unarmed reversals have no plant in the sim. A sprint about-turn shows as
+    // hard braking through a hard turn, a sidestep reversal as the sideways
+    // travel changing sign under a hard push. A stop never crosses over.
+    const idle = !w.cutFoot && cutAge < 0 && free;
+    const sideways = w.vx * Math.cos(w.yaw) - w.vz * Math.sin(w.yaw);
+    const about = idle && w.speed > 2.5 && w.drive < -.4 && Math.abs(w.lateral) > .35;
+    const shuffle = idle && sideways * cutPast < 0 && Math.abs(w.lateral) > .5 &&
+      Math.abs(w.drive) < .3 && Math.abs(w.yaw - cutYaw) < dt;
+    cutYaw = w.yaw;
+    if (sideways) cutPast = sideways;
+    if (about || shuffle || (w.cutFoot && (cutAge < 0 || w.cutTime < cutAge))) {
+      cutAge = w.cutFoot ? w.cutTime : 0;
+      cutSide = w.cutFoot || (shuffle ? -Math.sign(sideways) : w.lateral < 0 ? 1 : -1);
+      cutRun = w.cutFoot ? w.cutSprint : Number(about);
+      // The armed plant already sits its hips down.
+      cutSink = about ? .09 : shuffle ? .045 : 0;
+      // A sidestep is caught as it sets off again, so its old travel is behind.
+      const speed = Math.hypot(w.vx, w.vz) * (shuffle ? -1 : 1);
+      travelX = speed ? w.vx / speed : Math.sin(w.yaw);
+      travelZ = speed ? w.vz / speed : Math.cos(w.yaw);
+    } else if (w.cutFoot) cutAge = w.cutTime;
+    else if (cutAge >= 0) cutAge += dt;
+    if (cutAge > (cutRun ? .56 : .46)) cutAge = -1;
+    cutGate += (Number(free) - cutGate) * (1 - Math.exp(-14 * dt));
+    if (cutAge < 0) { cutChest = 0; return; }
+    const size = (cutRun ? 1 : .5) * cutGate;
+    const load = smooth(cutAge, 0, cutRun ? .13 : .14) * (1 - smooth(cutAge, cutRun ? .36 : .28, cutRun ? .56 : .46));
+    const held = equipment ? Math.min(1, Math.max(equipment.focus, equipment.hip, equipment.brace)) : 0;
+    pelvis.position.y -= cutSink * load * cutGate;
+    rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    // The arms are heavier: they open and close a beat behind the trunk.
+    const spread = smooth(cutAge, 0, .2) * (1 - smooth(cutAge, cutRun ? .32 : .26, cutRun ? .56 : .46)) * size * (1 - held);
+    for (let i = 0; i < 2 && spread; i++) {
+      const side = i ? -1 : 1, high = side !== cutSide;
+      upperArms[i].quaternion.slerp(restArms[i], .7 * spread);
+      tipAround(upperArms[i], rightAxis, (high ? .3 : -.65) * spread);
+      tipAround(upperArms[i], strideAxis, side * (high ? .88 : .45) * spread);
+      flexElbow(i, (high ? .55 : .7) * spread);
+    }
+    // Head first, then ribs, while the hips are still coming round.
+    let remain = THREE.MathUtils.euclideanModulo(Math.atan2(-travelX, -travelZ) - w.yaw + Math.PI, 2 * Math.PI) - Math.PI;
+    if (cutRun && Math.abs(remain) > 2.4) remain = -cutSide * Math.abs(remain);
+    const look = smooth(cutAge, .02, .14) * (1 - smooth(cutAge, cutRun ? .3 : .22, cutRun ? .5 : .4));
+    const turn = THREE.MathUtils.clamp(remain, -1, 1) * (cutRun ? .38 : .2) * look * cutGate * (1 - held);
+    cutChest += (turn * .55 - cutChest) * (1 - Math.exp(-14 * dt));
+    tipAround(spine, vertical, cutChest * .45);
+    tipAround(chest, vertical, cutChest * .55);
+    tipAround(neck, vertical, (turn - cutChest) * .5);
+    tipAround(head, vertical, (turn - cutChest) * .5);
+    // Lean after the twist, so the angles hold: back against the travel, then
+    // over to the side away from the braking shoe.
+    leanCut(-travelX, -travelZ, cutRun ? .31 : .17, load * cutGate);
+    if (cutRun) leanCut(-cutSide * travelZ, cutSide * travelX, .16, load * cutGate);
+  }
+
   const trailWrist=new THREE.Vector3(), trailFingers=new THREE.Vector3(), catchPoint=new THREE.Vector3();
   // How much a ground slide is dropping in or rising out, and whether the
   // rising shoe has picked its spot.
@@ -1306,7 +1387,7 @@ function createGroundedPose(model, mixer,
     if (rest > 0 && !state.action && !state.impact && !state.y) stand(state, rest, draw);
     if (state.guard || plant || state.curveLean) {
       rightAxis.set(Math.cos(state.yaw),0,-Math.sin(state.yaw));
-      const lean=.135*state.guard+.17*plant;
+      const lean=.135*state.guard;
       tipAround(spine,rightAxis,lean*.64);
       tipAround(chest,rightAxis,lean*.36);
       tipAround(neck,rightAxis,-lean*.76);
@@ -1316,6 +1397,7 @@ function createGroundedPose(model, mixer,
       tipAround(spine,strideAxis,bank);
       tipAround(neck,strideAxis,-bank*.7);
     }
+    cutBody(state, dt, equipment, !jumping && vaultT === 1 && !slide && !state.crouch && !state.action && !state.impact && !state.y);
     for (let i = 0; i < 2; i++) restoreShoe(i);
     if (slide > 0) slidePose(state, slide, surfaces, dt);
     else { sliding = catching = false; slideLift = slideGrab = 0; }
@@ -1992,6 +2074,7 @@ function createGroundedPose(model, mixer,
     crouchLast = crouchRise = overshoot = overshootRate = heelIn = 0;
     lowBody = lowLegs = lowDown = lowPitch = lowWalk = lowStride = 0;
     slideIn = slideOut = slideLift = slideGrab = 0; sliding = catching = false;
+    cutAge = -1; cutChest = 0; cutGate = 1; cutYaw = cutPast = 0;
     lowStepping = -1;
     lowStepTime = 0;
     lowStanding = true;
