@@ -15,6 +15,7 @@ import { FIDGET_TIME, createBodyMotion, createIdle, createStance, resetBodyMotio
   standingStance, caughtStance, settleStance, STANCE_X, STANCE_Z, STANCE_YAW, STANCE_LIFT,
   PELVIS_PITCH, CHEST_PITCH, HEAD_PITCH, PELVIS_ROLL, CHEST_ROLL, HEAD_ROLL, PELVIS_YAW, CHEST_YAW, HEAD_YAW,
   SHOULDER as SWING_ON, ELBOW, CARRY, ARM_BOOST, OWNERSHIP,
+  BRAKE, BRAKE_ARM, BRAKE_LEAN,
   IDLE_SHIFT, IDLE_CHEST, IDLE_DIP, IDLE_BREATH, IDLE_FIDGET, IDLE_FIDGET_TIME, IDLE_FIDGET_WEIGHT, IDLE_FIDGET_SIDE,
   NECK_STRETCH, SHOULDER_ROLL, WRIST_CHECK, LOOK_BACK } from './bodyMotion.js';
 import { createCarryLayer } from './carryPose.js';
@@ -959,6 +960,12 @@ function createGroundedPose(model, mixer,
     tipAround(neck, strideAxis, .5 * m[HEAD_ROLL] + .6 * tip);
     tipAround(neck, vertical, eyes);
     tipAround(head, vertical, eyes);
+    // Braking: the trunk goes back over the hips and the chin stays down.
+    const brake = m[BRAKE];
+    tipAround(spine, rightAxis, -.42 * brake);
+    tipAround(chest, rightAxis, -.3 * brake);
+    tipAround(neck, rightAxis, .7 * brake);
+    tipAround(head, rightAxis, .5 * brake);
     for (let i = 0; i < 2; i++) {
       const side = i ? -1 : 1;
       // Each arm is furthest forward as the opposite shoe lands.
@@ -968,7 +975,12 @@ function createGroundedPose(model, mixer,
       const swing = (m[SWING_ON] * (i ? .8 : 1) + .24 * m[ARM_BOOST] * stride) * loose;
       // The arms hang toward gravity while the ribs tip under them.
       tipAround(upperArms[i], rightAxis, -.4 * m[CHEST_PITCH] * loose - swing);
-      flexElbow(i, (Math.max(-.03, m[ELBOW] * (i ? 1.15 : .9)) + .12 * m[ARM_BOOST]) * loose);
+      // Arms fly out to catch the balance: the left one wide, the right one
+      // lower and further forward. The trunk going back already lifts them.
+      const reach = m[BRAKE_ARM] / BRAKE_LEAN * loose;
+      tipAround(upperArms[i], rightAxis, (i ? -.12 : .24) * reach);
+      tipAround(upperArms[i], strideAxis, side * (i ? .34 : .56) * reach);
+      flexElbow(i, (Math.max(-.03, m[ELBOW] * (i ? 1.15 : .9)) + .12 * m[ARM_BOOST]) * loose + (i ? .3 : .06) * Math.max(0, reach));
       const collar = upperArms[i].parent;
       if (collar !== chest) tipAround(collar, strideAxis, -side * .075 * loose * (i ? right : left));
     }
@@ -983,6 +995,11 @@ function createGroundedPose(model, mixer,
     strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
     pelvis.position.x += .2 * m[PELVIS_ROLL];
     pelvis.position.z += .06 * Math.max(0, m[PELVIS_PITCH]);
+    // Sit down and back against a stop, behind the leading shoe.
+    const sit = Math.max(0, m[BRAKE] / BRAKE_LEAN);
+    pelvis.position.y -= .03 * sit;
+    pelvis.position.z -= .05 * sit;
+    tipAround(pelvis, rightAxis, -.3 * m[BRAKE]);
     // Load the standing leg before the other shoe leaves the floor.
     if (w.pivotFoot) pelvis.position.x -= .018 * w.pivotFoot * bell(w.pivotClock, 0, .045, .13, .18) * m[OWNERSHIP];
     tipAround(pelvis, rightAxis, .45 * m[PELVIS_PITCH]);

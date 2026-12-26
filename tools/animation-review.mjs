@@ -173,6 +173,8 @@ const runs={
   // Body dynamics: a tapped step, a sprint stop and a right angle at speed.
   starts:['footwork',{8:'+w',34:'-w',72:'+Shift +w',130:'-w -Shift',184:'+Shift +w',226:'-w +d',262:'-d -Shift'},
     [14,26,40,48,80,92,132,138,144,150,158,168,230,234,240,250]],
+  // The whole of a sprint stop: the brace, the rock forward and the settle.
+  stops:['footwork',{0:'+Shift +w',60:'-w -Shift'},[58,64,68,72,76,80,84,88,92,96,100,104,110,118,128,140]],
   // Drag the camera to pivot in place both ways, then sprint round a curve.
   // Q faces the body down the camera, so a drag pivots it in place.
   turns:['footwork',{4:'+q +look',10:'pan:13',24:'pan:0',60:'pan:-13',88:'pan:0',120:'-look -q +Shift +w',160:'+look pan:3',210:'pan:-3',260:'pan:0 -look -w -Shift'},
@@ -237,7 +239,7 @@ try {
       crawl:s=>s.passage===CRAWL && s.passageMix===1, duck:s=>s.passage===DUCK && s.passageMix===1,
       rifle:s=>s.equipment.item===MACHINE_GUN && s.equipment.reload && s.equipment.shots,
       cover:s=>s.cover.active>=0 && s.equipment.shots,
-      walk:s=>s.z<10.2, jog:s=>s.jog>.8, sprint:s=>s.run>.8, cut:s=>s.run>.8,
+      walk:s=>s.z<10.2, jog:s=>s.jog>.8, sprint:s=>s.run>.8, stops:s=>s.run>.8, cut:s=>s.run>.8,
       starts:s=>s.run>.8, turns:s=>s.run>.8, strafe:s=>s.x> -41, crouch:s=>s.crouch===1, slide:s=>s.slide===1,
       downhill:s=>s.passageBrake>.3, carve:s=>s.x>1.8 && s.passageBrake>.3, jump:s=>s.y>.2, doors:s=>s.doors[0]>.9,
       reverse:s=>s.doors[0]>.3, cars:s=>s.cars.stage==='drive',
