@@ -74,6 +74,7 @@ export function createParkourPose(
     saved = new THREE.Vector3(),
     vertex = new THREE.Vector3();
   const mesh = (model.getObjectByName('studio-runner') ?? model.getObjectByName('humanoid'));
+  const collars = shoulders.map(shoulder => shoulder.parent);
   const soles = legs.map(() => new THREE.Quaternion());
   const parent = new THREE.Quaternion();
   model.updateMatrixWorld(true);
@@ -382,9 +383,11 @@ export function createParkourPose(
     const land = ease(-w.verticalVelocity,1.1,3) * (1 - ease(w.y,.10,1.45));
     const tuck = (1 - land) * weight;
     const turn = (1 - spread) * w.swingAngle * weight;
+    // The chest follows the flight path: open while rising, over while falling.
+    const path = THREE.MathUtils.clamp(-w.verticalVelocity / 9, -.26, .26) * weight;
     tip(pelvis,across,-.38*turn);
-    tip(spine,across,.20*turn+.16*weight);
-    tip(neck,across,.18*turn+.08*weight);
+    tip(spine,across,.20*turn+.14*weight+path);
+    tip(neck,across,.18*turn+.08*weight-path*.6);
     for (let i=0;i<2;i++) {
       const side=i ? -1 : 1, leg=legs[i];
       tip(leg.hip,across,-(.47+side*.33)*tuck-.22*land*weight);
@@ -392,7 +395,7 @@ export function createParkourPose(
       tip(leg.ankle,across,.14*tuck);
       shoulders[i].getWorldPosition(target);
       target.addScaledVector(across,side*(.20+.245*spread))
-        .addScaledVector(forward,.16-.15*side-.16*turn);
+        .addScaledVector(forward,.16+.12*(1-spread)-.15*side-.16*turn);
       target.y += .34-.52*spread-.07*side;
       reach(i,w.yaw,target,weight,-.85);
     }
@@ -433,21 +436,33 @@ export function createParkourPose(
     if (w.action === SWING && w.swingBlend > 0) {
       const blend = w.swingBlend;
       const effort = Math.min(1, Math.hypot(w.swingAngle, w.swingRate / 3));
+      // The body shape runs as a wave from chest to feet, read from where
+      // the pendulum is about to be, so it needs no state of its own.
+      const shape = lead => THREE.MathUtils.clamp(w.swingAngle + w.swingRate * lead, -1.2, 1.2);
+      const chestWave = shape(.09), hipWave = shape(.02), kneeWave = shape(-.05);
+      // Hanging weight drags the shoulders up toward the ears at the bottom.
+      const stretch = Math.cos(w.swingAngle) ** 2 * (.45 + .55 * effort);
+      for (let i = 0; i < 2; i++) tip(collars[i], forward, (i ? -1 : 1) * (.14 + .16 * stretch) * blend);
       tip(pelvis, across, -w.swingAngle * 0.78 * blend);
       // When the pendulum settles, let the ribcage and hanging legs
       // continue to move underneath the locked hands.
       const rest = 1 - ease(effort, .05, .42);
       const breath = .022 * Math.sin(w.actionTime * 2.85) * rest;
-      tip(spine, across, (w.swingAngle * .22 + breath) * blend);
-      tip(neck, across, (w.swingAngle * .56 - breath) * blend);
+      // Hollow on the way forward, arched on the way back.
+      tip(spine, across, (chestWave * .34 + breath) * blend);
+      tip(neck, across, (w.swingAngle * .56 - chestWave * .14 - breath) * blend);
       gripBar(w, blend);
       for (let i = 0; i < 2; i++) {
-        // Lead with the feet, tuck on the return, and relax both knees at rest.
-        const hip = 0.12 + 0.58 * effort + 0.63 * w.swingAngle + 0.2 * w.swingPump + 0.08 * i;
-        const knee = 0.26 + 0.82 * effort - 0.55 * w.swingAngle - 0.13 * w.swingPump;
+        // Long through the bottom, piked in front, heels trailing behind,
+        // and both knees relaxed at rest.
+        const back = Math.max(0, -kneeWave);
+        const hip = .12 + .16 * effort + .78 * hipWave + .2 * w.swingPump + (.03 + .09 * effort) * i;
+        const knee = .24 + .10 * effort + .62 * back - .12 * Math.max(0, kneeWave) - .08 * w.swingPump + .14 * i;
         const trail = .035 * Math.sin(w.actionTime * 3.2 - i*1.6) * rest;
         tip(legs[i].hip, across, -(hip + trail) * blend);
         tip(legs[i].knee, across, knee * blend);
+        // Toes pointed, leading the front swing.
+        tip(legs[i].ankle, across, (.22 + .18 * Math.max(0, shape(-.1))) * blend);
       }
       return;
     }
