@@ -400,7 +400,9 @@ function createGroundedPose(model, mixer,
   const lastHeights = new Float64Array(2);
   const shoeFacing = legs.map(() => new THREE.Quaternion());
   let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, atDoor = false, armed = 0;
-  const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround);
+  // The dummy's blockier toe box reaches further below a raised heel.
+  const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround,
+    rig === dummyRig ? .047 : .01);
   // Standing hip height, the reference a crouch and its walk are held to.
   const standHip = pelvis.position.y;
   let crouchLast = 0, crouchRise = 0, overshoot = 0, overshootRate = 0, heelIn = 0;
@@ -1406,7 +1408,7 @@ function createGroundedPose(model, mixer,
     const cover = groundedCarry?.brace ? groundedCarry : null;
     if (!cover) coverPose.reset();
     const open = cover ? coverPose.brace(state, cover, crouch) : 0;
-    const spread = cover ? .31 * cover.brace : 0;
+    const spread = cover ? .31 * cover.brace * (1 - .9 * coverPose.split) : 0;
     pelvisDrop = Math.min(0.065, Math.max(requiredDrop(left), requiredDrop(right), pelvisDrop * Math.exp(-16 * dt)));
     pelvis.position.y -= pelvisDrop;
     const guideKnee = Math.max(crouch, .36 * state.load, .52*state.guard,plant, turning ? .55 : 0, cover?.brace ?? 0, groundedCarry?.dash ?? 0);

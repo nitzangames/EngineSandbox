@@ -6,7 +6,7 @@ const ease = THREE.MathUtils.smoothstep;
 // Work in the attached face's frame. Neither the nearest corner nor the
 // gun hand tells us which way the body is turning on a short reversal.
 export function createCoverPose(pelvis, spine, chest, neck, head,
-  legs, flatShoes, tip) {
+  legs, flatShoes, tip, toeDip = .01) {
   const along = new THREE.Vector3(), left = new THREE.Vector3(), hinge = new THREE.Vector3();
   const shoes=legs.map(foot=>({
     anchor:new THREE.Vector3(),goal:new THREE.Vector3(),
@@ -14,9 +14,21 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     yaw:0,heading:0
   }));
   const sole=new THREE.Quaternion(), local=new THREE.Quaternion(), flatToe=new THREE.Quaternion();
+  const errors=new Float64Array(2);
   const delta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-  let free=-1, start=0, duration=1, lastTime=NaN, lastYaw=0;
-  function reset(){lastTime=NaN;free=-1;}
+  let free=-1, last=-1, start=0, duration=1, lastTime=NaN, lastYaw=0;
+  // How far the low stance has settled from a split step into a kneel.
+  let kneel=0, stance=0;
+  // Critically damped followers for the trunk and the watching head, so
+  // neither turns any faster than the body does into a peek.
+  const eased=new Float64Array(2), speeds=new Float64Array(2);
+  function follow(i,target,dt,fresh,rate){
+    if(fresh){eased[i]=target;speeds[i]=0;return target;}
+    const e=eased[i]-target, b=speeds[i]+rate*e, k=Math.exp(-rate*dt);
+    speeds[i]=(speeds[i]-rate*b*dt)*k;
+    return eased[i]=target+(e+b*dt)*k;
+  }
+  function reset(){lastTime=NaN;free=last=-1;kneel=stance=0;}
 
   const slideTarget=new THREE.Vector3();
   function rush(w,a,low){
@@ -81,14 +93,42 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       +.022*ready*planted*(1-ease(a.blind,0,1));
     // Sit back over the gun-side leg with its heel up.
     const calm=1-ease(a.blind,0,1), loaded=ready*planted*calm;
-    pelvis.position.x-=cos*a.side*.022*loaded+sin*.018*loaded;
-    pelvis.position.z+=sin*a.side*.022*loaded-cos*.018*loaded;
-    const turn=-side*tuck*(.42+.12*planted);
+    // A low wall takes a split stance, wall-side leg behind: a tall kneel
+    // at rest, a shorter and higher one to step along.
+    const square=ease(Math.abs(side),.45,.97);
+    const split=weight*ease(low,.1,.9)*open*(.4+.6*square);
+    // Turning about, rise off the knee and draw the shoes under the hips.
+    const still=(1-ease(w.speed,.12,.8))*(1-aim)*square;
+    const dt=a.time-lastTime;
+    const fresh=!(dt>=0 && dt<.15);
+    kneel=fresh ? still : kneel+(still-kneel)*(1-Math.exp(-(still>kneel?8:13)*dt));
+    const sat=weight*follow(0,ease(low,.1,.9)*open*(.4+.6*square),dt,fresh,14);
+    const watching=weight*follow(1,ease(low,.1,.9)*open*(1-eyes)*(1-.5*ease(a.blind,0,1)),dt,fresh,11);
+    pelvis.position.x-=(cos*a.side*.022*loaded+sin*.018*loaded)*(1-split);
+    pelvis.position.z+=(sin*a.side*.022*loaded-cos*.018*loaded)*(1-split);
+    // Bring the shoulder in to the wall and square the thighs along it.
+    // A blind shot opens the hips again and straightens the back, so the
+    // arms can reach while the hips stay down.
+    const shot=ease(a.blind,0,1);
+    pelvis.position.x+=side*(.16-.058*ease(a.blind,0,1))*split;
+    pelvis.position.z+=.055*split;
+    pelvis.position.y+=(.071-.03*kneel+.05*(1-square))*split;
+    const tucked=-side*tuck*(.42+.12*planted);
+    const turn=THREE.MathUtils.lerp(tucked,side*.14,split*(1-shot));
     tip(pelvis,up,turn);
     tip(spine,along,-side*settled*.19+a.side*.05*settled*planted*calm);
     tip(spine,left,(.21-.41*low+.055*ribs+.022*breath)*bowed+.13*settled*calm);
     tip(chest,left,.09*settled*calm);
     tip(chest,up,side*bowed*(.14+.32*ribs));
+    // Sit upright on the split stance with a slight round, the back to
+    // the wall, and the head turned out to watch the open side.
+    tip(spine,up,(tucked-turn)*.3);
+    tip(chest,up,(tucked-turn)*.7-side*(.12+.08*shot)*sat);
+    tip(spine,left,-(.15+.3*shot)*sat);
+    tip(neck,left,(.14+.16*shot)*sat);
+    tip(chest,left,.06*shot*sat);
+    tip(neck,up,-side*.55*watching);
+    tip(head,up,-side*.27*watching);
     tip(neck,along,side*settled*.12);
     tip(neck,left,(-.13+.31*low-.016*breath)*watch-.17*settled*calm);
     const toGun=-a.side*watch*(1-eyes)*planted*calm;
@@ -109,7 +149,8 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     const blind=ease(a.blind,0,1);
     if(blind){
       // Raise the shoulders without lifting the face into the sightline.
-      pelvis.position.y+=.092*blind*low;
+      // Off a kneel the hips barely lift. The arm does the reaching.
+      pelvis.position.y+=(.092*low*(1-split)-.02*split)*blind;
       pelvis.position.z+=.076*blind*(1-low);
       tip(spine,up,side*blind*(.39+.75*low));
       tip(chest,up,side*blind*(.25+.22*low));
@@ -121,14 +162,16 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     // Keep one shoe planted in world space. Step the other one toward
     // its next support point, including a half step of travel so the
     // leg passes under the body during the next weight transfer.
-    const dt=a.time-lastTime;
-    const fresh=!(dt>=0 && dt<.15);
     const rate=dt>0 && !fresh ? delta(w.yaw,lastYaw)/dt : 0;
     lastTime=a.time;lastYaw=w.yaw;
     const pace=ease(w.speed,.05,1.65);
     const time=THREE.MathUtils.lerp(.24-.077*pace,.115,ease(Math.abs(rate),.5,6));
-    if(fresh)free=-1;
+    if(fresh)free=last=-1;
     let next=-1, worst=.025;
+    // Pivoting, step for where the hips are about to face, not where they were.
+    const facingSoon=w.yaw+THREE.MathUtils.clamp(rate*.11,-1.1,1.1)*split;
+    const soon=split ? Math.sin(facingSoon-a.wallYaw) : side;
+    const sc=Math.cos(facingSoon), ss=Math.sin(facingSoon);
     for(let i=0;i<legs.length;i++){
       const shoe=shoes[i], sign=i ? -1 : 1;
       const across=sign*(.157+open*(.024+.042*pivot));
@@ -136,14 +179,25 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       const rear=(1-sign*a.side)*.5, stagger=open*planted*(1-aim);
       const reach=sign*(open*side*(.177+.048*low)*(.26+.74*planted)+aim*a.side*.088)
         +stagger*(.09-.2*rear);
-      shoe.goal.set(w.x+cos*across+sin*reach+w.vx*time*.50,shoe.height,
-        w.z-sin*across+cos*reach+w.vz*time*.50);
-      shoe.heading=w.yaw+turn+sign*.19*open;
+      // Outer shoe flat ahead, wall-side shoe back, never crossing.
+      const back=ease(sign*soon,-.8,.8);
+      const x=THREE.MathUtils.lerp(across,soon*.27+sign*.1,split);
+      const z=THREE.MathUtils.lerp(reach,
+        THREE.MathUtils.lerp(.3+.08*still,-.42-.23*still,back)*(.3+.7*square),split);
+      shoe.goal.set(w.x+sc*x+ss*z+w.vx*time*.50,shoe.height,
+        w.z-ss*x+sc*z+w.vz*time*.50);
+      shoe.heading=facingSoon+THREE.MathUtils.lerp(turn+sign*.19*open,sign*.07,split);
       if(fresh){shoe.anchor.copy(shoe.goal);shoe.yaw=shoe.heading;}
       const error=shoe.anchor.distanceTo(shoe.goal)+.108*Math.abs(delta(shoe.yaw,shoe.heading));
+      errors[i]=error;
       if(error>worst){next=i;worst=error;}
     }
-    if(free<0 && next>=0){free=next;start=a.time;duration=time;}
+    // Step with the leading shoe, then draw the other one up after it.
+    if(split>.5 && square>.9 && next>=0){
+      const lead=side>0 ? 1 : 0, turnOf=last<0 ? lead : 1-last;
+      if(errors[turnOf]>.025)next=turnOf;
+    }
+    if(free<0 && next>=0){free=last=next;start=a.time;duration=time;}
     const t=ease((a.time-start)/duration,0,1);
     for(let i=0;i<legs.length;i++){
       const shoe=shoes[i], foot=legs[i];
@@ -155,9 +209,12 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       foot.target.lerp(goal,weight);
       // Raise the rear heel about the ball of the foot, toes left flat.
       const rear=(1-(i ? -1 : 1)*a.side)*.5;
-      const heel=.62*rear*ready*planted*(1-ease(a.blind,0,1))*(1-swing*(1-swing)*2);
+      const back=ease((i ? -1 : 1)*side,-.8,.8);
+      const heel=THREE.MathUtils.lerp(.62*rear*ready*planted*(1-ease(a.blind,0,1)),
+        (.75+.5*kneel)*back,split)*(1-swing*(1-swing)*2);
       if(heel>0){
-        const rise=.06*(Math.cos(heel)-1)+.13*Math.sin(heel);
+        // The deep heel rolls onto the toe box, which reaches past the ball.
+        const rise=.06*(Math.cos(heel)-1)+(.13+toeDip*split)*Math.sin(heel);
         const roll=.06*Math.sin(heel)+.13*(1-Math.cos(heel));
         foot.target.x+=Math.sin(yaw)*roll*weight;
         foot.target.z+=Math.cos(yaw)*roll*weight;
@@ -174,7 +231,9 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       }
       if(swing===1){shoe.anchor.copy(goal);shoe.yaw=yaw;free=-1;}
     }
-    return turn;
+    // The knees follow the stance, so the old open turn leaves with it.
+    stance=split;
+    return turn*(1-split);
   }
-  return {brace,rush,reset};
+  return {brace,rush,reset,get split(){return stance;}};
 }
