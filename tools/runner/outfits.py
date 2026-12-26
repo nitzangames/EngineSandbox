@@ -49,8 +49,10 @@ def arm(s, tube, rig, edges):
     # Stations run from the deltoid to the hand. Every layer follows
     # the bend and twist of the same two-bone arm.
     t = along(-pi / 2, 1.5 * pi, 33)
+    forearm = None
 
     def layer(rows, color, wrinkle=0, plaid=False, cap=False):
+        nonlocal forearm
         h, r = np.array(rows).T
         if len(h) > 6:
             h = np.unique(np.r_[h, along(h[0], h[-1], int((h[-1] - h[0]) / 14))])
@@ -62,13 +64,17 @@ def arm(s, tube, rig, edges):
         uv = vec(1330 + (t + pi / 2) * 676 / (2 * pi), 20 + (h + 105) * 1.4) if plaid else None
         if color is skin_tone:
             uv = skin_uv
+            # Stop before the wrist weights begin. The hand continues
+            # directly from this ring on characters with rolled sleeves.
+            p = p[h[:, 0] <= 498]
+            forearm = p[-1]
         patch(p, color, rig, uv, flip=s > 0)
 
     if look:
         from wardrobe import sleeves
 
         sleeves(s, layer)
-        return
+        return forearm
     if name == 'hana':
         # Dropped shoulders, gathered fleece and striped rib cuffs.
         layer(
@@ -163,6 +169,7 @@ def arm(s, tube, rig, edges):
         layer([(478, 44), (483, 48), (508, 46), (513, 38)], '673e29')
         oval(tube(496.0, pi / 2, 49.0), [21, 21, 20], trim, rig, 16, 8)
         oval(tube(496.0, pi / 2, 54.0), [17, 17, 17], ink, rig, 16, 8)
+    return forearm
 
 
 def band(surface, bottom, top, color, lift=3):

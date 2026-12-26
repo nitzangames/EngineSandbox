@@ -1,8 +1,10 @@
 import { Quaternion, Vector3 } from 'three';
+import { createArmHinge } from './armHinge.js';
 
 // Preserve the contact at the middle knuckle. The wrist can then circle it
 // as the stock rises, the gun changes shoulders or a magazine comes free.
-export function createGripArm(hand,arm) {
+export function createGripArm(hand) {
+  const arm=createArmHinge(hand);
   const {shoulder,elbow,shaft}=arm;
   const middle=hand.children.find(f=>f.name.startsWith('middle_01'));
   const fingers=middle ? middle.position.clone().normalize() : shaft;
@@ -11,7 +13,7 @@ export function createGripArm(hand,arm) {
   const shoulderQ=new Quaternion(), elbowQ=new Quaternion(), world=new Quaternion();
   const turn=new Quaternion(), twist=new Quaternion();
 
-  return (arms,i,yaw,target,weight,guide,palm,brace)=>{
+  return (arms,i,yaw,target,weight,guide,palm)=>{
     if(!weight)return;
     shoulderQ.copy(shoulder.quaternion);
     elbowQ.copy(elbow.quaternion);
@@ -22,11 +24,10 @@ export function createGripArm(hand,arm) {
     // the same grip before solving the arm again from its sampled pose.
     forearm.copy(shaft).applyQuaternion(elbow.getWorldQuaternion(world));
     const angle=forearm.angleTo(original);
-    // A bracing hand has a wall contact instead of a gun socket.
-    if(angle>.30 && brace<1){
+    if(angle>.30){
       // Ease into a 29 degree limit without a hard stop during recoil.
       const bend=.30+.21*Math.tanh((angle-.30)/.21);
-      turn.identity().slerp(twist.setFromUnitVectors(original,forearm),(1-brace)*weight*(1-bend/angle));
+      turn.identity().slerp(twist.setFromUnitVectors(original,forearm),weight*(1-bend/angle));
       palm.premultiply(turn);
       direction.copy(original).applyQuaternion(turn);
       target.copy(anchor).addScaledVector(direction,-length);

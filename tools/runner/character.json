@@ -270,9 +270,9 @@
   },
   "scope": "Playable parkour character. Walking Studio adds procedural carry, aim and reload poses at runtime. Hand sockets describe the right shoulder stance and exchange roles on the left. No damage volumes, wardrobe or catalog playback timeline.",
   "measured": {
-    "vertices": 51568,
-    "triangles": 83746,
-    "runtimeBytes": 3142076,
+    "vertices": 53528,
+    "triangles": 88482,
+    "runtimeBytes": 3199328,
     "bones": 52,
     "textures": 3,
     "materials": 1,

@@ -10,52 +10,14 @@ import { anticipateLanding, beginFlight, steerJump, sprintEdge, pushFromDeck, ov
 import { beginCut, clearFootwork, pivot, releaseFootwork, transferWeight } from './footwork.js';
 import { advanceHighClimb, checkHighClimb } from './highClimb.js';
 
-// The movement generator uses these contact windows and stride lengths.
-// Drive the cycle by the distance actually walked.
-export const STRIDE = 1.44;
-export const WALK_CONTACT = { left: 0.12, right: 0.64, duration: 0.37 };
-// Align left and right support across changes of gait.
-export const JOG_CONTACT = { left: 0.075, right: 0.57, duration: 0.335 };
-export const JOG_STRIDE = 2.07;
-export const JOG_SPEED = 2.75;
-export const RUN_CONTACT = { left: 0.115, right: 0.62, duration: 0.28 };
-export const RUN_STRIDE = 2.52;
-export const CAPTURE_SPEED = 4.15;
-export const RUN_SPEED = 5.7;
+import { STRIDE, JOG_STRIDE, RUN_STRIDE, SPRINT_STRIDE, WALK_SPEED, JOG_SPEED, CAPTURE_SPEED, RUN_SPEED,
+  WALK_CONTACT, JOG_CONTACT, RUN_CONTACT, mixGaits, runStride, speedBlend, forwardGait } from './gait.js';
+export { STRIDE, JOG_STRIDE, RUN_STRIDE, SPRINT_STRIDE, WALK_SPEED, JOG_SPEED, CAPTURE_SPEED, RUN_SPEED,
+  WALK_CONTACT, JOG_CONTACT, RUN_CONTACT, STEP_CONTACT, mixGaits, runStride, jogClearance, runClearance } from './gait.js';
+
 export const STEP_PUSH_SPEED = 2.15;
-export const SPRINT_STRIDE = 3.06;
-// Beyond the animated run, lengthen the step as well as increasing cadence.
-// The pose uses this same scale for the supporting foot's travel.
-export function runStride(speed) {
-  const t = Math.max(0, Math.min(1, (speed - CAPTURE_SPEED) / (RUN_SPEED - CAPTURE_SPEED)));
-  return RUN_STRIDE + t * (SPRINT_STRIDE - RUN_STRIDE);
-}
-export const STEP_CONTACT = { left: 0.14, right: 0.64, duration: 0.33 };
 // Travel per directional cycle, in metres.
 const LEFT_STRIDE = 0.82, RIGHT_STRIDE = 0.69, BACK_STRIDE = 0.97;
-
-// Sole clearance during the two short transfers between supporting feet.
-function flightClearance(phase, contact, peak) {
-  const t = (phase - contact.left + 1) % 1;
-  const next = contact.right - contact.left;
-  const support = t < next ? t : t - next;
-  if (support <= contact.duration) return 0;
-  const flight = (support - contact.duration) / ((t < next ? next : 1 - next) - contact.duration);
-  return peak * Math.sin(Math.PI * flight) ** 2;
-}
-export const jogClearance = (phase) => flightClearance(phase, JOG_CONTACT, 0.028);
-export const runClearance = (phase) => flightClearance(phase, RUN_CONTACT, 0.055);
-
-export function mixGaits(walk, jog, run, jogWeight, runWeight) {
-  return walk + (jog - walk) * jogWeight + (run - walk) * runWeight;
-}
-
-function speedBlend(speed, low, high) {
-  const t = Math.max(0, Math.min(1, (speed - low) / (high - low)));
-  return t * t * (3 - 2 * t);
-}
-
-export const WALK_SPEED = 1.32;
 export const SLIDE_GLIDE = 0.72;
 const SLIDE_DROP = 0.30, SLIDE_RISE = 0.36;
 const emptyCourse = [];
@@ -1177,9 +1139,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   // Fade the incoming sprint into a brisk walk without introducing jog flight.
   const beamWeight = w.traversalVersion >= 8 && !onBeam ? w.balance : Number(onBeam && w.traversalVersion >= 5);
   const walkLimit = WALK_SPEED + beamWeight * (beamSpeeds.run.forward - WALK_SPEED);
-  const fast = speedBlend(nextSpeed, walkLimit, JOG_SPEED);
-  w.run = speedBlend(nextSpeed, JOG_SPEED, CAPTURE_SPEED);
-  w.jog = fast - w.run;
+  const fast = forwardGait(w, nextSpeed, walkLimit);
   const turnWeight = grounded || facingYaw === undefined ? 0 : Math.min(0.45, Math.abs(turn) / dt * 0.09);
   const movingWeight = facingYaw !== undefined ? movingAmount : Math.max(w.run, 0.40 + 0.60 * alignment);
   // Blend a shorter forward walk on the flight. Its distance-driven clock

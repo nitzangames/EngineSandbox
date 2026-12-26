@@ -1,4 +1,4 @@
-import { angle, clamp, smooth } from '../balance.js';
+import { angle, approach, clamp, smooth } from '../balance.js';
 import { carTypes } from '../cars.js';
 import { createBlockRoutes,requestPassage } from './blockRoutes.js';
 import { JOG_STRIDE,runStride,STEP,STRIDE } from './controller.js';
@@ -18,6 +18,7 @@ export function resetPedestrians(p){
     p.x[i]=p.px[i]=a[0];p.z[i]=p.pz[i]=a[1];
     p.yaw[i]=p.oldYaw[i]=Math.atan2(b[0]-a[0],b[1]-a[1]);
     p.phase[i]=p.oldPhase[i]=i*.37;
+    p.gaze[i]=p.oldGaze[i]=p.bank[i]=p.oldBank[i]=0;
     p.goal[i]=1;p.nav[i]=p.wait[i]=p.panic[i]=p.speed[i]=p.oldSpeed[i]=p.visits[i]=0;
   }
 }
@@ -33,6 +34,7 @@ export function gaitStride(speed){
 
 export function stepPedestrians(p,player,d,squad){
   p.px.set(p.x);p.pz.set(p.z);p.oldSpeed.set(p.speed);p.oldPhase.set(p.phase);p.oldYaw.set(p.yaw);
+  p.oldGaze.set(p.gaze);p.oldBank.set(p.bank);
   for(let i=0;i<walks.length;i++){
     const x=p.px[i],z=p.pz[i],route=walks[i],goal=route[p.goal[i]];
     p.nav[i]-=STEP;p.wait[i]=Math.max(0,p.wait[i]-STEP);
@@ -88,7 +90,17 @@ export function stepPedestrians(p,player,d,squad){
     const nz=sweepGround(z,allowedTravel(z,z+dz*step,nx,1.88,false,b.parts,0),nx,false,.2,.37,b.surfaces);
     const distance=Math.hypot(nx-x,nz-z);
     p.x[i]=nx;p.z[i]=nz;p.speed[i]=distance/STEP;
-    if(distance>1e-5)p.yaw[i]+=clamp(angle(Math.atan2(nx-x,nz-z)-p.yaw[i]),-.175,.175);
+    const heading=distance>1e-5 ? Math.atan2(nx-x,nz-z) : Math.atan2(dx,dz);
+    const rate=p.panic[i] ? .175 : .122;
+    const turn=distance>1e-5 ? clamp(.34*angle(heading-p.yaw[i]),-rate,rate) : 0;
+    p.yaw[i]+=turn;
+    // Look toward the next path before stepping away from a shop. When
+    // startled, keep the gaze ahead of the turn until the feet catch up.
+    const ready=1-smooth(.18,.64,p.wait[i]);
+    const look=clamp(angle(heading-p.yaw[i])*.69,-.65,.65)*ready;
+    p.gaze[i]=approach(p.gaze[i],look,p.panic[i] ? 14 : 9,STEP);
+    const lean=clamp(turn/(4*STEP),-1,1)*smooth(.5,3.7,p.speed[i]);
+    p.bank[i]=approach(p.bank[i],lean,10,STEP);
     p.phase[i]+=distance/gaitStride(p.speed[i]);
   }
 }

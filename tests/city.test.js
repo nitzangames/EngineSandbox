@@ -578,3 +578,24 @@ test('pedestrians flee a nearby shot, dodge an approaching bumper and block a cl
   for(let j=0;j<65;j++)stepDoors(doors,0,0,0,STEP,occupants);
   assert.equal(doors.travel[0],1);
 });
+
+test('a pedestrian looks into the next turn before leaving a stop, then banks away from danger',()=>{
+  const people=createPedestrians(createBlock()),w=Object.assign(createWalker(),{x:14,z:2});
+  const i=7;
+  let glance=0,lean=0;
+  for(let tick=0;tick<250;tick++){
+    if(tick===150)startle(people,14,2);
+    const gaze=people.gaze[i],bank=people.bank[i];
+    stepPedestrians(people,w);
+    assert.equal(people.oldGaze[i],gaze);
+    assert.equal(people.oldBank[i],bank);
+    assert.ok(Math.abs(people.gaze[i]-gaze)<.25);
+    if(!people.speed[i] && people.wait[i])glance=Math.max(glance,people.gaze[i]);
+    if(people.panic[i])lean=Math.min(lean,people.bank[i]);
+  }
+  assert.ok(glance>.4 && lean<-.3);
+  assert.ok(Math.abs(people.gaze[i])<.01 && Math.abs(people.bank[i])<.01);
+  resetPedestrians(people);
+  for(const column of [people.gaze,people.bank,people.oldGaze,people.oldBank])
+    assert.ok(column.every(n=>n===0));
+});

@@ -1,11 +1,9 @@
-"""Tailor articulated hands, trouser panels and flexing soles from sections."""
+"""Tailor trouser panels and flexing soles from sections."""
 
 import legwear
 import numpy as np
 from jacket import ink, ivory, shell, torso, trim, web, zipper
 from mesh import (
-    centres,
-    oval,
     along,
     cord,
     ease,
@@ -16,13 +14,11 @@ from mesh import (
     profile,
     rgb,
     rings,
-    skin_uv,
     vec,
     weights,
 )
 from numpy import cos, pi, sin
 from physique import fit_trousers
-from portrait import skin_tone
 from style import face, kit, look, mascot, original
 from style import name as runner
 
@@ -36,32 +32,6 @@ def pants_rig(p):
     upper = mix(weights('thigh_R'), weights('thigh_L'), side)
     lower = mix(weights('calf_R'), weights('calf_L'), side)
     return mix(mix(lower, upper, ease(h, 423, 583)), torso(p), ease(h, 768, 937))
-
-
-def hand(s):
-    suffix = '_L' if s > 0 else '_R'
-    bone = 'hand' + suffix
-    glove = mascot or runner in ('vega', 'bram', 'lux', 'zuri', 'ash', 'tess')
-    shade = web if glove else skin_tone
-    uv = None if glove else skin_uv
-    wrist = centres[bone]
-    along_hand = np.array([s*.68, -.68, .27])
-    # An elliptical palm runs from inside the cuff to the knuckles.
-    side = np.array([-s*.19, .19, .962])
-    normal = np.cross(along_hand, side)
-    basis = np.array([normal, along_hand, side])
-    cord([wrist - along_hand*54, wrist, wrist + along_hand*20], [30, 25, 24], shade, bone, n=18)
-    oval(wrist + along_hand * 37, [24, 61, 44], shade, bone, 20, 15, basis, uv)
-    for digit, r in zip(('thumb', 'index', 'middle', 'ring', 'pinky'), (13, 10.8, 11, 10, 9)):
-        fingers = [digit + '_0' + str(i) + suffix for i in (1, 2, 3)]
-        a, b, c = [centres[k] for k in fingers]
-        points = [a, b, c, c + (c-b)*.77]
-        for i, joint in enumerate(fingers):
-            start, end = points[i:i+2]
-            radius = r*(1-i*.09)
-            cord([start, end], [radius, radius*.9], shade, joint, n=10)
-            oval(start, radius, shade, joint, 10, 6, uv=uv)
-        oval(points[-1], r*.74, shade, fingers[-1], 10, 6, uv=uv)
 
 
 def trousers():

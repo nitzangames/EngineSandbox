@@ -1,4 +1,5 @@
 import hair
+import hands
 import jacket
 import legs
 import pattern
@@ -17,8 +18,8 @@ else:
     armholes = jacket.top()
 legs.trousers()
 for side in (-1, 1):
-    jacket.sleeve(side, armholes)
-    legs.hand(side)
+    forearm = jacket.sleeve(side, armholes)
+    hands.hand(side, forearm)
     legs.sneaker(side)
 pattern.bake()
 export()

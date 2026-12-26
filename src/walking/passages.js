@@ -1,3 +1,4 @@
+import { forwardGait, mixGaits, STRIDE, JOG_STRIDE, runStride } from './gait.js';
 import { angle, approach, clamp, smooth } from '../balance.js';
 import { groundAt } from './ground.js';
 import { JUMP_END, VAULT_END } from './walkerData.js';
@@ -160,11 +161,16 @@ export function stepPassage(w,ix,iz,dt,pace,parts,surfaces) {
   w.slide=slope ? slide : 0;
   w.slideRemaining=w.slide*.41;
   w.crouch=slope ? slide : crawl || s.type===DUCK ? blend : 0;
-  w.jog=toward(w.jog,runout ? smooth(1.55,2.75,speed) : 0,dt*5);
-  w.run=toward(w.run,runout ? smooth(2.75,5.7,speed) : 0,dt*5);
+  // Set up the first running contact while the seated pose still owns
+  // the feet. Hand off the same stride and weights to the open floor.
+  if(runout)forwardGait(w,w.speed);
+  else {
+    w.jog=toward(w.jog,0,dt*5);
+    w.run=toward(w.run,0,dt*5);
+  }
   const walking=clamp(Math.abs(speed)/.52,0,1)*(side || crawl ? 1-blend : 1);
   w.weight=toward(w.weight,walking,dt*7);
-  w.phase+=dt*Math.abs(speed)/(1.44+.63*w.jog+.45*w.run);
+  w.phase+=dt*Math.abs(speed)/mixGaits(STRIDE,JOG_STRIDE,runStride(w.speed),w.jog,w.run);
   if ((runout && !blend) || (distance>=s.lead && !onGrade)) leave(w);
   return true;
 }

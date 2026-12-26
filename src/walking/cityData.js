@@ -18,6 +18,7 @@ const column=()=>new Float64Array(pedestrianCount);
 export function allocatePedestrians(b,plan){
   return {x:column(),z:column(),yaw:column(),phase:column(),speed:column(),
     px:column(),pz:column(),oldYaw:column(),oldPhase:column(),oldSpeed:column(),
+    gaze:column(),oldGaze:column(),bank:column(),oldBank:column(),
     tx:column(),tz:column(),panic:column(),nav:column(),wait:column(),threatX:column(),threatZ:column(),
     goal:new Uint8Array(pedestrianCount),visits:new Uint16Array(pedestrianCount),plan,b};
 }

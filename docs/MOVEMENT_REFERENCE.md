@@ -16,6 +16,33 @@ In Epic’s [Boosted Jump clip](https://dev.epicgames.com/documentation/en-us/fo
 
 Walking Studio uses the launch foot to choose the leading arm and vertical speed to time the exchange. The hands lift together on a standing jump. While a weapon is drawn, both wrists follow the same moving grip. Near a deck the character brings the lead shoe back and reaches toward the lip. When the controller accepts the climb, each wrist travels from its last displayed position to the fixed handhold. These animation choices leave jump range and grab eligibility unchanged.
 
+## Review the same motion from four angles
+
+Start the development server with `npm run dev`. In a second terminal, capture specific actions with `node tools/animation-review.mjs sprint cut slide hard swing rifle`. With no action names, it runs all 25 routes. Each route produces 16 timed JPEGs and a state trace under `artifacts/animation-review/`. The first column shows the centre of the live game camera. The others show the same skeleton from the front, side and above. The inspection cameras can see through the cabin, tunnel or ledge, and the front camera can see through a door.
+
+For a close look at a hand, run `HAND=L CHARACTER=mira SHOTS=artifacts/left-hand node tools/animation-review.mjs walk jog sprint idle`. Use `HAND=R` for the other side. The first column keeps the gameplay view. The others follow the wrist from the side, the back of the hand and the thumb edge. The close views follow forearm rotation so you can see the wrist bend against the cuff. Check bare wrists and gloves as the arm changes direction and the fingers settle.
+
+To compare two running worktrees, use their development server URLs, Playwright's Chrome channel and FFmpeg. Run the same capture script against both. The player and drill belong to the server being tested. The extra cameras and stepped clock exist only in the test page.
+
+```sh
+SANDBOX_URL=http://127.0.0.1:5190/ SHOTS=artifacts/before VIDEO_LABEL=Before node tools/animation-review.mjs sprint hard crawl
+SANDBOX_URL=http://127.0.0.1:5191/ SHOTS=artifacts/after VIDEO_LABEL=After node tools/animation-review.mjs sprint hard crawl
+node tools/animation-compare.mjs artifacts/before artifacts/after artifacts/comparison
+```
+
+Open `artifacts/comparison/index.html`. Switch to one camera to see the two takes side by side. Space toggles playback. Left and right step one recorded frame at a time. Each frame covers two 60 Hz simulation ticks. The comparison tool checks the frame count, character and sampled root positions before stacking a pair into one movie. A mismatch calls for checking the routes before comparing joints.
+
+### What to inspect
+
+- In **Sprint** and **Cut**, follow one shoe from support through toe-off, heel recovery and the next plant. Check that it releases before the body turns away. The hand closes a little after the shoulder drives forward.
+- In **Slide** and **Hard landing**, check the floor against the rendered fingertips. The skid brushes the ground while moving. In a hard landing the legs compress, the chest folds over them and the hands take weight.
+- In **Crawl**, **Duck** and **Door reversal**, check the approach, a stopped frame, a change of direction and the first frame after release. Compare the elbow bend plane with the relaxed rig and the wrist with the forearm. Check the skinned surface as well as the joint centre.
+- In **Rifle** and **Cover**, watch both hands through the draw, recoil, grip changes and recovery. For **Car entry** and either aircraft, use the front and overhead views to inspect the reach around the door as the hips turn.
+
+### Reference comparison
+
+Epic describes [Fortnite's gait changes, turns and weapon handling](https://www.fortnite.com/news/join-the-fight-in-fortnite-battle-royale-chapter-5-season-1-underground) as applications of motion matching and procedural layering. [Lyra's animation breakdown](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-in-lyra-sample-game-in-unreal-engine) shows how travel distance can guide the timing of starts, pivots and landings. Walking Studio uses locally authored stride cycles, distance-driven phase, predicted touchdown and procedural contacts. The comparable details are the timing of the rear heel, the weight change on a turn and how the weapon follows the torso. All before-and-after footage comes from Walking Studio. The references supply no clips or assets and the games have different cameras and rigs.
+
 ## What Epic publishes
 
 - [Player Movements in Fortnite Creative](https://dev.epicgames.com/documentation/en-us/fortnite/player-movements-in-fortnite-creative) describes the actions and when they activate. [Chapter 6 movement notes](https://www.fortnite.com/news/fight-as-a-ronin-in-fortnite-battle-royale-chapter-6-season-1-hunters?lang=en-US) link sprinting, ledge jumps, landing rolls and wall moves.

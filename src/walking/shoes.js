@@ -4,7 +4,16 @@ import { SkinnedMesh, Vector3 } from 'three';
 // Indices belong to a particular skin, even when every bone is identical.
 // Sample an unposed model once and share the results with its replay clone.
 const samples = new WeakMap();
-const empty = { hull: [], shoes: [[], []] };
+const empty = { hull: [], shoes: [[], []], toeRoll: [[], []] };
+
+// A kneeling shoe rolls from the heel onto the upper edge of the toe.
+// Keep only the lowest vertices at a range of pitches and slight banks.
+// At display time the actual skinned points determine floor clearance.
+const rollDirections = [];
+for (let n = -2; n <= 9; n++) {
+  const angle = n * Math.PI / 12;
+  for (const bank of [-.24, 0, .24]) rollDirections.push(new Vector3(bank, Math.cos(angle), -Math.sin(angle)));
+}
 export function contactSamples(mesh) {
   if (!mesh?.isSkinnedMesh) return empty;
   const cached = samples.get(mesh.geometry);
@@ -12,13 +21,25 @@ export function contactSamples(mesh) {
   const point = new Vector3();
   const cells = new Map(), occupied = new Set();
   const hull = [], shoes = [[], []];
+  const count = rollDirections.length;
+  const depth = new Float64Array(2 * count).fill(Infinity);
+  const tips = [new Uint32Array(count), new Uint32Array(count)];
   const sides = mesh.skeleton.bones.map(({ name }) =>
     ['foot_L','toe_L','LeftFoot','LeftToe'].includes(name) ? 0 :
     ['foot_R','toe_R','RightFoot','RightToe'].includes(name) ? 1 : -1);
   for (let id = 0; id < mesh.geometry.attributes.position.count; id++) {
     mesh.getVertexPosition(id, point).applyMatrix4(mesh.matrixWorld);
     const side = sides[mesh.geometry.attributes.skinIndex.getX(id)];
-    if (side >= 0) shoes[side].push(id);
+    if (side >= 0) {
+      shoes[side].push(id);
+      for (let i = 0; i < count; i++) {
+        const d = point.dot(rollDirections[i]), index = side * count + i;
+        if (d < depth[index]) {
+          depth[index] = d;
+          tips[side][i] = id;
+        }
+      }
+    }
     // Roll support can change from palm to shoulder to back to both heels.
     const code = Math.round(point.x * 50) * 65536 + Math.round(point.y * 50) * 256 + Math.round(point.z * 50);
     if (!occupied.has(code)) {
@@ -35,7 +56,8 @@ export function contactSamples(mesh) {
     soles.both.push(id);
     soles[left ? 'L' : 'R'].push(id);
   }
-  const result = { hull, shoes, soles };
+  const toeRoll = tips.map((indices,i) => shoes[i].length ? [...new Set(indices)] : []);
+  const result = { hull, shoes, soles, toeRoll };
   samples.set(mesh.geometry, result);
   return result;
 }

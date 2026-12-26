@@ -28,6 +28,8 @@ Use plain geometric forms for prototype scenery, vehicles and props. The models 
 
 ## Procedural people
 
+Use the [four-camera review](../../../docs/MOVEMENT_REFERENCE.md#review-the-same-motion-from-four-angles) to compare entry, reversal and release on the same input frames. Run `node tools/animation-review.mjs sprint carve hard swing rifle` against the local development server. Calibrate `createArmHinge` on the relaxed pose before posing either arm. Solve the shoulder, elbow and wrist positions first, then apply `align()` and separate palm roll with `turn()` or `split()`. Inspect the skinned contact patch. A steady wrist alone can still put a finger through a rung. Keep jog and run weights complementary with `forwardGait` so a fading foot anchor always has positive release time.
+
 Use the local joint layouts and movement functions in `tools/runner/`. Regenerate clips and the practice dummy with `npm run walk:bake`. Keep the runner and dummy builds independent of imported body geometry, keyframes and motion captures. See `tools/runner/README.md` for the full roster workflow.
 
 - For character animation, [check the whole arm](../parkour-character-controller/SKILL.md#check-the-whole-arm). Review shoulder rotation, elbow bend, wrist alignment and finger contact together from multiple angles, including pauses and releases.
