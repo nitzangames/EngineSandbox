@@ -6,81 +6,152 @@ import { handleGap, releaseGap, releaseZ, rolloutTicks } from '../walking/carPra
 const {lerp,smoothstep}=THREE.MathUtils;
 const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const diveAngle=1.1;
+// Grip height above the deck and offset from the column, at 9 and 3. The
+// hands sit well below the shoulders so the elbows hang low and bent.
+const wheelFit={coupe:{y:.022,z:.118},sprint:{y:.022,z:.118},trail:{y:-.008,z:.01}};
+const wheelRadius=.158, wheelRake=.3;
+// Full lock turns the hands this far round the rim.
+export const wheelTurn=1.1;
+const steerSteps=4;
 export function openAngle(progress,side=driverSide){
   return hingeAngle(progress*doorTicks(side)/seatTicks);
 }
 function hingeAngle(t){
   return doorSwing*smoothstep(t,.12,.37)*(1-smoothstep(t,.69,.89));
 }
+// One swell that rises to the middle time and settles by the last.
+const swell=(t,a,b,c)=>smoothstep(t,a,b)*(1-smoothstep(t,b,c));
 
 // Sample in the car frame once when the drill loads. Each frame stores
 // the root and local bone rotations. Entry and exit share the same contacts.
 export function createEntryRig(source,bodies){
-  const {model,hips,spine,chest,neck,limbs,joints,rest,pos,aim,bend,solve,reach:grasp,stride,store,read}=createEntrySkeleton(source);
-  function pose(body,s,t,roll=0){
+  const {model,hips,spine,chest,neck,limbs,joints,rest,pos,aim,bend,solve,reach:grasp,turn:rotate,regrip,stride,store,read}=createEntrySkeleton(source);
+  // t runs from standing (0) to seated. An exit plays t backwards with its
+  // own order: look out, keep the trunk forward and rise late over the legs.
+  function pose(body,s,t,roll=0,out=false,steer=0){
     const f=doorFit[body],spec=carTypes[body],half=spec.width/2;
     const ramp=(a,b)=>smoothstep(t,a,b);
     const reach=ramp(0,.14)*(1-ramp(.18,.34));
     const back=ramp(.13,.31)*(1-ramp(.32,.57));
-    const enter=ramp(.32,.69),turn=ramp(.28,.65),settle=ramp(.56,.76);
+    // Duck the head first. The hips only swing round once it is under.
+    const enter=ramp(.32,.69),turn=ramp(.34,.66),settle=ramp(.56,.76);
     // Shut the passenger door, plant a hand, lift the hips over the
     // console and bring the trailing foot across after the leading one.
     const crossing=s!==driverSide;
     const slide=crossing?ramp(.936,1.328):0;
     const shift=crossing?ramp(.89,1.09)*(1-ramp(1.16,1.365)):0;
     const seatedX=lerp(s*f.seatX,driverSide*f.seatX,slide);
+    // Recline once the door is shut. A moving exit sits up as it starts.
+    const sit=roll?1-smoothstep(roll,0,.42):crossing?ramp(1.14,1.37):ramp(.70,.94);
     // The moving dismount starts with the same reach to the door. Turn
     // outward under the roof and push off the sill into a low tuck.
     const dive=smoothstep(roll,.39,1),twist=smoothstep(roll,.36,.92);
     const yaw=roll?Math.PI+twist*diveAngle:-s*Math.PI/2*(1+turn)+.17*shift;
     const x=roll?lerp(seatedX,s*(half+releaseGap),dive):
       lerp(s*(half+handleGap-.088*reach+.095*back),seatedX,enter);
-    const z=roll?lerp(f.seatZ,releaseZ,dive):
-      lerp(f.back-.06+.37*back,f.seatZ+.11,enter)-.11*settle-.038*shift;
+    // The pelvis slides a little forward in the seat as the back reclines.
+    const z=roll?lerp(f.seatZ-.045,releaseZ,dive):
+      lerp(f.back-.06+.37*back,f.seatZ+.11,enter)-.11*settle-.045*sit-.038*shift;
+    // Carry the hips just above the cushion, drop them onto it and let the
+    // weight sink a few centimetres before the seat pushes back.
+    const lift=out?ramp(.25,.50):ramp(.315,.555);
     const y=roll?lerp(f.seatY,.64,dive)+.045*Math.sin(dive*Math.PI):
-      lerp(.934-.07*reach-.035*back,f.seatY,ramp(.315,.555))+.075*shift;
-    const tuck=ramp(.302,.485)*(1-ramp(.59,.755));
+      lerp(.934-.07*reach-.035*back,f.seatY+.05*(1-ramp(.60,.70)),lift)
+        -.027*swell(t,.62,.70,.84)+.075*shift;
+    const tuck=out?ramp(.18,.40)*(1-ramp(.61,.77)):ramp(.24,.42)*(1-ramp(.59,.755));
+    // Standing up, the chest goes out over the feet ahead of the hips.
+    const lead=out?swell(t,.14,.34,.56):0;
     for(let j=0;j<joints.length;j++)joints[j].quaternion.copy(rest[j]);
     model.position.set(0,0,0);
     model.rotation.set(0,yaw,0);
     model.scale.setScalar(lerp(1,f.scale,roll?1-dive:enter));
     model.position.copy(vec(x,y,z).sub(pos(hips)));
-    const lean=roll?.185+.88*smoothstep(roll,.36,.72)-.28*smoothstep(roll,.78,1):
-      .42*reach+.13*back+.95*tuck+.185*enter+.47*shift;
-    bend(spine,lean*.68);bend(chest,lean*.32);bend(neck,-lean*.44+.17*tuck);
-    // Lead the reach with the eyes, then look into the cabin before turning.
-    neck.rotateY(s*(.14*reach-.23*back+.24*shift));
-    // Lean back toward the door while pulling the inner grip. Keep the
-    // wrist and armrest on the same circular path as the hinge.
+    const lean=roll?.185*smoothstep(roll,0,.42)+.88*smoothstep(roll,.36,.72)-.28*smoothstep(roll,.78,1):
+      .42*reach+.13*back+.95*tuck+.185*enter*(1-sit)+.47*shift+.24*lead;
+    // Rest the shoulders back on the seat with a rounded lower back, and
+    // bring the neck forward so the eyes stay on the road.
+    bend(spine,lean*.68-.45*sit);bend(chest,lean*.32+.13*sit);
+    bend(neck,-lean*.44+.17*tuck+.25*sit+.2*reach);
+    // Open the shoulder with the pull, then turn back into the doorway.
     const pullLean=ramp(.53,.65)*(1-ramp(.71,.86));
+    const push=out?swell(t,.50,.70,.88):0;
+    const opening=-s*(.34*back+.22*pullLean+.26*push);
+    rotate(chest,0,1,0,opening);
+    // Lead with the eyes: the handle, the cabin, and on the way out a look
+    // over the shoulder for traffic before the door opens.
+    const check=out?swell(t,.62,.86,1):0;
+    rotate(neck,0,1,0,-s*(.34*reach+.78*check)-.55*opening+s*.24*shift);
+    bend(neck,.1*check);
+    // Lean back toward the door while pulling the inner grip. Keep the
+    // wrist and armrest on the same circular path as the hinge, and let
+    // the trunk recoil as the latch catches.
     const lateral=vec(0,0,1).applyQuaternion(spine.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
-    spine.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(lateral,-s*.46*pullLean+.22*shift));
+    spine.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(lateral,
+      -s*.46*pullLean+s*.085*swell(t,.83,.90,1)+.22*shift));
     const door=hingeAngle(t),sin=Math.sin(door),cos=Math.cos(door);
     for(const l of limbs){
       const sign=-l.sign,outer=sign===s;
       const base=pos(l.ankle);
-      const lift=roll?1-(outer?smoothstep(roll,.38,.93):smoothstep(roll,.55,1)):
-        outer?ramp(.45,.72):ramp(.305,.59);
+      // Getting out, both shoes leave the footwell sooner than a mirrored
+      // entry would take them, so the hips never strand a foot behind.
+      const rise=roll?1-(outer?smoothstep(roll,.38,.93):smoothstep(roll,.55,1)):
+        out?(outer?ramp(.48,.78):ramp(.34,.68)):outer?ramp(.45,.72):ramp(.305,.59);
       const step=outer?ramp(.17,.29):ramp(.215,.33);
       const ankle=vec(s*(half+handleGap)+.06*s*step,.082+.067*Math.sin(Math.PI*step),
         f.back-.06-sign*s*.112+.36*step);
+      // Bring the trailing shoe in under the hips as they go across the
+      // sill, so it takes the weight from a bent knee instead of a lunge.
+      if(outer && !roll){
+        const close=ramp(.34,.47);
+        ankle.x=lerp(ankle.x,s*(half+.2),close);
+        ankle.z=lerp(ankle.z,f.seatZ+.36,close);
+        ankle.y+=.07*Math.sin(Math.PI*close);
+      }
       const stride=crossing?(outer?ramp(1.045,1.35):ramp(.89,1.2)):0;
       const over=Math.sin(Math.PI*stride);
       const footwell=vec(lerp(s*f.seatX,-f.seatX,stride)+sign*.122,
         (body==='trail'?.40:body==='coupe'?.33:.29)+.145*over,f.seatZ-.58-.09*over);
-      if(roll)ankle.set(s*(half+releaseGap-(outer?.06:.48)),outer?.11:.32,releaseZ+(outer?-.13:.19));
-      ankle.lerp(footwell,lift);
-      ankle.y+=Math.sin(Math.PI*lift)*(outer?.32:.28);
+      if(roll){
+        ankle.set(s*(half+releaseGap-(outer?.06:.48)),outer?.11:.32,releaseZ+(outer?-.13:.19));
+        ankle.lerp(footwell,rise);
+        ankle.y+=Math.sin(Math.PI*rise)*(outer?.32:.28);
+      }else{
+        // Fold the knee and carry the shoe over the sill close to the body
+        // before reaching forward into the footwell.
+        const u=1-rise,mid=2*u*rise,end=rise*rise;
+        ankle.set(u*u*ankle.x+mid*s*(half-.12)+end*footwell.x,
+          u*u*ankle.y+mid*(2*(f.sill+(outer?.25:.22))-.5*(ankle.y+footwell.y))+end*footwell.y,
+          u*u*ankle.z+mid*(f.seatZ+.22)+end*footwell.z);
+      }
       ankle.lerp(base,1-ramp(0,.12));
+      // Keep the knee folded while the shoe crosses. Reaching straight for
+      // the footwell from outside the car opens the legs into a split.
+      if(!roll){
+        const hip=pos(l.thigh),span=hip.distanceTo(ankle);
+        const limit=lerp(.86,.74,rise)-.2*Math.sin(Math.PI*rise);
+        const excess=span-limit+.04;
+        const fold=.46+.07*Math.exp((span-.53)/.07);
+        const length=excess>0?limit-.04*Math.exp(-excess/.04):span<.53?fold:span;
+        if(length!==span)ankle.sub(hip).multiplyScalar(length/span).add(hip);
+      }
       const swivel=roll?yaw-Math.PI/2:turn*Math.PI*.5;
       const forward=vec(-s*Math.cos(swivel),0,-Math.sin(swivel));
-      const knee=forward.clone().add(vec(sign*.21,1.2*lift,0));
+      const knee=forward.clone().add(vec(sign*.21,(out?.45:1.2)*rise,0));
       solve(l.thigh,l.knee,l.ankle,ankle,knee);
-      aim(l.ankle,l.toe,forward.setY(lerp(-.46,-.15,lift)));
+      aim(l.ankle,l.toe,forward.setY(lerp(-.46,-.15,rise)));
 
+      // Draw the shoulders round to the wheel.
+      l.shoulder.parent.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(
+        vec(0,1,0).applyQuaternion(l.shoulder.parent.parent.getWorldQuaternion(new THREE.Quaternion()).invert()),
+        -l.sign*.2*sit));
       const hand=pos(l.hand);
-      const wheel=vec(-f.seatX+sign*.124,spec.deck+.166,f.wheelZ+.045);
-      const brace=vec(lerp(s*(half-.15),seatedX+sign*.20,enter),spec.deck+.09,f.front+.20);
+      const grip=wheelFit[body],angle=steer*wheelTurn;
+      const rim=Math.sin(angle)*sign*wheelRadius;
+      const wheel=vec(-f.seatX+Math.cos(angle)*sign*wheelRadius,
+        spec.deck+grip.y+rim*Math.cos(wheelRake),f.wheelZ+grip.z-rim*Math.sin(wheelRake));
+      // The rear door frame, and the inboard edge of the seat.
+      const frame=vec(s*(half-.13),spec.deck+.25,f.back+.02);
+      const cushion=vec(s*(f.seatX-.24),f.seatY+.1,f.seatZ-.06);
       if(outer){
         // Follow the moving latch during the pull. Release as it swings
         // beyond reach, then use the inside armrest to pull it closed.
@@ -88,27 +159,40 @@ export function createEntryRig(source,bodies){
         const latch=vec(s*(f.x+.075*cos+sin*handle),f.handleY+.065,f.front+cos*handle-.075*sin);
         const arm=f.pull;
         const pull=vec(s*(f.x-.26*cos+sin*arm),lerp(f.sill,spec.deck,.74)+.055,f.front+cos*arm+.26*sin);
-        brace.set(s*(half+.40),spec.deck+.22,.025);
+        const brace=vec(s*(half+.40),spec.deck+.22,.025);
         brace.lerp(pull,ramp(.43,.61));
         hand.lerp(latch.lerp(brace,ramp(.22,.37)),ramp(.01,.125));
+      }else if(roll){
+        // A moving exit braces forward, where the car gives it room.
+        hand.lerp(vec(lerp(s*(half-.15),seatedX+sign*.20,enter),spec.deck+.09,f.front+.20),ramp(.16,.425));
       }else{
-        hand.lerp(brace,ramp(.16,.425));
+        // The free hand hangs behind the hips while its partner pulls,
+        // then takes the frame as the head goes under.
+        hand.x+=s*.05*back;hand.z+=.09*back;hand.y+=.02*back;
+        hand.lerp(frame,ramp(.18,.35));
       }
+      // Let go of the frame before the turn carries it behind the far
+      // shoulder, and take the weight on the seat as the hips come down.
+      if(!outer && !roll)hand.lerp(cushion,ramp(.39,.60));
       if(crossing){
         const support=outer?vec(.39,f.seatY+.058,f.seatZ-.105):vec(-.12,spec.deck+.14,f.wheelZ+.065);
         hand.lerp(support,outer?ramp(.8,.968):ramp(.67,.96));
         hand.lerp(wheel,outer?ramp(1.04,1.36):ramp(.971,1.243));
-      }else hand.lerp(wheel,ramp(outer?.816:.62,outer?1:.93));
+      }else if(outer)hand.lerp(wheel,ramp(.855,1));
+      else hand.lerp(wheel,roll?ramp(.62,.93):ramp(.62,.80));
       if(roll){
         const plant=vec(s*(half+releaseGap+.44),outer?.15:.29,releaseZ+(outer?.03:-.43));
         hand.lerp(plant,smoothstep(roll,outer?.56:.68,1));
       }
       const fingers=vec(-s,-.68,0).lerp(vec(0,.18,-1),turn);
+      const holding=outer||roll?0:swell(t,.18,.35,.48);
+      fingers.lerp(vec(-s*.7,.6,-.2),holding);
+      fingers.applyAxisAngle(vec(0,Math.sin(wheelRake),Math.cos(wheelRake)),angle*turn);
       const latch=outer ? ramp(.045,.14)*(1-ramp(.23,.34)) : 0;
       const pull=outer ? ramp(.48,.62)*(1-ramp(.72,.84)) : 0;
-      const steer=crossing ? (outer?ramp(1.20,1.36):ramp(1.12,1.24)) : ramp(outer?.86:.73,outer?1:.94);
-      const grip=(.51*latch+.47*pull+.75*steer)*(1-dive);
-      grasp(l,hand,fingers,grip,ramp(0,.12));
+      const wheeled=crossing ? (outer?ramp(1.20,1.36):ramp(1.12,1.24)) : ramp(outer?.91:.70,outer?1:.82);
+      const curl=(.51*latch+.47*pull+.42*holding+.75*wheeled)*(1-dive);
+      grasp(l,hand,fingers,curl,ramp(0,.12),outer||roll?0:swell(t,.14,.36,.62));
     }
     const start=ramp(0,.085);
     if(start<1)for(let j=1;j<joints.length;j++)joints[j].quaternion.slerp(rest[j],1-start);
@@ -123,11 +207,31 @@ export function createEntryRig(source,bodies){
     }
     return samples;
   }
+  // The exit is stored at half the tick rate to keep loading short.
+  const exitSteps=side=>Math.ceil(doorTicks(side)/2);
+  function bakeExit(body,side){
+    const ticks=exitSteps(side),samples=new Float32Array(stride*(ticks+1));
+    for(let i=0;i<=ticks;i++){
+      pose(body,side,i/ticks*doorTicks(side)/seatTicks,0,true);
+      store(samples,i);
+    }
+    return samples;
+  }
+  // Seated poses from right lock to left lock.
+  function bakeSteer(body){
+    const samples=new Float32Array(stride*(steerSteps+1));
+    for(let i=0;i<=steerSteps;i++){
+      pose(body,driverSide,1,0,false,2*i/steerSteps-1);
+      store(samples,i);
+    }
+    return samples;
+  }
   // All cars of one body type share the same local transfer samples.
   const clips=[];
   for(const body of bodies){
     const prior=bodies.indexOf(body);
-    clips.push(clips[prior]??[bake(body,-1),bake(body,1),bake(body,driverSide,true)]);
+    clips.push(clips[prior]??[bake(body,-1),bake(body,1),bake(body,driverSide,true),
+      bakeExit(body,-1),bakeExit(body,1),bakeSteer(body)]);
   }
   const end=vec();
   function sample(index,side,t,roll=false,angle=diveAngle){
@@ -140,6 +244,38 @@ export function createEntryRig(source,bodies){
       model.position.sub(end).applyAxisAngle(up,turn).add(end);
       model.rotateY(turn);
     }
+  }
+  // Same progress as entry: 1 is still in the seat, 0 stands at the door.
+  function exit(index,side,t){
+    read(clips[index][side<0?3:4],exitSteps(side),t);
+  }
+  // Blend the arms and trunk toward the seated pose holding this much lock.
+  const held=new THREE.Quaternion(),next=new THREE.Quaternion();
+  function steer(index,lock,weight=1){
+    const frames=clips[index][5];
+    const at=(THREE.MathUtils.clamp(lock,-1,1)+1)*steerSteps/2;
+    const i=Math.min(steerSteps-1,Math.floor(at)),mix=at-i;
+    for(let j=1;j<joints.length;j++){
+      const offset=4+j*4;
+      held.fromArray(frames,i*stride+offset).slerp(next.fromArray(frames,(i+1)*stride+offset),mix);
+      joints[j].quaternion.slerp(held,weight);
+    }
+  }
+  // Layer the ride on a seated pose: the trunk gives with the car, the head
+  // stays level and looks where it is going, and the hands keep their grip.
+  const grips=[vec(),vec()];
+  const right=limbs.find(l=>l.sign<0);
+  function ride({lean,pitch,look,buzz,gas,brake},weight=1){
+    for(let i=0;i<2;i++)limbs[i].hand.getWorldPosition(grips[i]);
+    rotate(spine,0,0,1,.6*lean*weight);rotate(chest,0,0,1,.4*lean*weight);
+    rotate(spine,1,0,0,.66*pitch*weight);rotate(chest,1,0,0,(.34*pitch+buzz)*weight);
+    rotate(neck,0,0,1,-.6*lean*weight);
+    rotate(neck,1,0,0,(-.62*pitch-.6*buzz)*weight);
+    rotate(neck,0,1,0,look*weight);
+    for(let i=0;i<2;i++)regrip(limbs[i],grips[i]);
+    // Press the right pedal, or slide the shoe across to the brake.
+    rotate(right.thigh,0,1,0,.13*brake*weight);
+    rotate(right.ankle,1,0,0,-(.17*gas+.2*brake)*weight);
   }
   // Pivot the tucked driver around the hips after clearing the window.
   // Resolve the final pose in the upright runner's frame at hand-off.
@@ -169,5 +305,5 @@ export function createEntryRig(source,bodies){
     runnerHips.quaternion.slerp(hips.quaternion,weight);
     source.position.y+=lerp(y,.64,weight)-runnerHips.getWorldPosition(end).y;
   }
-  return {model,sample,escape,blendRelease};
+  return {model,sample,exit,steer,ride,escape,blendRelease};
 }

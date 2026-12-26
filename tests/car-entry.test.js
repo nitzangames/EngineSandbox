@@ -67,6 +67,33 @@ for (const runner of runners) test(runner.name + ' — entry and exit maintain k
     rig.model.getObjectByName('hips').getWorldPosition(p);
     assert.ok(Math.abs(p.x+doorFit[body].seatX)<.001);
   }
+  // Getting out has its own order. It must meet the same pose at both ends,
+  // keep the joints continuous and keep the head under the roof.
+  const hips=rig.model.getObjectByName('hips'),seated=new Vector3(),standing=new Vector3();
+  for(const {body,id} of practiceCars)for(const side of [-1,1]){
+    const front=body==='coupe'?-.28:body==='sprint'?-.46:-.63;
+    const width=body==='coupe'?.66:body==='sprint'?.74:.91;
+    const ticks=doorTicks(side);
+    for(const [t,goal] of [[0,standing],[1,seated]]){
+      rig.sample(id,side,t);rig.model.updateMatrixWorld(true);hips.getWorldPosition(goal);
+      rig.exit(id,side,t);rig.model.updateMatrixWorld(true);
+      assert.ok(hips.getWorldPosition(p).distanceTo(goal)<.001,body+' exit end '+t);
+    }
+    for(let k=ticks;k>=0;k--){
+      rig.exit(id,side,k/ticks);
+      rig.model.updateMatrixWorld(true);
+      joints.forEach((joint,i)=>{
+        joint.getWorldPosition(p);
+        if(k<ticks)assert.ok(previous[i].distanceTo(p)<.15,body+' exit '+joint.name+' at '+k);
+        previous[i].copy(p);
+      });
+      for(const j of head){
+        mesh.getVertexPosition(j,p);p.applyMatrix4(mesh.matrixWorld);
+        if(Math.abs(p.x)<width && p.z>front)
+          assert.ok(p.y<carTypes[body].roof-.025,body+' head at exit '+k);
+      }
+    }
+  }
   for(const {body,id} of practiceCars)for(const angle of [.61,2.53]){
     const spec=carTypes[body];
     for(let k=0;k<=rolloutTicks;k++){

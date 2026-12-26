@@ -2,6 +2,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 import { createCarDamageView } from '../art/carDamage.js';
 import { createEntryRig, openAngle } from '../art/carEntry.js';
+import { createDriverMotion } from '../art/driverMotion.js';
 import { createCarModel, createDistantCars, placeVehicle } from '../art/carView.js';
 import { bankLift } from '../carJumps.js';
 import { carDisabled } from '../carFire.js';
@@ -12,6 +13,7 @@ import { createCarFireView } from './carFireView.js';
 import { createJumpRamps } from '../art/jumpRamps.js';
 import { carTypes, doorSwing } from '../cars.js';
 import { impactCars, jumpCars, rolloverCars, testLoop } from './carPractice.js';
+import { STEP } from './controller.js';
 
 // Paint the circuit directly over the metre grid. The lines are guides,
 // so a missed turn leaves the whole practice floor available as run-off.
@@ -105,9 +107,41 @@ export function createCarPracticeView(scene,actor,practice,wideView=false) {
   const models=spawns.map(createCarModel);
   const distant=wideView && createDistantCars(spawns);
   if(distant)scene.add(distant.mesh);
+  const motion=createDriverMotion(spawns.length);
+  // Each street driver owns a skeleton and borrows the shared rig to pose it.
+  const bones=[],riders=[];
+  driver.model.traverse(o=>bones.push(o));
   if(practice.traffic)for(let i=1;i<practice.traffic.end;i++){
     driver.sample(i,-1,1);
-    models[i].add(clone(driver.model));
+    const copy=clone(driver.model),joints=[];
+    copy.traverse(o=>joints.push(o));
+    models[i].add(copy);
+    riders[i]={model:copy,joints};
+  }
+  function drive(i,now,weight){
+    const ride=motion.step(i,practice.d,carTypes[spawns[i].body].steer,now);
+    driver.steer(i,ride.wheel,weight);
+    return ride;
+  }
+  // Only drivers close enough to read through the glass are worth posing.
+  function poseRiders(now,eye){
+    const d=practice.d;
+    for(let i=1;i<riders.length;i++){
+      const {model,joints}=riders[i];
+      if(!models[i].visible || d.wreck[i] ||
+        (eye && (d.x[i]-eye.x)**2+(d.y[i]-eye.y)**2+(d.z[i]-eye.z)**2>45*45))continue;
+      driver.sample(i,-1,1);
+      const ride=drive(i,now,1);
+      // Everyone sits a little differently and glances about.
+      const glance=Math.sin(now*(.43+.07*(i%3))+2.3*i)**5;
+      ride.look+=.55*glance;
+      ride.pitch+=.035*(i*3%5-2);
+      ride.lean+=.025*(i*2%3-1);
+      driver.ride(ride);
+      model.position.copy(driver.model.position);
+      model.scale.copy(driver.model.scale);
+      for(let j=0;j<joints.length;j++)joints[j].quaternion.copy(bones[j].quaternion);
+    }
   }
   const fire=createCarFireView(scene,models,practice);
   const tyres=models.map((model,i)=>wheelDamage(model,carTypes[spawns[i].body]));
@@ -170,10 +204,22 @@ export function createCarPracticeView(scene,actor,practice,wideView=false) {
     if(distant)distant.finish();
     scenery?.(alpha);
     fire(alpha);
+    const now=d.clock-(1-alpha)*STEP;
+    poseRiders(now,eye);
     if(vehicle>=0){
       driver.model.visible=!d.wreck[vehicle];
+      if(stage==='enter')motion.reset(vehicle);
+      // The ride fades out as the driver reaches for the door or bails.
+      let weight=0;
       if(roll && carDisabled(d,vehicle))driver.escape(vehicle,t,side,d.inverted[vehicle]*Math.PI,practice.releaseAngle);
-      else driver.sample(vehicle,side,t,roll,practice.releaseAngle);
+      else if(stage==='exit'){
+        driver.exit(vehicle,side,t);
+        weight=THREE.MathUtils.smoothstep(t,.9,1);
+      }else{
+        driver.sample(vehicle,side,t,roll,practice.releaseAngle);
+        weight=roll?1-THREE.MathUtils.smoothstep(t,0,.3):stage==='drive'?1:0;
+      }
+      if(weight)driver.ride(drive(vehicle,now,weight),weight);
     }
     return models[vehicle];
   }
