@@ -1060,6 +1060,14 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
           .addScaledVector(across, side * (left ? .36 - .08 * through : .24))
           .addScaledVector(forward, left ? .03 - .20 * through : .22 - .22 * ease(t, .66, .88));
         palm.y -= left ? .22 + .24 * through : .32 + .14 * ease(t, .62, .85);
+      } else if (pulling) {
+        // Counter the legs off a wall pull too: one arm drives back past the
+        // hip while the other reaches ahead, never both spread to the sides.
+        const through = ease(t, .42, .76);
+        upperArms[i].getWorldPosition(palm)
+          .addScaledVector(across, side * (left ? .32 - .14 * through : .13))
+          .addScaledVector(forward, left ? .10 - .46 * through : .40 - .22 * ease(t, .68, .90));
+        palm.y -= left ? .16 + .30 * through : .10 + .36 * ease(t, .64, .88);
       } else {
         upperArms[i].getWorldPosition(palm).addScaledVector(across, side * (left ? 0.378 : 0.24))
           .addScaledVector(forward, 0.22 - 0.32 * ease(t, 0.62, 0.84));
@@ -1145,7 +1153,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const lift = ease(t,lead ? 0 : .075,lead ? .32 : .40);
     const lower = ease(t,lead ? .58 : .66,lead ? .90 : .96);
     const weight = ease(t,0,.24)*(1-ease(t,.64,.97));
-    const swing = lead ? -.13+.56*ease(t,.26,.62) : -.235+.38*ease(t,.23,.64);
+    const swing = lead ? -.13+.70*ease(t,.26,.62) : -.235+.20*ease(t,.23,.64);
     const y = w.groundY + ankleHeight[i] + (w.vaultTop-w.groundY+.21)*lift*(1-lower);
     foot.hip.getWorldPosition(hips);
     const height = Math.min(y+w.vaultEntryHeight*(w.vaultJumpTime ? 1-lift : 0),hips.y-.18);
@@ -1180,6 +1188,9 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const reach = ease(t,.01,w.vaultCrossDistance < .85 ? .15 : .29);
     const release = ease(t,.41,.62);
     const brace = reach*(1-ease(t,.60,.81));
+    // Past the sill, reach for the floor with the chest over the lead knee
+    // and one arm out each way, instead of sitting upright in the air.
+    const flight = ease(t,.52,.72)*(1-ease(t,.74,.97));
     // An early jump carries the shoulder above the sill. Let the torso
     // settle into the plant while the supporting elbow still has flex.
     model.position.y += w.groundY + w.y - (.041 + (w.vaultJumpTime ? .066 : 0))*load;
@@ -1190,6 +1201,10 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     tip(spine, axis.set(0,1,0), .68*load);
     tip(neck, forward, -.77*roll);
     tip(neck, across, -.42*load);
+    tip(pelvis, across, .14*flight);
+    tip(spine, across, .34*flight);
+    tip(spine, axis.set(0,1,0), -.26*flight);
+    tip(neck, across, -.36*flight);
 
     clavicle(1, .10*brace*(1-release), .04*brace*(1-release));
     // The lead foot unfolds past the lip while the other heel stays
@@ -1213,11 +1228,15 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     goal.set(w.x,w.groundY+w.y+.72,w.z).addScaledVector(across,-.35)
       .addScaledVector(forward,-.16+.37*ease(t,.55,.80));
     palm.lerp(goal,release);
-    solveArm(1,palm,brace,.15,-.6,brace,-1.85);
+    goal.set(w.x,w.groundY+w.y+1.02,w.z).addScaledVector(across,-.40).addScaledVector(forward,-.30);
+    palm.lerp(goal,flight);
+    solveArm(1,palm,Math.max(brace,flight),.15,-.6,brace,-1.85);
     orientPalm(w,1,reach*(1-release));
     palm.set(w.x,w.groundY+w.y+1.05,w.z).addScaledVector(across,.29)
       .addScaledVector(forward,.33-.58*ease(t,.10,.66));
-    solveArm(0,palm,roll,.12,-.45,roll);
+    goal.set(w.x,w.groundY+w.y+1.24,w.z).addScaledVector(across,.24).addScaledVector(forward,.46);
+    palm.lerp(goal,flight);
+    solveArm(0,palm,Math.max(roll,flight),.12,-.45,roll);
   }
 
   function pose(w, surfaces) {
