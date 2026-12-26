@@ -153,7 +153,7 @@ export function movement(name, joints) {
       rib = below;
       chestAngles = ribAngles(p-.045);
       // The head stays nearly quiet and dips once after each footfall.
-      const gaze = turned([1 + 1.5*cos(2*circle*(p-.06)), .15*chestAngles[1], .2*chestAngles[2]]);
+      const gaze = turned([1 + 1.5*cos(2*circle*(p-.06)), (style.gaze?.[0] ?? .15)*chestAngles[1], (style.gaze?.[1] ?? .2)*chestAngles[2]]);
       const nape = rib.clone().slerp(gaze,.5);
       key('neck', rib.clone().invert().multiply(nape));
       key('head', nape.invert().multiply(gaze));
@@ -266,7 +266,7 @@ export function movement(name, joints) {
           // The clavicle leads the arm: forward and up, then drawn back.
           const collar = Q(0,-s*rad*style.clavicle*reach,s*rad*style.rise*front);
           limb('shoulder',collar);
-          const arm = turned([0,.5*chestAngles[1],0]).multiply(
+          const arm = turned([0,(style.follow ?? .5)*chestAngles[1],0]).multiply(
             Q(-rad*sized(style.shoulder), -s*rad*(style.inward+style.reach*front),
               s*rad*(style.open+style.spread*rear))).multiply(bind);
           limb('upperarm',rib.clone().multiply(collar).invert().multiply(arm));

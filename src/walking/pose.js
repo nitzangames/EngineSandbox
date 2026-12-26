@@ -1207,9 +1207,9 @@ function createGroundedPose(model, mixer,
     const crouch = Math.max(0, crouchBlend(state.crouch) - slide);
     crouchBody(state, crouch, dt, equipment, directional, phase);
     if (state.lookYaw !== 0) {
-      spine.rotateOnAxis(axis.set(0,1,0).applyQuaternion(spine.getWorldQuaternion(world).invert()), state.lookYaw * 0.23);
-      neck.rotateOnAxis(axis.set(0,1,0).applyQuaternion(neck.getWorldQuaternion(world).invert()), state.lookYaw * 0.30);
-      head.rotateOnAxis(axis.set(0,1,0).applyQuaternion(head.getWorldQuaternion(world).invert()), state.lookYaw * 0.47);
+      spine.rotateOnAxis(axis.set(0,1,0).applyQuaternion(spine.getWorldQuaternion(world).invert()), state.lookYaw * 0.18);
+      neck.rotateOnAxis(axis.set(0,1,0).applyQuaternion(neck.getWorldQuaternion(world).invert()), state.lookYaw * 0.33);
+      head.rotateOnAxis(axis.set(0,1,0).applyQuaternion(head.getWorldQuaternion(world).invert()), state.lookYaw * 0.49);
     }
     moveTrunk(state, phase, jogBlend, runBlend, directional, gaitWeight);
     if (state.y > 0 && vaultT >= 1 && !slide) {

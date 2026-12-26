@@ -46,11 +46,15 @@ export const stepPitch = {
 export const styles = {
   walk: {
     strike: -.06, list: halfCycle([[0,.6],[.15,3.4],[.3,1.8],[.42,.2]]),
-    tilt: 4, ripple: 1.5, tiltAt: .3, yaw: 6.6, yawAt: 0, chestYaw: 5.7, chestRoll: -.35,
+    tilt: 4, ripple: 1.5, tiltAt: .3, yaw: 6.6, yawAt: 0, chestYaw: 7.8, chestRoll: -.85,
     sway: .022, swayAt: .3, lean: 5, leanRipple: 1.8, leanAt: .12,
     shoulder: cycle([[.98,-21],[.24,-2],[.48,16],[.7,0]]),
-    elbow: cycle([[.04,15],[.31,22],[.54,32],[.8,22]]),
-    clavicle: 2.5, rise: 1, open: 9, spread: 0, inward: 7, reach: 3
+    // The elbow opens behind the body and folds in front, after the upper arm.
+    elbow: cycle([[.07,14],[.34,22],[.58,32],[.83,22]]),
+    // The shoulders turn and dip against the hips while the eyes hold the
+    // horizon. The arms take less of that turn, so the hands keep their reach.
+    gaze: [.08,.1], follow: .2,
+    clavicle: 3, rise: 1.2, open: 9, spread: 0, inward: 7, reach: 3
   },
   jog: {
     strike: -.035, list: halfCycle([[0,.2],[.13,4.8],[.23,4],[.37,.4]]),
