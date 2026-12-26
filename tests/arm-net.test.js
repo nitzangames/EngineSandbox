@@ -115,14 +115,14 @@ test('drawing a long gun in a crouch turns the right hand no further than the mo
 
 // Take low cover on the yard wall, then call act with the ticks since it was
 // taken. It returns what to press. The result is read by look.
-function leaveCover({actor},x,ticks,act,look){
+function leaveCover({actor},x,ticks,act,look,item=PISTOL){
   actor.releaseContacts();
   const w=Object.assign(createWalker(Math.PI),{x:yardX+x,z:7.3}),kit=createEquipment(false,true),input=equipmentInput();
   const cover=kit.cover=createCover(duelParts,duelDecks);
   let yaw=0;
   for(let i=0;i<ticks;i++){
     const press=act(i);
-    input.slot=i===1?PISTOL:0;
+    input.slot=i===1?item:0;
     input.fire=!!press.fire;
     input.yaw=yaw;
     const f=press.back?-1:0, jump=!!press.jump, side=press.side||0;
@@ -143,6 +143,19 @@ test('backing or jumping off low cover in a blind shot turns no arm round in a t
       i=>({fire:i===fired,back:how==='back'&&i>=out,jump:how==='jump'&&i===out}),
       (i,w)=>{const step=measure.read(w);if(i>=out && i<out+20)worst=Math.max(worst,step.rot);});
     assert.ok(worst<1.5,[rig.name,how,x,delay].join(' ')+' arm step '+worst.toFixed(2));
+  }
+});
+
+test('the cover key and a jump together off low cover leave the free arm on its side',()=>{
+  // The new arm points nearly the opposite way to the one on screen.
+  for(const rig of rigs)for(const x of [0,-3]){
+    const measure=steps(rig.actor,[['upperarm_R','RightArm'],['forearm_R','RightForeArm']].map(n=>rig.bone(...n)));
+    const fired=170, out=fired+24;
+    let worst=0;
+    leaveCover(rig,x,out+30,
+      i=>({fire:i===fired,leave:i===out,jump:i===out}),
+      (i,w)=>{const step=measure.read(w);if(i>=out && i<out+20)worst=Math.max(worst,step.rot);},3);
+    assert.ok(worst<1.5,[rig.name,x].join(' ')+' arm step '+worst.toFixed(2));
   }
 });
 

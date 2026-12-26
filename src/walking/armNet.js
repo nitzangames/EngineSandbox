@@ -103,13 +103,22 @@ export function createArmNet(model, arms, hands) {
     out.normal.copy(hinge).applyQuaternion(upperQ);
   }
 
-  // The turn about line that takes one elbow side onto another, after the
-  // shortest swing from the other arm's line.
-  function swivelBetween(a, b) {
-    rotation.setFromUnitVectors(b.line, a.line);
-    to.copy(b.normal).applyQuaternion(rotation).addScaledVector(a.line, -to.dot(a.line));
-    from.copy(a.normal).addScaledVector(a.line, -a.normal.dot(a.line));
-    return Math.atan2(a.line.dot(side.crossVectors(from, to)), from.dot(to));
+  // Take an arm's elbow side along the share of the swing still to fade, then
+  // the little way left onto line. Going straight from one line to the other
+  // has no steady way round when they point nearly opposite ways.
+  function carry(i, arm, left, onto, out) {
+    out.copy(arm.normal).addScaledVector(arm.line, -arm.normal.dot(arm.line));
+    rotation.identity().slerp(swing[i], left);
+    out.applyQuaternion(rotation);
+    side.copy(arm.line).applyQuaternion(rotation);
+    return out.applyQuaternion(rotation.setFromUnitVectors(side, onto));
+  }
+
+  // The turn about the shown line from there to the shown elbow side.
+  function swivelBetween(i, next, shownArm) {
+    carry(i, next, 1, shownArm.line, from);
+    to.copy(shownArm.normal).addScaledVector(shownArm.line, -shownArm.normal.dot(shownArm.line));
+    return Math.atan2(shownArm.line.dot(side.crossVectors(from, to)), from.dot(to));
   }
 
   function frameOf(x, y, out) {
@@ -141,9 +150,7 @@ export function createArmNet(model, arms, hands) {
       bend.applyQuaternion(rotation.copy(upperQ).invert());
       forearm.quaternion.premultiply(rotation.setFromAxisAngle(bend, wanted - flex));
     }
-    normal.copy(now.normal).addScaledVector(now.line, -now.normal.dot(now.line))
-      .applyQuaternion(rotation.setFromUnitVectors(now.line, line))
-      .applyQuaternion(rotation.setFromAxisAngle(line, swivel[i] * left));
+    carry(i, now, left, line, normal).applyQuaternion(rotation.setFromAxisAngle(line, swivel[i] * left));
     // Where the bent arm reaches now, before the shoulder carries it over.
     lowerQ.copy(upperQ).multiply(forearm.quaternion);
     to.copy(hands[i].position).applyQuaternion(lowerQ).add(elbow).sub(shoulder).normalize();
@@ -193,7 +200,7 @@ export function createArmNet(model, arms, hands) {
       swing[i].copy(rotation.identity().slerp(swing[i], left));
       stretch[i] *= left;
     }
-    swivel[i] = what & (PLACE | ELBOW) ? swivelBetween(next, from) : swivel[i] * left;
+    swivel[i] = what & (PLACE | ELBOW) ? swivelBetween(i, next, from) : swivel[i] * left;
     // A hand that moves takes its palm with it, wrist and all.
     if (what & (PLACE | PALM)) {
       turn[i].copy(from.turn).multiply(rotation.copy(next.turn).invert());
