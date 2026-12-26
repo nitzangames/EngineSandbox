@@ -142,3 +142,23 @@ test('swapping weapons on the move does not whip the wrists over',()=>{
     assert.ok(worst<2,'run swap 2 to 3 at '+at+' turns a hand '+worst.toFixed(2));
   }
 });
+
+test('the lowered shotgun keeps the support wrist straight at rest',()=>{
+  const {actor}=actors[0];
+  const hand=actor.model.getObjectByName('hand_L');
+  const middle=hand.children.find(j=>j.name.startsWith('middle_01'));
+  actor.releaseContacts();
+  const w=createWalker(0),kit=createEquipment(false,true),input=equipmentInput();
+  let worst=0;
+  for(let i=0;i<420;i++){
+    input.slot=i===1?3:0;
+    stepWalker(w,0,0,STEP,'walk',false,0,false,[],[],false,false,false,'combat');
+    stepEquipment(kit,w,input,STEP,[],[]);
+    actor.pose(w,STEP,[],kit.carry);
+    const bend=hand.position.clone().normalize()
+      .angleTo(middle.position.clone().normalize().applyQuaternion(hand.quaternion));
+    if(i>=110)worst=Math.max(worst,bend);
+  }
+  // Main rests at 10 degrees.
+  assert.ok(worst<13*Math.PI/180,'support wrist bent '+(worst*180/Math.PI).toFixed(1)+' degrees');
+});
