@@ -91,3 +91,39 @@ test('stopping on the stair flight keeps both shoes down on their treads', () =>
     }
   }
 });
+
+function sweep(run, count) {
+  const worst = {};
+  for (let i = 0; i < count; i++)
+    for (const [key, value] of Object.entries(run(i))) worst[key] = Math.max(worst[key] ?? 0, value);
+  return worst;
+}
+
+// Every timing of a change, as the worst single tick each joint sees.
+function hold(label, worst, limits) {
+  for (const [key, limit] of Object.entries(limits))
+    assert.ok(worst[key] < limit, label + ' moved ' + key + ' ' + worst[key].toFixed(3) + ' m in one tick');
+}
+
+// Walk, jump, and let go of the stick some time later.
+function jumpAndStop(actor, names, takeoff, release) {
+  const w = createWalker(0);
+  actor.releaseContacts();
+  const joints = meter(actor, { footL: names.footL, footR: names.footR });
+  let landed;
+  for (let tick = 0; tick < takeoff + 130; tick++) {
+    const jump = tick === takeoff;
+    stepWalker(w, 0, tick < takeoff + release ? 1 : 0, STEP, 'walk', jump, undefined, false, [], [], false, false, jump, 'adventure');
+    actor.pose(w, STEP, []);
+    if (tick > takeoff + 20 && !w.y && landed === undefined) landed = tick;
+    joints.step(w, tick > landed + 4);
+  }
+  return joints.worst;
+}
+
+test('a shoe replanted after a walking jump crosses over instead of jumping', () => {
+  for (const [rig, actor, names] of rigs) {
+    const worst = sweep(i => jumpAndStop(actor, names, 40 + (i % 4) * 9, 60 + (i >> 2) * 3), 24);
+    hold(rig + ' walking jump', worst, { footL: .13, footR: .13 });
+  }
+});

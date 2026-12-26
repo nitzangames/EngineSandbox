@@ -52,12 +52,15 @@ export function footRig(model, names) {
     hip, knee, ankle, toe, thigh, shin, kneeSide,
     restAnkle: ankle.quaternion.clone(), restToe: toe.quaternion.clone(),
     anchor: new THREE.Vector3(), target: new THREE.Vector3(), shift: new THREE.Vector3(),
-    swing: 0, contactYaw: 0, inStance: false, planted: false, contactBlend: 0, influence: 0
+    swing: 0, contactYaw: 0, inStance: false, planted: false, contactBlend: 0, influence: 0,
+    slip: new THREE.Vector3(), slipAge: SLIP_TIME
   };
 }
 // Combined width of the two posed cuffs and shoes, plus turning clearance.
 const MIN_ANKLE_SPACING = 0.165;
 const MAX_PLANTED_TURN = THREE.MathUtils.degToRad(20);
+// How long a shoe takes to cross over when its contact is moved under it.
+const SLIP_TIME = .16;
 // How far a flat shoe reaches behind and ahead of its ankle.
 const SOLE_HEEL = .09, SOLE_TIP = .21;
 const hip = new THREE.Vector3(), knee = new THREE.Vector3(), ankle = new THREE.Vector3(), toe = new THREE.Vector3();
@@ -146,6 +149,9 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
   const arriving = foot.inStance || contactPhase < .12 || state.drive >= 0;
   const stance = supportOverride ?? (arriving && contactPhase < supportTime && weight > 0.04);
   foot.swing = stance ? 0 : Math.max(0, (contactPhase - supportTime) / (1 - supportTime));
+  // A shoe replanted before its old contact let go: note where that one held it.
+  const replant = stance && !foot.inStance && foot.influence > .002;
+  if (replant) foot.slip.subVectors(foot.anchor, toe).setY(0).clampLength(0, foot.shin * 0.8).multiplyScalar(foot.influence);
   if (stance && !foot.inStance) {
     foot.anchor.copy(toe);
     const centre = (foot.target.z + toe.z) * 0.5;
@@ -179,6 +185,15 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
   if (foot.influence > 0.002) {
     from.subVectors(foot.anchor, toe).setY(0).clampLength(0, foot.shin * 0.8);
     foot.target.addScaledVector(from, foot.influence);
+    if (replant) foot.slip.addScaledVector(from, -foot.influence);
+  }
+  if (replant) foot.slipAge = 0;
+  if (foot.slipAge < SLIP_TIME) {
+    // Carry it across with a little lift, so the shoe never drags or jumps.
+    foot.slipAge = Math.min(SLIP_TIME, foot.slipAge + dt);
+    const u = foot.slipAge / SLIP_TIME;
+    foot.target.addScaledVector(foot.slip, 1 - THREE.MathUtils.smoothstep(u, 0, 1));
+    foot.target.y += Math.min(.05, .2 * foot.slip.length()) * Math.sin(Math.PI * u);
   }
 }
 
@@ -953,6 +968,7 @@ function createGroundedPose(model, mixer,
       const foot = legs[i];
       foot.planted = foot.inStance = false;
       foot.contactBlend = foot.influence = 0;
+      foot.slipAge = SLIP_TIME;
     }
     frontFoot = fresh || stances[1][STANCE_Z] > stances[0][STANCE_Z] ? 1 : 0;
     if (fresh) for (let i = 0; i < 2; i++) standingStance(stances[i], i ? -1 : 1, i === frontFoot);
@@ -1749,6 +1765,7 @@ function createGroundedPose(model, mixer,
     for (const foot of legs) {
       foot.inStance = foot.planted = false;
       foot.contactBlend = foot.influence = 0;
+      foot.slipAge = SLIP_TIME;
     }
   }
 
