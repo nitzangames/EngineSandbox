@@ -63,7 +63,7 @@ export function createParkourPose(
   legs,
   tip,
   place,
-  { arms, palms, reachFree: reach, brace, gripBar, climbWrist, orientShoe, rollArm, rollPalm }
+  { arms, palms, reachFree: reach, brace, gripBar, climbWrist, orientShoe, orientPalm, rollArm, rollPalm }
 ) {
   const across = new THREE.Vector3(),
     forward = new THREE.Vector3(),
@@ -221,9 +221,18 @@ export function createParkourPose(
           .addScaledVector(across, side * (plant ? .315 : .54))
           .addScaledVector(forward, plant ? reachZ : .025);
         // The hands find the floor a beat after the shoes, the left first.
-        const arrive = kind !== HARD ? weight :
-          ease(phase, i ? .07 : .02, i ? .187 : .14) * (1 - THREE.MathUtils.smoothstep(phase, .57, 1));
-        reach(i, w.yaw, target, arrive, plant ? -.1 : -.7, plant ? w : undefined);
+        // Start them where the falling arms left off, out ahead.
+        let arrive = weight, down = 1;
+        if (kind === HARD) {
+          down = ease(phase, i ? .025 : 0, i ? .21 : .165);
+          arrive = 1 - THREE.MathUtils.smoothstep(phase, .57, 1);
+          shoulders[i].getWorldPosition(anchor);
+          anchor.addScaledVector(across, side * .31).addScaledVector(forward, .25);
+          anchor.y -= .1 * i;
+          target.lerp(anchor, 1 - down);
+        }
+        reach(i, w.yaw, target, arrive, plant ? -.1 - .6 * (1 - down) : -.7, plant && down === 1 ? w : undefined);
+        if (plant && down < 1) orientPalm(w, i, down);
       }
     }
   }
