@@ -63,7 +63,7 @@ export function createParkourPose(
   legs,
   tip,
   place,
-  { arms, palms, reachFree: reach, brace, gripBar, climbWrist, orientShoe, rollArm, rollPalm }
+  { arms, palms, reachFree: reach, brace, gripBar, climbWrist, orientShoe, orientPalm, rollArm, rollPalm }
 ) {
   const across = new THREE.Vector3(),
     forward = new THREE.Vector3(),
@@ -99,11 +99,11 @@ export function createParkourPose(
     tip(pelvis, forward, .18 * turn);
     tip(pelvis, across, .53 * weight);
     tip(spine, across, (.72 - .12 * transfer) * weight);
-    tip(chest, across, .57 * weight);
+    tip(chest, across, .65 * weight);
     tip(chest, vertical, -.36 * turn);
-    tip(neck, across, (.68 - .16 * recover) * weight);
+    tip(neck, across, (.76 - .22 * recover) * weight);
     tip(neck, vertical, -.32 * turn);
-    tip(head, across, .32 * weight);
+    tip(head, across, (.4 - .1 * recover) * weight);
     pelvis.getWorldPosition(center);
     for (let i = 0; i < 2; i++) {
       const f = legs[i], sign = i ? -1 : 1;
@@ -113,8 +113,10 @@ export function createParkourPose(
       const stride = (lead ? .11 : -.08) * recover - (lead ? .085 : .19) * tuck;
       target.copy(center).addScaledVector(across, sign * .15).addScaledVector(forward, stride);
       const length = f.thigh + f.shin;
-      target.y = THREE.MathUtils.lerp(w.groundY + .10, center.y - length * (lead ? .5 : .41), tuck);
-      target.y += length * (lead ? .12 : -.16) * unfold;
+      // Heels stay close to the hips through the inversion; no leg swings
+      // out overhead. The rear foot reaches down first to drive up.
+      target.y = THREE.MathUtils.lerp(w.groundY + .10, center.y - length * (lead ? .36 : .29), tuck);
+      target.y += length * (lead ? .03 : -.2) * unfold;
       f.target.lerp(target, weight);
       place(f, weight, w.yaw + sign * .19 * weight);
       orientShoe(f, soles[i], .08, weight * tuck);
@@ -128,6 +130,12 @@ export function createParkourPose(
         .addScaledVector(forward, (lead ? .48 : .44) - .32 * gather + .20 * recover);
       target.y -= .26;
       target.y += (w.groundY + .045 - target.y) * plant;
+      // Open into the run: the arm beside the rear foot comes forward while
+      // the other swings back.
+      const open = ease(t, .54, .74);
+      target.addScaledVector(across, sign * .16 * open)
+        .addScaledVector(forward, (lead ? -.3 : .24) * open);
+      target.y += (lead ? .16 : .34) * open;
       rollArm(i, w, target, weight);
     }
     // Rotate around the tucked mass. Floor fitting follows the changing
@@ -168,6 +176,8 @@ export function createParkourPose(
     const dip = depth * weight + .045 * brace + .018 * compress;
     pelvis.position.y -= dip;
     pelvis.position.z -= dip * 0.19;
+    // A block stop sits the hips back to keep the weight over both shoes.
+    if (kind === PRECISION) pelvis.position.z -= .06 * weight;
     const twist = kind === STUMBLE ? -0.26 : 0.08;
     tip(pelvis, forward, twist * weight * 0.56);
     tip(pelvis, across, dip * .84 + .39 * brace);
@@ -175,13 +185,31 @@ export function createParkourPose(
     tip(chest, across, dip * 0.41);
     tip(neck, across, dip * -.68 - .25 * brace - .58 * look);
     tip(head, across, dip * -0.44 - .42 * look);
+    // The head is the last mass to arrive: it whips down after the hips
+    // have stopped, then the eyes come back up.
+    const whip = Math.sin(Math.PI * THREE.MathUtils.clamp((phase - .04) / .3, 0, 1)) ** 2
+      * (kind === HARD ? weight : kind === DEEP ? brace : kind === PRECISION ? 0 : .5 * weight)
+      * (1 - landingStride(w));
+    tip(neck, across, .24 * whip);
+    tip(head, across, .2 * whip);
+    // A heavy drop lands staggered. The right shoe takes the front and the
+    // left knee sinks behind it, then the hips drive up through the front leg.
+    const stagger = kind === HARD ? weight : kind === DEEP ? .5 * brace : 0;
+    if (kind === HARD) pelvis.position.z += .05 * Math.sin(Math.PI * ease(phase, .6, .99));
     for (let i = 0; i < 2; i++) {
       const f = legs[i], side = i ? -1 : 1;
+      f.target.addScaledVector(forward, (i ? .14 : -.19) * stagger);
+      if (!i) f.target.y += .09 * stagger;
       place(f, weight, w.yaw + side * 0.22 * weight);
       f.ankle.quaternion.copy(f.ankle.parent.getWorldQuaternion(parent).invert().multiply(soles[i]));
+      if (!i && stagger) tip(f.ankle, across, .5 * stagger);
       if (kind === SOFT || kind === PRECISION || kind === STUMBLE) {
-        tip(shoulders[i], forward, side * (kind === SOFT ? 0.2 : 0.79) * weight);
-        tip(shoulders[i], across, weight * (kind === STUMBLE ? -0.85 + side * 0.44 : -0.18));
+        // A standing drop lets the arms swing down and behind a beat late,
+        // one a little further than the other.
+        const swing = kind === SOFT ? (i ? .34 : .46) * (1 - landingStride(w))
+          * ease(phase, .06 + .03 * i, .3) * (1 - ease(phase, .5, .92)) : 0;
+        tip(shoulders[i], forward, side * (kind === STUMBLE ? .79 : kind === SOFT ? .2 : .34) * weight);
+        tip(shoulders[i], across, weight * (kind === STUMBLE ? -0.85 + side * 0.44 : -0.18) + swing);
       } else {
         const plant = i === 0 || kind === HARD;
         // For the one-handed catch, sweep the other arm outside the
@@ -195,7 +223,19 @@ export function createParkourPose(
         target.set(w.x, w.groundY + (plant ? pad : .50), w.z)
           .addScaledVector(across, side * (plant ? .315 : .54))
           .addScaledVector(forward, plant ? reachZ : .025);
-        reach(i, w.yaw, target, weight, plant ? -.1 : -.7, plant ? w : undefined);
+        // The hands find the floor a beat after the shoes, the left first.
+        // Start them where the falling arms left off, out ahead.
+        let arrive = weight, down = 1;
+        if (kind === HARD) {
+          down = ease(phase, i ? .025 : 0, i ? .21 : .165);
+          arrive = 1 - THREE.MathUtils.smoothstep(phase, .57, 1);
+          shoulders[i].getWorldPosition(anchor);
+          anchor.addScaledVector(across, side * .31).addScaledVector(forward, .25);
+          anchor.y -= .1 * i;
+          target.lerp(anchor, 1 - down);
+        }
+        reach(i, w.yaw, target, arrive, plant ? -.1 - .6 * (1 - down) : -.7, plant && down === 1 ? w : undefined);
+        if (plant && down < 1) orientPalm(w, i, down);
       }
     }
   }
@@ -218,14 +258,16 @@ export function createParkourPose(
   // A nearby lip and the receiving stride both take priority.
   function balanceInAir(w, t, weight) {
     const side = w.launchFoot || 1;
-    const sway = side * Math.sin(4.4*t);
+    const sway = side * Math.sin(3.6*t);
+    // A real drop pedals wider than the settling motion of a jump.
+    const stroke = .19 + .12*ease(w.fall,3.8,7);
     tip(chest, forward, .084*sway*weight);
     tip(neck, forward, -.06*sway*weight);
     tip(spine, across, .063*Math.sin(3.3*t)*weight);
     tip(head, across, (.12*ease(w.fall,0,5) - .05*Math.sin(3.3*t))*weight);
     for (let i=0;i<2;i++) {
       const foot = legs[i], sign = i ? -1 : 1;
-      const fold = sign*side*.19*Math.sin(4.4*t-.74) + .07*Math.sin(6.6*t+sign);
+      const fold = sign*side*stroke*(i ? .7 : 1)*Math.sin(3.6*t-.74) + .07*Math.sin(5.9*t+sign);
       tip(foot.hip, across, -fold*weight);
       tip(foot.knee, across, (.13+fold*.84)*weight);
       tip(foot.ankle, across, (.13-.65*fold)*weight);
@@ -238,11 +280,6 @@ export function createParkourPose(
   function jumpReach(w, surfaces, t) {
     const weight = jumpArmWeight(w);
     if (!weight) return;
-    const exchange = ease(-w.verticalVelocity, -1.55, 1.65);
-    const open = ease(-w.verticalVelocity, 1.35, 4.6);
-    const stride = w.launchFoot * (1 - 2 * exchange) * (1 - .68 * open);
-    // With a two-foot takeoff both arms scoop forward together.
-    const scoop = w.launchFoot ? 0 : 1 - exchange;
     const lateral = THREE.MathUtils.clamp((w.vx * across.x + w.vz * across.z) / 4, -1, 1);
     let gather = 0, nx = 0, nz = 0, gap = 0;
     for (const p of surfaces) {
@@ -264,21 +301,19 @@ export function createParkourPose(
       center.set(w.x + dx + nx * CLIMB_GRIP_INSET, p.frontY, w.z + dz + nz * CLIMB_GRIP_INSET);
     }
     const hang = (1-gather)*Math.max(ease(w.airDuration,JUMP_FLIGHT,2*JUMP_FLIGHT),ease(w.fall,2.4,5));
-    // Short jumps keep the same leading knee or scoop with both hands.
-    // Keep the clip's elbow bend and let a ledge or a longer drop take
-    // over the wrists as the runner passes the usual landing speed.
-    const single = w.airDuration ? 0 : (1 - gather) * (1 - ease(w.fall, 1.7, 3.35));
-    const arc = Math.sin(Math.PI * Math.min(1, (w.jumpTime - JUMP_LOAD) / JUMP_FLIGHT));
-    const drive = single * w.leap * arc * (.5 + .5 * arc)
-      * THREE.MathUtils.smoothstep(w.touchIn, 0, LANDING_LOOKAHEAD);
-    const reachWeight = weight * (1 - single);
-    const turn = stride * reachWeight * (1 - gather) + w.launchFoot * drive;
+    // Short jumps keep the drive and float of the authored take. A ledge,
+    // a long launch or a fast fall takes the wrists over from it.
+    // Still aloft once the take has run out, or dropping fast, means a fall.
+    const falling = Math.max(ease(w.airDuration, 1, 1.7), ease(w.fall, 2.4, 3.6),
+      ease(w.jumpTime, JUMP_LOAD + JUMP_FLIGHT, JUMP_LOAD + JUMP_FLIGHT + .14));
+    // A weapon drill stretches the running take, so trade its arms on the
+    // arc itself and keep them opposite the legs on a long edge leap.
+    const trade = w.airDuration && w.launchFoot ? 1 : 0;
+    const exchange = ease(-w.verticalVelocity, -1.2, 1.1);
+    const reachWeight = weight * Math.max(trade, gather, falling);
     if (hang) balanceInAir(w,t,weight*hang);
-    tip(chest, vertical, -.19 * turn);
-    tip(neck, vertical, .13 * turn);
     tip(spine, forward, -.16 * weight * lateral);
-    tip(spine, across, weight * (.08 * w.leap + .09 * gather));
-    tip(neck, across, -.10 * weight * w.leap);
+    tip(spine, across, .09 * gather * weight);
     // The high knee and toe can arrive before the wrists. Unfold the
     // leading leg under the hips, leaving the trailing heel free.
     const tuck = weight * gather * (1 - ease(gap, .39, .95));
@@ -292,26 +327,31 @@ export function createParkourPose(
       foot.target.y -= Math.max(0, foot.target.y - model.position.y - .20) * fold;
       place(foot, 0, w.yaw);
     }
+    if (!reachWeight) return;
+    // Slow uneven circles, one hand a quarter turn behind the other. A
+    // faster fall swings them wider; both gather in before contact.
+    const speed = ease(w.fall, 2.4, 7.5);
+    const brace = 1 - THREE.MathUtils.smoothstep(w.touchIn, .03, .25);
     for (let i = 0; i < 2; i++) {
-      // The arm opposite the high knee drives up. Sweep the other wrist
-      // back past the hip, then out around the torso as the lead reverses.
       const side = i ? -1 : 1;
-      if (single) {
-        tip(shoulders[i], across, -(1.68 * side * w.launchFoot + .31) * drive);
-        tip(shoulders[i], forward, side * .5 * drive);
-        if (!reachWeight) continue;
+      if (trade) {
+        // Forward to the chin with the elbow bent, down past the ribs,
+        // then back and low behind the hip.
+        const swing = side * w.launchFoot * (1 - 2 * exchange);
+        shoulders[i].getWorldPosition(target);
+        target.addScaledVector(across, side * (.15 - .05 * swing))
+          .addScaledVector(forward, .355 * swing);
+        target.y += -.1 + .3 * swing - .25 * (1 - swing * swing);
       }
-      const swing = side * stride;
-      const wide = 1 - Math.abs(swing) - .68 * scoop;
-      const adjust = hang*side*(w.launchFoot || 1)*Math.sin(4.4*t+.36);
-      shoulders[i].getWorldPosition(vertex);
-      target.copy(vertex)
-        .addScaledVector(across, side * (.13 + .24 * wide + .09 * w.edgeLeap + .10 * open + .05*adjust))
-        .addScaledVector(forward, .385 * swing + .10 * wide + .34 * scoop - .075*adjust);
-      target.y += .30 * swing - .13 * wide - .10 * open + .22 * scoop + .105*adjust;
+      if (!trade || falling) {
+        anchor.copy(target);
+        airCircle(i, t, speed, brace, side);
+        if (trade) target.lerp(anchor, 1 - falling);
+      }
       if (gather) {
         // Lead with the high hand, then bring both wrists above the lip
         // before the fixed palm targets take over.
+        shoulders[i].getWorldPosition(vertex);
         climbWrist(anchor, i, center.x, center.y, center.z, nx, nz);
         anchor.y += .11;
         anchor.sub(vertex).clampLength(0, .51).add(vertex);
@@ -322,28 +362,40 @@ export function createParkourPose(
     }
   }
 
+  // Wrist target for a balancing arm, left in the shared target vector.
+  function airCircle(i, t, speed, brace, side) {
+    const turn = 7.2 * t + (i ? 3.6 : 0) + (i ? .5 * Math.sin(2.1 * t) : 0);
+    const radius = (.11 + .1 * speed) * (i ? .8 : 1) * (1 - brace);
+    shoulders[i].getWorldPosition(target);
+    // Stay inside arm's length so the circle shows and the elbow stays soft.
+    target.addScaledVector(across, side * (.32 + .09 * speed - .1 * brace + .5 * radius * Math.sin(turn)))
+      .addScaledVector(forward, .05 + radius * Math.cos(turn) + .2 * brace);
+    target.y += -.14 + .24 * speed * (i ? .5 : 1) - .08 * brace + 1.25 * radius * Math.sin(turn);
+  }
+
   // A step into a gap has no authored takeoff. Release the running stride
-  // into a staggered brace instead of pedalling all the way down.
+  // into a slow uneven pedal, circle the arms for balance and gather
+  // them a quarter second before the shoes arrive.
   function stepOff(w, t, weight, prepare) {
-    const sway = Math.sin(4.9*t);
-    // Close the wide balancing reach on the way down. On a high drop
-    // the elbows come in before the legs take the impact.
-    const gather = ease(w.fall,6,8.5) * (1 - ease(w.y,.1,1.95));
-    tip(chest,forward,.11*sway*weight);
-    tip(neck,forward,-.08*sway*weight);
+    // Walk-offs have no landing prediction, so time the drop from here.
+    const contact = (Math.sqrt(w.fall*w.fall + 2*w.gravity*w.y) - w.fall) / w.gravity;
+    const brace = 1 - THREE.MathUtils.smoothstep(contact, .03, .25);
+    const speed = ease(w.fall, 2, 7.5), loose = 1 - brace;
+    // The chest answers the arm circles and the eyes hold the landing.
+    tip(chest,forward,.12*Math.sin(7.2*t)*weight*loose);
+    tip(chest,vertical,.13*Math.sin(4.4*t)*weight*loose);
+    tip(neck,forward,-.08*Math.sin(7.2*t)*weight*loose);
     tip(head,across,.17*weight*(1-prepare));
     for (let i=0;i<2;i++) {
       const side = i ? -1 : 1, foot = legs[i];
-      const reachOut = side*Math.sin(4.9*t+.42)*(1-.8*gather);
-      shoulders[i].getWorldPosition(target);
-      target.addScaledVector(across,side*(.46+.04*reachOut-.24*gather))
-        .addScaledVector(forward,.13-.14*reachOut+.12*prepare);
-      target.y += .16*reachOut-.16*prepare-.235*gather;
+      airCircle(i, t, speed, brace, side);
       reach(i,w.yaw,target,weight,-.75);
-      const fold = side*Math.sin(4.9*t-.85)*(1-prepare);
-      target.set(w.x,model.position.y+.23+.095*fold-.09*prepare,w.z)
+      // The second leg makes a shorter stroke and trails the first, then
+      // the feet settle one ahead of the other to meet the floor.
+      const fold = Math.sin(4.4*t + (i ? 3.7 : 0)) * (i ? .65 : 1) * loose * (1-prepare);
+      target.set(w.x,model.position.y+.24+.13*fold-(i ? .09 : .14)*prepare,w.z)
         .addScaledVector(across,side*.155)
-        .addScaledVector(forward,-.085-.19*fold+.11*prepare);
+        .addScaledVector(forward,-.07-.24*fold+(i ? .05 : .17)*prepare);
       foot.ankle.getWorldPosition(foot.target).lerp(target,weight);
       foot.ankle.getWorldQuaternion(soles[i]);
       place(foot,weight,w.yaw);

@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { HANG, HARD, SWING } from '../src/walking/traversal.js';
+import { HANG, HARD, SWING, SHOULDER, PRECISION } from '../src/walking/traversal.js';
 import { CRAWL, DUCK } from '../src/walking/passages.js';
 import { MACHINE_GUN } from '../src/walking/equipment.js';
 
@@ -149,6 +149,15 @@ const runs={
   crouch:['footwork',{0:'c',33:'+w',88:'-w',104:'c'},[1,6,10,16,23,36,44,54,64,74,84,98,107,112,119,134]],
   slide:['footwork',{0:'+Shift +w',53:'c',101:'-Shift -w'},[51,56,60,64,68,72,79,88,97,105,111,117,122,127,132,145]],
   jump:['footwork',{10:'Space',95:'+w +Shift',154:'Space',198:'-w -Shift'},[10,16,22,28,36,43,50,62,154,160,166,174,182,190,197,208]],
+  // Sprint through a jump, then side and back jumps from a jog.
+  'jump-run':['footwork',{0:'+Shift +w',45:'Space',130:'-w -Shift'},[44,48,53,57,61,65,71,78,85,90,94,98,102,107,113,121]],
+  'jump-side':['footwork',{0:'+d',30:'Space',90:'-d +s',120:'Space',190:'-s'},[34,40,45,50,58,66,74,82,86,94,126,138,150,160,170,182]],
+  'jump-armed':['footwork&gear=1',{0:'2',40:'Space',96:'+Shift +w',140:'Space',196:'-w -Shift'},[44,52,57,64,72,82,90,96,144,153,160,170,180,188,194,206]],
+  drop:['hard',{0:'+w',190:'-w'},[126,144,162,170,175,179,183,188,194,200,210,222,232,240,248,258]],
+  trampoline:['trampolines',{0:'+w',290:'-w'},[104,110,122,140,162,186,206,222,236,246,252,256,260,266,274,286]],
+  roll:['shoulder&gear=1',{0:'+Shift +w',104:'+Space',118:'-Space',170:'-w -Shift'},[108,112,115,117,119,122,125,128,131,134,137,140,143,147,153,162]],
+  'roll-long':['shoulder',{0:'+Shift +w',104:'+Space',118:'-Space',190:'-w -Shift'},[108,112,115,118,121,125,129,133,137,141,145,149,153,158,164,176]],
+  precision:['precision',{0:'+Shift +w',56:'Space',92:'-w -Shift'},[62,68,74,80,86,92,98,101,104,107,110,114,118,123,128,136]],
   doors:['doors',{0:'+w',109:'-w',124:'e',210:'e'},[116,128,133,138,143,148,153,158,163,168,173,182,219,228,239,260]],
   reverse:['doors',{0:'+w',109:'-w',124:'e',167:'e'},[123,133,139,145,151,158,164,168,171,175,181,185,189,192,204,213]],
   crawl:['passages&stage=crawl',{0:'+w',268:'-w',310:'+s',345:'-s +w',715:'-w'},
@@ -246,6 +255,9 @@ try {
       walk:s=>s.z<10.2, jog:s=>s.jog>.8, sprint:s=>s.run>.8, stops:s=>s.run>.8, cut:s=>s.run>.8,
       starts:s=>s.run>.8, turns:s=>s.run>.8, strafe:s=>s.x> -41, crouch:s=>s.crouch===1, slide:s=>s.slide===1,
       downhill:s=>s.passageBrake>.3, carve:s=>s.x>1.8 && s.passageBrake>.3, jump:s=>s.y>.2, doors:s=>s.doors[0]>.9,
+      'jump-run':s=>s.y>.2 && s.run>.8, 'jump-side':s=>s.y>.2, 'jump-armed':s=>s.y>.2 && s.equipment.draw>.9,
+      drop:s=>s.impact===HARD, trampoline:s=>s.y>8, roll:s=>s.impact===SHOULDER, 'roll-long':s=>s.impact===SHOULDER,
+      precision:s=>s.impact===PRECISION,
       reverse:s=>s.doors[0]>.3, cars:s=>s.cars.stage==='drive',
       airplane:s=>s.flight.pilot===0, helicopter:s=>s.flight.pilot===1,
       bailout:s=>s.flight.bailed && s.flight.parachute.fill>.5

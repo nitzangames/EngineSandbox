@@ -48,7 +48,7 @@ export const styles = {
     strike: -.06, list: halfCycle([[0,.6],[.15,3.4],[.3,1.8],[.42,.2]]),
     tilt: 4, ripple: 1.5, tiltAt: .3, yaw: 6.6, yawAt: 0, chestYaw: 7.8, chestRoll: -.85,
     sway: .022, swayAt: .3, lean: 5, leanRipple: 1.8, leanAt: .12,
-    shoulder: cycle([[.98,-21],[.24,-2],[.48,16],[.7,0]]),
+    shoulder: cycle([[.98,-28],[.24,-5],[.48,15],[.7,-3]]),
     // The elbow opens behind the body and folds in front, after the upper arm.
     elbow: cycle([[.07,14],[.34,22],[.58,32],[.83,22]]),
     // The shoulders turn and dip against the hips while the eyes hold the
@@ -60,16 +60,16 @@ export const styles = {
     strike: -.035, list: halfCycle([[0,.2],[.13,4.8],[.23,4],[.37,.4]]),
     tilt: 9, ripple: 1.5, tiltAt: .32, yaw: 6, yawAt: .9, chestYaw: 11, chestRoll: -.4,
     sway: .015, swayAt: .2, lean: 12.5, leanRipple: 1.6, leanAt: .2,
-    shoulder: cycle([[.42,17],[.68,-11],[.93,-40],[.17,-11]]),
-    elbow: cycle([[.46,94],[.73,70],[.96,82],[.2,71]]),
+    shoulder: cycle([[.42,14],[.68,-14],[.93,-48],[.17,-14]]),
+    elbow: cycle([[.46,94],[.73,68],[.96,73],[.2,69]]),
     clavicle: 5, rise: 2.2, open: 13, spread: 3, inward: 7, reach: 7
   },
   run: {
     strike: -.03, list: halfCycle([[0,.3],[.13,5.6],[.22,5],[.37,.5]]),
     tilt: 11, ripple: 1.8, tiltAt: .32, yaw: 8, yawAt: .88, chestYaw: 14, chestRoll: -.42,
     sway: .012, swayAt: .18, lean: 19, leanRipple: 1.3, leanAt: .2,
-    shoulder: cycle([[.41,33],[.66,-10],[.91,-57],[.16,-10]]),
-    elbow: cycle([[.45,103],[.67,70],[.93,90],[.17,71]]),
+    shoulder: cycle([[.41,30],[.66,-13],[.91,-63],[.16,-13]]),
+    elbow: cycle([[.45,102],[.67,68],[.93,78],[.17,69]]),
     clavicle: 7.5, rise: 4, open: 12, spread: 6, inward: 8, reach: 7
   },
   // Walking backwards the foot behind lands first, so that hip goes back

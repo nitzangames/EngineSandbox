@@ -1179,12 +1179,17 @@ function createGroundedPose(model, mixer,
     if (prepare && state.y > 0) {
       phase = (1 + landingPhase(state) - .14 * THREE.MathUtils.smoothstep(state.touchIn, 0, .2)) % 1;
     }
-    const loadWeight = loadingAgain ? THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD, JUMP_LOAD) :
+    // A pad's short load starts partway through the clip, so ease a walking
+    // body into it. A bounce out of a fall already holds that weight.
+    const loadWeight = state.launchPad && state.jumpTime < JUMP_LOAD ?
+      Math.max(heldJump, THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD - .03, JUMP_LOAD)) :
+      loadingAgain ? THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD, JUMP_LOAD) :
       THREE.MathUtils.smootherstep(state.jumpTime, 0, .15);
     const exit = runningJump ? THREE.MathUtils.smoothstep(state.jumpTime, JUMP_LAND, JUMP_LAND + .16) :
-      THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LAND + (sprintLeap ? .025 : .05), JUMP_END);
+      THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LAND + (sprintLeap ? .025 : .14), JUMP_END);
     const jumpWeight = jumping ? (1 - crouchBlend(beamStep)) * (1-settle) * loadWeight
       * (1 - exit) * (1 - .82 * prepare * state.leap) : 0;
+    heldJump = jumpWeight;
     if (jump && leap && rightLeap) {
       jump.time = jumpClipTime(state.jumpTime, JUMP_TAKES.jump);
       leap.time = jumpClipTime(state.jumpTime, JUMP_TAKES.leap);
@@ -1227,6 +1232,16 @@ function createGroundedPose(model, mixer,
       rotation.copy(carried[i].slerp(rotation, follow));
     }
     haveMotion = true;
+    if (runningJump && !state.y && state.jumpTime > JUMP_LAND && !state.impact) {
+      // The clip has handed back to the run by now. Give the trunk one
+      // beat over the receiving knee, with the eyes held level.
+      const give = Math.sin(Math.PI * Math.min(1, (state.jumpTime - JUMP_LAND) / (JUMP_END - JUMP_LAND))) ** 2
+        * state.leap;
+      rightAxis.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      tipAround(spine, rightAxis, .09 * give);
+      tipAround(chest, rightAxis, .05 * give);
+      tipAround(neck, rightAxis, -.09 * give);
+    }
     const crouch = Math.max(0, crouchBlend(state.crouch) - slide);
     crouchBody(state, crouch, dt, equipment, directional, phase);
     if (state.lookYaw !== 0) {
@@ -1389,11 +1404,16 @@ function createGroundedPose(model, mixer,
     // Transfer weight after measuring the animated feet, before solving the
     // knees. Keep the brake foot out in front while the hips sit back.
     const shift = state.rightLift - state.leftLift;
+    // The run takes the feet back almost as soon as a leap lands, so give the
+    // receiving knee its own dip under the trunk.
+    const receiving = runningJump && !state.y && !state.impact ?
+      Math.sin(Math.PI * THREE.MathUtils.clamp((state.jumpTime - JUMP_LAND) / .22, 0, 1)) ** 2 * state.leap : 0;
     // The ready stance sits low while standing. Stepping out rises to full height;
     // the long strides of a jog stay lower, or a reaching knee locks and drops the hips.
     const rise = THREE.MathUtils.smoothstep(state.weight,0,1) * (1 - .4*THREE.MathUtils.smoothstep(state.speed,1.4,2.4));
     // A crouch already sits under the load, and its hips stay level.
-    const compress = .063 * state.load * (1 - .8 * crouch * lowLegs) + .032 * Math.abs(shift) + .052*state.guard*(1 - rise) + .069*plant;
+    const compress = .063 * state.load * (1 - .8 * crouch * lowLegs) + .032 * Math.abs(shift) +
+      .052*state.guard*(1 - rise) + .069*plant + .026*receiving;
     pelvis.position.x += .033 * state.lateral + .038 * shift + .036*plant*state.cutFoot;
     pelvis.position.y -= compress;
     pelvis.position.z += .047 * state.drive;
@@ -1720,20 +1740,21 @@ function createGroundedPose(model, mixer,
     tipAround(spine, strideAxis, -lean);
     tipAround(chest, strideAxis, -.38 * lean);
     tipAround(neck, strideAxis, .84 * lean);
-    tipAround(spine, rightAxis, .12 * tuck + .12 * collect);
-    tipAround(neck, rightAxis, -.08 * tuck + .09 * reach);
+    tipAround(spine, rightAxis, .12 * collect);
+    tipAround(neck, rightAxis, .09 * reach);
     for (let i = 0; i < 2; i++) {
       const sign = i ? -1 : 1, foot = legs[i];
       const lead = Math.max(0, sign * lateral);
-      tipAround(upperArms[i], strideAxis, sign * (.25 * tuck + .3 * Math.abs(lean) + .23 * collect) + lean);
-      tipAround(upperArms[i], rightAxis, -.22 * tuck - .4 * collect + sign * lateral * tuck * .31);
-      flexElbow(i,.34*tuck+.2*collect);
+      // The take carries the drive and the float. Only answer the steering:
+      // open the arms against the lean and reach toward the sideways landing.
+      tipAround(upperArms[i], strideAxis, sign * (.3 * Math.abs(lean) + .23 * collect + .12 * lead * tuck) + lean);
+      tipAround(upperArms[i], rightAxis, -.4 * collect + sign * lateral * tuck * .31);
+      flexElbow(i,.2*collect);
       const receive = w.launchFoot ? Number(sign !== w.launchFoot) : 1;
       foot.ankle.getWorldPosition(foot.target)
-        .addScaledVector(rightAxis, sign * (.035 + .14 * lead) * tuck + .135 * drift * reach * receive)
-        .addScaledVector(strideAxis, (-.078 + .06 * sign + .11 * lead) * tuck -
-          .18 * back * (tuck + reach) + .09 * brake * reach);
-      foot.target.y += (.085 + sign * .025 + .095 * lead + .065 * back) * tuck;
+        .addScaledVector(rightAxis, sign * (.015 + .16 * lead) * tuck + .135 * drift * reach * receive)
+        .addScaledVector(strideAxis, .11 * lead * tuck - .18 * back * (tuck + reach) + .09 * brake * reach);
+      foot.target.y += (.095 * lead + .065 * back) * tuck;
       if (tuck && w.airDuration) {
         const knee = sign === (lateral < 0 ? -1 : 1) ? 1-exchange : exchange;
         foot.target.y += (.045 + .14*knee) * tuck;
@@ -1755,17 +1776,29 @@ function createGroundedPose(model, mixer,
   // Open the arms before contact. If a queued jump interrupts the
   // landing, finish the sweep while the next takeoff loads.
   let blockContact = -Infinity;
+  let heldJump = 0;
+  // Reach ahead for the block, then circle the arms once to catch the
+  // balance over the shoes. A linked jump takes them back at once.
   function precisionArms(w, time) {
+    // A new jump fades the reach on its own clock, from wherever it was.
+    const linked = w.impact !== PRECISION && time >= 0;
     const brace = THREE.MathUtils.smoothstep(time, -LANDING_LOOKAHEAD, 0)
-      * (1 - THREE.MathUtils.smoothstep(time, .04, .21));
+      * (1 - THREE.MathUtils.smoothstep(time, .27, .41))
+      * (linked ? 1 - THREE.MathUtils.smoothstep(w.jumpTime, 0, .23) : 1);
     if (brace) {
-      const sweep = THREE.MathUtils.smoothstep(time, -.21, .16);
+      const turn = 2 * Math.PI * THREE.MathUtils.smoothstep(time, .02, .45);
       rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
       strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+      // Hands lead the way in ahead of the chest, open by contact.
+      const early = 1 - THREE.MathUtils.smoothstep(time, -.14, -.01);
       for (let i = 0; i < 2; i++) {
+        // One wheel: forward and up, over, back, down. The second hand runs behind.
+        const angle = turn - (i ? 1.3 : 0) * Math.sin(turn / 2);
+        const rise = (1 - Math.cos(angle)) / 2;
         upperArms[i].getWorldPosition(to);
-        to.addScaledVector(rightAxis, (i ? -1 : 1) * .38).addScaledVector(strideAxis, .23 - .48 * sweep);
-        to.y -= .33;
+        to.addScaledVector(rightAxis, (i ? -1 : 1) * (.36 - .1 * rise - .15 * early))
+          .addScaledVector(strideAxis, .12 + .19 * Math.sin(angle) + .26 * early - (linked ? .22 * THREE.MathUtils.smoothstep(w.jumpTime, 0, .16) : 0));
+        to.y += -.24 + .34 * rise - (i ? .11 : -.02);
         vault.reach(i, w.yaw, to, brace, -.4);
         arms[i].align();
       }
@@ -1823,7 +1856,7 @@ function createGroundedPose(model, mixer,
   let transitionZ = 0, previousZ = 0, transitionDuration = .14;
   let transition = 0, lastAction = 0, wasFlying = false, oldGround = 0, transitionY = 0, blockPlanted = false;
   let lastVaultTime = VAULT_END, lastFeet = NaN, catchRoot = 0, blendingCatch = false;
-  const fallPose=face?.isSkinnedMesh ? createFallPose(model,face,pelvis,spine,chest,neck,head,upperArms,legs,traversalPose.seat) : null;
+  const fallPose=face?.isSkinnedMesh ? createFallPose(model,face,pelvis,spine,chest,neck,head,upperArms,legs,traversalPose.seat,placeFoot,vault) : null;
   let resting=false;
   function pose(state, dt, surfaces = flatGround, equipment, hit) {
     if(resting && hit?.fall===SETTLED)return;
@@ -1960,7 +1993,7 @@ function createGroundedPose(model, mixer,
     if (state.impact !== PRECISION || state.y > 0) blockPlanted = false;
     if (!state.action && state.vaultTime === VAULT_END && state.traversalVersion >= 11) {
       if (state.touchSurface || state.impact === PRECISION) precisionLanding(state, surfaces);
-      else if (state.jumpTime < JUMP_LOAD && poseTime - blockContact < .21)
+      else if (state.jumpTime < JUMP_LOAD && poseTime - blockContact < .41)
         precisionArms(state, poseTime - blockContact);
     }
     if(hit && !state.action && state.vaultTime===VAULT_END && !state.slide && !state.impact) {
@@ -2101,6 +2134,7 @@ function createGroundedPose(model, mixer,
     transition = lastAction = 0; wasFlying = false;
     blockPlanted = false;
     blockContact = -Infinity;
+    heldJump = 0;
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
     releasePlants();
     lastAnkleY.fill(NaN);
