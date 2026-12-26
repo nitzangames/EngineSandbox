@@ -12,25 +12,9 @@ export function createGripArm(hand) {
   const anchor=new Vector3(), original=new Vector3(), direction=new Vector3(), forearm=new Vector3();
   const shoulderQ=new Quaternion(), elbowQ=new Quaternion(), world=new Quaternion();
   const turn=new Quaternion(), twist=new Quaternion();
-  // Forearm roll taken last tick, to carry on the same way past half a turn.
-  let roll=NaN;
-  // The palm turn belongs to the forearm, as in the hinge's own turn. Part
-  // way onto a grip it must not swap sides when the roll passes half a turn.
-  function rollOnto(palm,weight){
-    twist.copy(elbow.getWorldQuaternion(world)).invert();
-    original.copy(shaft);
-    turn.copy(palm).premultiply(twist);
-    arm.split(turn,twist);
-    let angle=2*Math.atan2(original.x*twist.x+original.y*twist.y+original.z*twist.z,twist.w);
-    angle-=Math.PI*2*Math.round(angle/(Math.PI*2));
-    if(middle && weight<1 && !Number.isNaN(roll))angle+=Math.PI*2*Math.round((roll-angle)/(Math.PI*2));
-    roll=angle;
-    elbow.quaternion.multiply(twist.setFromAxisAngle(original,angle*weight));
-    hand.quaternion.slerp(turn,weight);
-  }
 
-  function grip(arms,i,yaw,target,weight,guide,palm){
-    if(!weight){roll=NaN;return;}
+  return (arms,i,yaw,target,weight,guide,palm)=>{
+    if(!weight)return;
     shoulderQ.copy(shoulder.quaternion);
     elbowQ.copy(elbow.quaternion);
     original.copy(fingers).applyQuaternion(palm);
@@ -52,8 +36,6 @@ export function createGripArm(hand) {
       arms.reach(i,yaw,target,weight,guide);
     }
     arm.align();
-    rollOnto(palm,weight);
-  }
-  grip.reset=()=>{roll=NaN;};
-  return grip;
+    arm.turn(palm,weight);
+  };
 }

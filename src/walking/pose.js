@@ -1,4 +1,5 @@
 import { createArmHinge } from './armHinge.js';
+import { createArmNet } from './armNet.js';
 import { passageHands } from './passageHands.js';
 import { createPassagePose } from './passagePose.js';
 import { PASSAGE } from './passages.js';
@@ -360,6 +361,7 @@ function createGroundedPose(model, mixer,
     (i, yaw, weight) => placeFoot(legs[i], weight, yaw));
   const arms=hands.map(createArmHinge);
   const contacts=passageHands(hands,vault,aimBone);
+  const armNet=createArmNet(model,arms,hands);
   // Bend for gestures, bend at rest, and the sideways angle at the
   // knuckle. The last column brings the outer fingers closer together.
   const digitPose={
@@ -1992,7 +1994,7 @@ function createGroundedPose(model, mixer,
   const fallPose=face?.isSkinnedMesh ? createFallPose(model,face,pelvis,spine,chest,neck,head,upperArms,legs,traversalPose.seat,placeFoot,vault) : null;
   let resting=false;
   function pose(state, dt, surfaces = flatGround, equipment, hit) {
-    if(resting && hit?.fall===SETTLED)return;
+    if(resting && hit?.fall===SETTLED && !armNet.fading())return;
     resting=hit?.fall===SETTLED;
     const ascending = state.action === UP && state.wallRise > 0;
     const climb = state.climbFace >= 0 && surfaces.climbs[state.climbFace].platform;
@@ -2166,6 +2168,8 @@ function createGroundedPose(model, mixer,
       fallPose(state,hit);
       carry.frame.tokenSize=0;
     }
+    // A hand on a ledge, rail or floor keeps its own solve. Only its elbow fades.
+    armNet(dt, equipment?.draw, !!state.action || state.vaultTime < VAULT_END || !!state.impact);
     rememberFeet();
   }
   // The normal gait owns the legs through the approach and retreat. At the
@@ -2281,6 +2285,7 @@ function createGroundedPose(model, mixer,
     openedAt=-1;fallAt=NaN;trail=trailRate=0;
     carry.reset();
     coverPose.reset();
+    armNet.reset();
     haveMotion = false;
     hipHeight = NaN;
     pelvisDrop = 0;
@@ -2403,5 +2408,5 @@ function createGroundedPose(model, mixer,
     poseDoor(w, a, doors, panels, alpha);
   }
   return { model, pose, poseDoor: useDoorHands, poseFreeFall, feet: legs, releaseContacts, grip: carry.frame,
-    motion: motion.out, idle: idling };
+    motion: motion.out, idle: idling, armNet };
 }
