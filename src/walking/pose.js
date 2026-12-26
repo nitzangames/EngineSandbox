@@ -2019,6 +2019,7 @@ function createGroundedPose(model, mixer,
         (wasFlying && !flying && state.impact > 0))) {
       for (let i=0;i<joints.length;i++) outgoingPose[i].copy(joints[i].quaternion);
       outgoingHip.copy(pelvis.position);
+      armNet.adopt();
       transitionY = model.position.y - oldGround;
       transitionZ = lastAction===SWING ? model.position.z-previousZ : 0;
       transitionDuration = lastAction===SWING ? .216 : state.action === UP && state.wallRise ? .17 : .14;
@@ -2043,6 +2044,7 @@ function createGroundedPose(model, mixer,
         for (let i = 0; i < joints.length; i++) catchRotations[i].copy(joints[i].quaternion);
         for (let i = 0; i < hands.length; i++) hands[i].getWorldPosition(catchHands[i]);
         catchPelvis.copy(pelvis.position);
+        armNet.adopt();
         catchRoot = model.position.y - lastFeet;
       }
     }

@@ -10,6 +10,10 @@ import {runnerFile} from '../src/walking/runner.js';
 import {createWalkerPose,createDummyPose} from '../src/walking/pose.js';
 import {createWalker,stepWalker,STEP} from '../src/walking/controller.js';
 import {createEquipment,stepEquipment,equipmentInput,PISTOL} from '../src/walking/equipment.js';
+import {courseParts} from '../src/walking/course.js';
+import {studioGround} from '../src/walking/ground.js';
+import {practiceParts,practiceSurfaces} from '../src/parkour/layout.js';
+import {VAULT_END} from '../src/walking/vault.js';
 
 const rigs=[];
 for(const dummy of [false,true]){
@@ -179,5 +183,32 @@ test('every way off low cover carries the shoes instead of jumping them',()=>{
         jump:i===out && how.includes('jump'),leave:i===out && how.startsWith('leave')}),
       (i,w)=>{const step=measure.read(w);if(i>=out && i<out+12)worst=Math.max(worst,step.pos);});
     assert.ok(worst<.12,[rig.name,how,x,side,at].join(' ')+' shoe step '+(100*worst).toFixed(0)+' cm');
+  }
+});
+
+test('a vault caught in the middle of a fade starts from the arms on screen',()=>{
+  // The catch blends out of the last pose, fade and all. Adding what is left of
+  // the fade again threw one hand 85 cm across the body.
+  const parts=[...courseParts,...practiceParts], decks=[...studioGround,...practiceSurfaces];
+  for(const {actor,bone,name} of rigs){
+    actor.releaseContacts();
+    const measure=steps(actor,[bone('hand_L','LeftHand'),bone('hand_R','RightHand')]);
+    const w=Object.assign(createWalker(Math.PI),{x:54.539,z:-6.7767}),kit=createEquipment(false,true),input=equipmentInput();
+    const yaw=3.1118, dx=-Math.sin(yaw), dz=-Math.cos(yaw);
+    let jumped=0,caught=0,faded=false,worst=0;
+    for(let i=0;i<150 && (!caught || i<caught+8);i++){
+      const near=-3-w.z<1.02;
+      const jump=!jumped ? i>40 && near : i===jumped+17;
+      if(jump && !jumped)jumped=i;
+      const flying=w.vaultTime===VAULT_END, mid=actor.armNet.fading();
+      stepWalker(w,dx,dz,STEP,'jog',jump,yaw+Math.PI,false,parts,decks,false,false,jump,'combat');
+      stepEquipment(kit,w,input,STEP,parts,decks);
+      if(flying && w.vaultTime<VAULT_END){caught=i;faded=mid;}
+      actor.pose(w,STEP,decks,kit.carry);
+      const step=measure.read(w);
+      if(caught)worst=Math.max(worst,step.pos);
+    }
+    assert.ok(caught && faded,name+' the vault did not start in a fade');
+    assert.ok(worst<.2,name+' hand moved '+(100*worst).toFixed(0)+' cm in a tick');
   }
 });

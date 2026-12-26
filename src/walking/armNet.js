@@ -315,6 +315,13 @@ export function createArmNet(model, arms, hands) {
     if (dt > 0) { known = true; lastDt = dt; }
   }
   catchJumps.reset = reset;
+  // A blend that starts from the pose on screen already carries what is left of
+  // a fade. Go on from that pose, or the same difference is added twice.
+  catchJumps.adopt = () => {
+    for (let i = 0; known && i < hands.length; i++) keep(shown[i], seen[i]);
+    age.fill(1);
+    off.fill(1);
+  };
   catchJumps.fading = () => age[0] < 1 || age[1] < 1;
   catchJumps.caught = caught;
   return catchJumps;
