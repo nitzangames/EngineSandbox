@@ -53,7 +53,7 @@ export function footRig(model, names) {
     restAnkle: ankle.quaternion.clone(), restToe: toe.quaternion.clone(),
     anchor: new THREE.Vector3(), target: new THREE.Vector3(), shift: new THREE.Vector3(),
     swing: 0, contactYaw: 0, inStance: false, planted: false, contactBlend: 0, influence: 0,
-    slip: new THREE.Vector3(), slipAge: SLIP_TIME
+    slip: new THREE.Vector3(), slipAge: SLIP_TIME, slipLift: 0
   };
 }
 // Combined width of the two posed cuffs and shoes, plus turning clearance.
@@ -188,12 +188,13 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
     if (replant) foot.slip.addScaledVector(from, -foot.influence);
   }
   if (replant) foot.slipAge = 0;
+  foot.slipLift = 0;
   if (foot.slipAge < SLIP_TIME) {
     // Carry it across with a little lift, so the shoe never drags or jumps.
     foot.slipAge = Math.min(SLIP_TIME, foot.slipAge + dt);
     const u = foot.slipAge / SLIP_TIME;
     foot.target.addScaledVector(foot.slip, 1 - THREE.MathUtils.smoothstep(u, 0, 1));
-    foot.target.y += Math.min(.05, .2 * foot.slip.length()) * Math.sin(Math.PI * u);
+    foot.slipLift = Math.min(.05, .2 * foot.slip.length()) * Math.sin(Math.PI * u);
   }
 }
 
@@ -449,6 +450,7 @@ function createGroundedPose(model, mixer,
   const chainJoint = chainJoints.map(() => new THREE.Quaternion());
   const chainStep = new THREE.Quaternion();
   const shownFeet = legs.map(() => new THREE.Vector3()), chainFeet = legs.map(() => new THREE.Vector3());
+  const chainOwn = new Float64Array(2);
   // Hips in the root's own frame, with their height counted from the ground.
   const shownHips = new THREE.Vector3(), chainHips = new THREE.Vector3(), hipsNow = new THREE.Vector3();
   let chainAge = CHAIN_ARMS, lastJumpTime = JUMP_END, shownPose = false, braced = false;
@@ -1569,6 +1571,12 @@ function createGroundedPose(model, mixer,
       const correction = floorOffset(soleHeight(), clearance * gaitWeight, runWeight * gaitWeight);
       model.position.y += correction * (jumping ? 1 : Math.min(1, 3 * fittedWeight));
     }
+    // Lift a crossing shoe only now, so the floor fit never drops the body
+    // to reach a sole that is off the ground on purpose.
+    for (const foot of legs) if (foot.slipLift) {
+      foot.ankle.getWorldPosition(foot.target).y += foot.slipLift;
+      placeFoot(foot);
+    }
     // Crossfading gaits changes which sole sets the floor height. Absorb
     // that change at the hips while the legs are loaded. Keep the natural
     // bounce at steady speed and solve both legs against the original feet.
@@ -1804,6 +1812,7 @@ function createGroundedPose(model, mixer,
       let excess = 0;
       for (let i = 0; i < legs.length; i++) {
         const foot = legs[i];
+        chainOwn[i] = foot.target.y;
         to.copy(chainFeet[i]).applyAxisAngle(vertical, w.yaw);
         foot.target.addScaledVector(to, left * (1 - foot.influence));
         // A shoe crossing a long way steps over the floor.
@@ -1814,8 +1823,16 @@ function createGroundedPose(model, mixer,
       // Raised hips must not pull a shoe off its mark.
       pelvis.position.y -= Math.min(excess, Math.max(0, chainHips.y * left));
       for (let i = 0; i < legs.length; i++) {
-        placeFoot(legs[i]);
+        const foot = legs[i];
+        placeFoot(foot);
         restoreShoe(i);
+        // The new pose's tipped shoe at the old height can reach under the floor.
+        const sunk = w.y || !airSoles[i] ? 0 : Math.min(chainOwn[i] - foot.target.y, w.groundY - airSoles[i]());
+        if (sunk > 0) {
+          foot.target.y += sunk;
+          placeFoot(foot);
+          restoreShoe(i);
+        }
       }
     }
     rooted(w, pelvis.getWorldPosition(shownHips));
@@ -2029,11 +2046,14 @@ function createGroundedPose(model, mixer,
     // a roll keep their solve.
     const free = !state.action && state.vaultTime === VAULT_END && !state.impact && !climb;
     const again = state.jumpTime < lastJumpTime - .05 && (lastJumpTime < JUMP_END || state.slide > 0);
+    // The clip leaping ahead faster than it ever plays: a load skipped at a
+    // ledge, or a landing dropped. A rate, so every frame rate sees it.
+    const skipped = state.jumpTime - lastJumpTime > 3 * dt;
     // Running off a ledge, or jumping just past it, has no crouch to ease in.
-    const late = state.jumpTime >= JUMP_LOAD - 1e-6 && state.jumpTime < JUMP_END &&
-      (lastJumpTime === JUMP_END || lastJumpTime < JUMP_LOAD - .1);
+    const late = state.jumpTime < JUMP_END && (lastJumpTime === JUMP_END ? state.jumpTime >= JUMP_LOAD - 1e-6
+      : skipped && lastJumpTime < JUMP_LOAD - .03);
     const cut = shownPose && free && (again || late || (braced && state.jumpTime < JUMP_END) ||
-      (state.jumpTime === JUMP_END && lastJumpTime < JUMP_END - .1));
+      (skipped && state.jumpTime > JUMP_END - .1 && lastJumpTime <= JUMP_END - .1));
     lastJumpTime = state.jumpTime;
     // Only a tick that reaches the cover stance sets this again.
     braced = false;
