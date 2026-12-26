@@ -88,7 +88,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
   const arcRotation=new THREE.Quaternion(), holster=new THREE.Quaternion(), localZ=new THREE.Vector3(0,0,1);
   const handFrame=new THREE.Quaternion(), receive=new THREE.Vector3();
   const springs=createSprings(SPRINGS);
-  let clock=NaN, lastDraw=0, arrived=NaN;
+  let clock=NaN, lastDraw=NaN, arrived=NaN;
   // Legs hang from the hips. A heavy kick bends them without moving a shoe.
   const legs=pelvis.children.filter(h=>h.children[0]?.children[0] &&
     h.children[0].children[0].getWorldPosition(new THREE.Vector3()).y<
@@ -698,5 +698,5 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       for(let i=0;i<digits.length;i++)gripPose[i].copy(digits[i].quaternion);
     }
   }
-  return {frame,solve,reset:()=>{grip.forEach(g=>g.reset());carried=releasing=false;clock=arrived=NaN;lastDraw=0;}};
+  return {frame,solve,reset:()=>{grip.forEach(g=>g.reset());carried=releasing=false;clock=arrived=lastDraw=NaN;}};
 }

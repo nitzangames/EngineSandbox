@@ -143,6 +143,24 @@ test('swapping weapons on the move does not whip the wrists over',()=>{
   }
 });
 
+test('a gun already in the hands stays settled when the pose is reset',()=>{
+  const {actor}=actors[0];
+  const hand=actor.model.getObjectByName('hand_R'),at=new Vector3(),last=new Vector3();
+  actor.releaseContacts();
+  const w=createWalker(0),kit=createEquipment(false,true),input=equipmentInput();
+  for(let i=0;i<215;i++){
+    input.slot=i===1?2:0;
+    stepWalker(w,0,0,STEP,'walk',false,0,false,[],[],false,false,false,'combat');
+    stepEquipment(kit,w,input,STEP,[],[]);
+    if(i===200)actor.releaseContacts();
+    actor.pose(w,STEP,[],kit.carry);
+    hand.getWorldPosition(at);
+    // The first tick is the reset itself. Nothing may kick after it.
+    if(i>200)assert.ok(at.distanceTo(last)<.001,'hand kicks '+(100*at.distanceTo(last)).toFixed(2)+' cm at '+i);
+    last.copy(at);
+  }
+});
+
 test('the lowered shotgun keeps the support wrist straight at rest',()=>{
   const {actor}=actors[0];
   const hand=actor.model.getObjectByName('hand_L');
