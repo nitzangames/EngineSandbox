@@ -172,13 +172,31 @@ export function createParkourPose(
     tip(chest, across, dip * 0.41);
     tip(neck, across, dip * -.68 - .25 * brace - .58 * look);
     tip(head, across, dip * -0.44 - .42 * look);
+    // The head is the last mass to arrive: it whips down after the hips
+    // have stopped, then the eyes come back up.
+    const whip = Math.sin(Math.PI * THREE.MathUtils.clamp((phase - .04) / .3, 0, 1)) ** 2
+      * (kind === HARD ? weight : kind === DEEP ? brace : kind === PRECISION ? 0 : .5 * weight)
+      * (1 - landingStride(w));
+    tip(neck, across, .24 * whip);
+    tip(head, across, .2 * whip);
+    // A heavy drop lands staggered. The right shoe takes the front and the
+    // left knee sinks behind it, then the hips drive up through the front leg.
+    const stagger = kind === HARD ? weight : kind === DEEP ? .5 * brace : 0;
+    if (kind === HARD) pelvis.position.z += .05 * Math.sin(Math.PI * ease(phase, .6, .99));
     for (let i = 0; i < 2; i++) {
       const f = legs[i], side = i ? -1 : 1;
+      f.target.addScaledVector(forward, (i ? .14 : -.19) * stagger);
+      if (!i) f.target.y += .09 * stagger;
       place(f, weight, w.yaw + side * 0.22 * weight);
       f.ankle.quaternion.copy(f.ankle.parent.getWorldQuaternion(parent).invert().multiply(soles[i]));
+      if (!i && stagger) tip(f.ankle, across, .5 * stagger);
       if (kind === SOFT || kind === PRECISION || kind === STUMBLE) {
+        // A standing drop lets the arms swing down and behind a beat late,
+        // one a little further than the other.
+        const swing = kind === SOFT ? (i ? .34 : .46) * (1 - landingStride(w))
+          * ease(phase, .06 + .03 * i, .3) * (1 - ease(phase, .5, .92)) : 0;
         tip(shoulders[i], forward, side * (kind === SOFT ? 0.2 : 0.79) * weight);
-        tip(shoulders[i], across, weight * (kind === STUMBLE ? -0.85 + side * 0.44 : -0.18));
+        tip(shoulders[i], across, weight * (kind === STUMBLE ? -0.85 + side * 0.44 : -0.18) + swing);
       } else {
         const plant = i === 0 || kind === HARD;
         // For the one-handed catch, sweep the other arm outside the
@@ -192,7 +210,10 @@ export function createParkourPose(
         target.set(w.x, w.groundY + (plant ? pad : .50), w.z)
           .addScaledVector(across, side * (plant ? .315 : .54))
           .addScaledVector(forward, plant ? reachZ : .025);
-        reach(i, w.yaw, target, weight, plant ? -.1 : -.7, plant ? w : undefined);
+        // The hands find the floor a beat after the shoes, the left first.
+        const arrive = kind !== HARD ? weight :
+          ease(phase, i ? .07 : .02, i ? .187 : .14) * (1 - THREE.MathUtils.smoothstep(phase, .57, 1));
+        reach(i, w.yaw, target, arrive, plant ? -.1 : -.7, plant ? w : undefined);
       }
     }
   }
