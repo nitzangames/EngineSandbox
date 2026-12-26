@@ -18,7 +18,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   hands, feet, aim, tip,
   placeFoot) {
   const hips = new THREE.Vector3(), goal = new THREE.Vector3(), axis = new THREE.Vector3(), pole = new THREE.Vector3();
-  const sampledPole = new THREE.Vector3(), gripPoint = new THREE.Vector3();
+  const sideways = new THREE.Vector3(), sampledPole = new THREE.Vector3(), gripPoint = new THREE.Vector3();
   const sampledAxis = new THREE.Vector3(), redirect = new THREE.Quaternion();
   const sampledUpper = new THREE.Quaternion(), sampledForearm = new THREE.Quaternion();
   const across = new THREE.Vector3(), forward = new THREE.Vector3(), palm = new THREE.Vector3(), elbowGoal = new THREE.Vector3();
@@ -60,6 +60,9 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     return out.set(x + spread * nz - .115 * nx, y + palms[i].thickness, z - spread * nx - .115 * nz);
   }
 
+  // Set only while a leap is caught, when the elbow comes off the pose on
+  // screen and the hand passes right over the shoulder.
+  let catching = false;
   function positionArm(i, target, blend, lift = 0, elbowY = 0.84, elbowGuide, elbowForward = -1, slack = .035) {
     if (blend === 0) return;
     hands[i].getWorldPosition(goal).lerp(target, blend);
@@ -74,14 +77,32 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     // Elbows point outward and a little behind the trunk during the push.
     pole.copy(across).multiplyScalar(i === 0 ? 0.8 : -0.8).addScaledVector(forward, elbowForward);
     pole.y = elbowY;
-    pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+    const bare = pole.length(), aligned = pole.dot(axis);
+    pole.addScaledVector(axis, -aligned);
+    if (catching) {
+      // A hand overhead points straight away from the guide. Hold the
+      // elbow out to the side so it cannot swap to the other side.
+      sideways.copy(across).multiplyScalar(i ? -1 : 1).normalize();
+      sideways.addScaledVector(axis, -sideways.dot(axis));
+      const room = sideways.length();
+      if (room > 1e-4) {
+        sideways.divideScalar(room);
+        const short = .3 * bare * room * THREE.MathUtils.smoothstep(Math.abs(aligned) / bare, .6, .97) - pole.dot(sideways);
+        if (short > 0) pole.addScaledVector(sideways, short);
+      }
+    }
+    pole.normalize();
     if (elbowGuide !== undefined && elbowGuide < 1) {
       // Carry the gait's elbow bend into the new shoulder-to-wrist direction.
       elbows[i].getWorldPosition(sampledPole).sub(hips);
       hands[i].getWorldPosition(sampledAxis).sub(hips).normalize();
       sampledPole.addScaledVector(sampledAxis, -sampledPole.dot(sampledAxis)).normalize();
       sampledPole.applyQuaternion(redirect.setFromUnitVectors(sampledAxis, axis));
-      pole.lerp(sampledPole, 1 - elbowGuide).normalize();
+      pole.lerp(sampledPole, 1 - elbowGuide);
+      // Opposite elbows would cancel half way. Turn round the arm instead.
+      if (catching) pole.addScaledVector(sideways.crossVectors(axis, sampledPole),
+        (i ? -1.2 : 1.2) * Math.sin(Math.PI * elbowGuide));
+      pole.normalize();
     }
     sampledUpper.copy(upperArms[i].quaternion);
     sampledForearm.copy(elbows[i].quaternion);
@@ -704,8 +725,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       // Finish on the same elbow guide as the loaded climb.
       const dead = w.movingClimb || w.wallRise || w.vaultOnto !== CLIMB_ONTO ? 0 : ease(climbPhase(w), .115, .19);
       across.multiplyScalar((.08 + .92 * plant) * (1 - .62 * dead * plant));
-      solveArm(i, palm, 1, 0, -1.35 + THREE.MathUtils.lerp(.75, .90, dead) * plant, 1,
+      // Start from the elbow on screen and swing it out as the hand travels.
+      catching = true;
+      solveArm(i, palm, 1, 0, -1.35 + THREE.MathUtils.lerp(.75, .90, dead) * plant, THREE.MathUtils.smoothstep(t, 0, .7),
         -.48 - THREE.MathUtils.lerp(.52, 1.72, dead) * plant, .035 - .023 * dead * plant);
+      catching = false;
       across.set(forward.z,0,-forward.x);
       hands[i].quaternion.copy(relaxedHands[i]);
       orientPalm(w,i,ease(plant,.18,.96));

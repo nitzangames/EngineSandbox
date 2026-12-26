@@ -5,6 +5,9 @@ import {loadWalkerRig} from '../tools/walker-glb.mjs';
 import {createCover,moveInCover} from '../src/walking/cover.js';
 import {duelParts,duelDecks,yardX} from '../src/walking/rivalYard.js';
 import {runnerFile} from '../src/walking/runner.js';
+import {courseParts} from '../src/walking/course.js';
+import {studioGround} from '../src/walking/ground.js';
+import {practiceParts,practiceSurfaces} from '../src/parkour/layout.js';
 import {createWalkerPose,createDummyPose} from '../src/walking/pose.js';
 import {createWalker,stepWalker,STEP} from '../src/walking/controller.js';
 import {createEquipment,stepEquipment,equipmentInput,PISTOL} from '../src/walking/equipment.js';
@@ -61,5 +64,50 @@ test('pistol blind fire over low cover swings the free arm round the shoulder',(
       if(t>=0 && step>worst){worst=step;where=t;}
     }
     assert.ok(worst<1,name+' '+JSON.stringify(shuffle)+' tick '+where+' arm step '+worst.toFixed(2));
+  }
+});
+
+const yardParts=[...courseParts,...practiceParts], yardGround=[...studioGround,...practiceSurfaces];
+
+test('a climb taken from a jump brings the elbows off the pose on screen',()=>{
+  // Jog or run at a deck, jump at the listed tick. The arms are thrown
+  // wide or back at that moment, far from the climbing elbow guide.
+  for(const {actor,bones,name} of actors)for(const [x,z,yaw,pace,jump] of
+    [[14,-6,0,'jog',48],[18,-6,0,'jog',48],[0,-2,Math.PI,'run',20],[32,2,Math.PI,'run',48]]){
+    actor.releaseContacts();
+    const w=Object.assign(createWalker(yaw),{x,z}),measure=turns(bones);
+    let worst=0,climbed=false;
+    for(let i=0;i<150;i++){
+      stepWalker(w,Math.sin(yaw),Math.cos(yaw),STEP,pace,i===jump,undefined,false,yardParts,yardGround,false,false,i===jump,'adventure');
+      actor.pose(w,STEP,yardGround);
+      const step=measure(w);
+      if(w.vaultTime<.96){climbed=true;worst=Math.max(worst,step);}
+    }
+    assert.ok(climbed && worst<1.2,name+' x'+x+' '+pace+' arm step '+worst.toFixed(2));
+  }
+});
+
+test('a leap caught out of a crouch turns the arms round the outside of the lip',()=>{
+  // Crouched beside a high ledge, turning while jumping at it on the diagonal.
+  const start={bank:.0243,pitch:-.2335,airZ:-1,airYaw:3.1416,takeoffZ:.9103,x:18.87,z:-1.0268,yaw:4.8664,
+    crouch:.8667,vz:-.1575,lookYaw:.174,speed:.1575,phase:3.8973,weight:.2787,leap:.9909,flightPhaseRate:1.9392};
+  for(const {actor,bones,name} of actors){
+    let caught=0;
+    for(const dx of [-.06,0,.06])for(const turn of [-.06,0,.06]){
+    actor.releaseContacts();
+    const w=Object.assign(createWalker(Math.PI),start,{x:start.x+dx,yaw:start.yaw+turn}),measure=turns(bones);
+    let camera=1.242+turn,worst=0,climbed=false;
+    for(let i=0;i<150;i++){
+      camera+=.015;
+      stepWalker(w,-Math.cos(camera)-Math.sin(camera),Math.sin(camera)-Math.cos(camera),STEP,'run',!i,camera+Math.PI,
+        false,yardParts,yardGround,false,false,!i,'adventure');
+      actor.pose(w,STEP,yardGround);
+      const step=measure(w);
+      if(w.vaultTime<.96){climbed=true;worst=Math.max(worst,step);}
+    }
+    if(climbed)caught++;
+    assert.ok(worst<1.2,name+' dx'+dx+' turn'+turn+' arm step '+worst.toFixed(2));
+  }
+    assert.ok(caught>4,name+' only caught '+caught);
   }
 });
