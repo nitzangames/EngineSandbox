@@ -259,7 +259,6 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     // back rounds and the head stays low with the eyes up.
     tip(pelvis,vertical,.09*rock*m);
     tip(chest,vertical,-.06*rock*m);
-    tip(spine,axis,.05*m);
     tip(neck,axis,.03*m);
     tip(neck,vertical,(.11+glance)*m);
     tip(head,axis,(-.19-.035*breath+.028*rock)*m);
