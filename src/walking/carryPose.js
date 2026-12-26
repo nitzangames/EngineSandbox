@@ -523,7 +523,9 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       const sign=i ? 1 : -1, hand=hands[i], support=ease((1-sign*side)*.5,.14,.94);
       // Release the supporting arm first. Keep the leading wrist
       // alongside the traveling prop until it reaches the hip or back.
-      const contact=lerp(ease(a.draw,.018,short?.575:.334),ease(a.draw,.26,.97),support);
+      // In cover a long gun takes longer to leave the hip, so the wrist
+      // turns to its grip over several ticks instead of snapping there.
+      const contact=lerp(ease(a.draw,.018,short?.575:.334+.27*a.brace),ease(a.draw,.26,.97),support);
       const target=sockets[i];
       // Release early on an interrupted run into cover. During a
       // normal running draw the trigger hand stays with the grip.
@@ -550,6 +552,10 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         target.y+=(tube?.009:.005)*scoop;
       }
       if(catchUp)target.lerp(armTarget,catchUp);
+      // Braced on cover, the gun's path to the hip runs through the
+      // firing shoulder. Swing that wrist round it so the arm cannot flip.
+      const wide=a.brace*(1-support)*bell(a.draw,.05,.35,.62,.9);
+      if(wide){target.addScaledVector(right,sign*.24*wide);target.y-=.12*wide;}
       const free=open*support*frame.visibility;
       const brace=oneHand*support;
       // A short open-palm signal with the supporting arm. Keep the
