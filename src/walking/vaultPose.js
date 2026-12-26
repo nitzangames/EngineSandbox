@@ -18,7 +18,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   hands, feet, aim, tip,
   placeFoot) {
   const hips = new THREE.Vector3(), goal = new THREE.Vector3(), axis = new THREE.Vector3(), pole = new THREE.Vector3();
-  const sampledPole = new THREE.Vector3(), gripPoint = new THREE.Vector3();
+  const sideways = new THREE.Vector3(), sampledPole = new THREE.Vector3(), gripPoint = new THREE.Vector3();
   const sampledAxis = new THREE.Vector3(), redirect = new THREE.Quaternion();
   const sampledUpper = new THREE.Quaternion(), sampledForearm = new THREE.Quaternion();
   const across = new THREE.Vector3(), forward = new THREE.Vector3(), palm = new THREE.Vector3(), elbowGoal = new THREE.Vector3();
@@ -60,6 +60,32 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     return out.set(x + spread * nz - .115 * nx, y + palms[i].thickness, z - spread * nx - .115 * nz);
   }
 
+  // A caught leap brings the elbow off the pose on screen while the hand passes
+  // right over the shoulder. The climbing guide can change sides there, so the
+  // elbow follows it at a limited speed and never takes a shortcut across.
+  let catching = false, fresh = true, catchClock = NaN, catchYaw = 0, catchStep = 0, catchTurn = 0;
+  const held = hands.map(() => new THREE.Vector3()), heldAxis = hands.map(() => new THREE.Vector3());
+  const owed = new Float64Array(2);
+  function followElbow(i) {
+    if (fresh) {
+      elbows[i].getWorldPosition(held[i]).sub(hips);
+      hands[i].getWorldPosition(heldAxis[i]).sub(hips).normalize();
+    } else {
+      // The body turns under the elbow while the hand travels.
+      held[i].applyAxisAngle(vertical, catchTurn);
+      heldAxis[i].applyAxisAngle(vertical, catchTurn);
+    }
+    held[i].applyQuaternion(redirect.setFromUnitVectors(heldAxis[i], axis));
+    heldAxis[i].copy(axis);
+    held[i].addScaledVector(axis, -held[i].dot(axis)).normalize();
+    let left = Math.atan2(sideways.crossVectors(held[i], pole).dot(axis), held[i].dot(pole));
+    // Keep going the same way round while the guide is nearly opposite.
+    if (!fresh) left += Math.PI * 2 * Math.round((owed[i] - left) / (Math.PI * 2));
+    if (Math.abs(left) > Math.PI * 1.25) left -= Math.sign(left) * Math.PI * 2;
+    const step = THREE.MathUtils.clamp(left, -catchStep, catchStep);
+    owed[i] = left - step;
+    pole.copy(held[i].applyAxisAngle(axis, step));
+  }
   function positionArm(i, target, blend, lift = 0, elbowY = 0.84, elbowGuide, elbowForward = -1, slack = .035) {
     if (blend === 0) return;
     hands[i].getWorldPosition(goal).lerp(target, blend);
@@ -81,8 +107,13 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       hands[i].getWorldPosition(sampledAxis).sub(hips).normalize();
       sampledPole.addScaledVector(sampledAxis, -sampledPole.dot(sampledAxis)).normalize();
       sampledPole.applyQuaternion(redirect.setFromUnitVectors(sampledAxis, axis));
-      pole.lerp(sampledPole, 1 - elbowGuide).normalize();
+      pole.lerp(sampledPole, 1 - elbowGuide);
+      // Opposite elbows would cancel half way. Turn round the arm instead.
+      if (catching) pole.addScaledVector(sideways.crossVectors(axis, sampledPole),
+        (i ? -1.2 : 1.2) * Math.sin(Math.PI * elbowGuide));
+      pole.normalize();
     }
+    if (catching) followElbow(i);
     sampledUpper.copy(upperArms[i].quaternion);
     sampledForearm.copy(elbows[i].quaternion);
     const along = (a*a - b*b + reach*reach) / (2*reach);
@@ -691,6 +722,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     forward.set(w.vaultEndX - w.vaultHandX, 0, w.vaultEndZ - w.vaultHandZ).normalize();
     across.set(forward.z, 0, -forward.x);
     const plant = THREE.MathUtils.smoothstep(t, 0, 1);
+    fresh = !(w.vaultTime >= catchClock && w.vaultTime - catchClock < .1);
+    // Faster near the plant, to arrive on the guide the climb carries on with.
+    catchStep = fresh ? 0 : (w.vaultTime - catchClock) * (16 + 40 * t * t);
+    catchTurn = fresh ? 0 : Math.atan2(Math.sin(w.yaw - catchYaw), Math.cos(w.yaw - catchYaw));
+    catchClock = w.vaultTime; catchYaw = w.yaw;
     for (let i = 0; i < 2; i++) {
       climbWrist(gripPoint, i, w.vaultHandX, w.vaultTop, w.vaultHandZ, forward.x, forward.z, stair);
       palm.lerpVectors(start[i], gripPoint, plant);
@@ -704,8 +740,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       // Finish on the same elbow guide as the loaded climb.
       const dead = w.movingClimb || w.wallRise || w.vaultOnto !== CLIMB_ONTO ? 0 : ease(climbPhase(w), .115, .19);
       across.multiplyScalar((.08 + .92 * plant) * (1 - .62 * dead * plant));
-      solveArm(i, palm, 1, 0, -1.35 + THREE.MathUtils.lerp(.75, .90, dead) * plant, 1,
+      // Start from the elbow on screen and swing it out as the hand travels.
+      catching = true;
+      solveArm(i, palm, 1, 0, -1.35 + THREE.MathUtils.lerp(.75, .90, dead) * plant, THREE.MathUtils.smoothstep(t, 0, .7),
         -.48 - THREE.MathUtils.lerp(.52, 1.72, dead) * plant, .035 - .023 * dead * plant);
+      catching = false;
       across.set(forward.z,0,-forward.x);
       hands[i].quaternion.copy(relaxedHands[i]);
       orientPalm(w,i,ease(plant,.18,.96));
@@ -1426,5 +1465,6 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
   }
   const reachLimit=armReach.map(length=>length*.935);
-  return { pose, arms, reach, reachFree, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, orientPalm, rollArm, rollPalm };
+  function releaseCatch() { catchClock = NaN; }
+  return { releaseCatch, pose, arms, reach, reachFree, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, orientPalm, rollArm, rollPalm };
 }
