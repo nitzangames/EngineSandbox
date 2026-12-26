@@ -367,6 +367,16 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const top = ease(height - w.gripY, i ? -2.12 : -1.94, i ? -1.72 : -1.55);
       const arc = 4 * grab * (1 - grab) * (1 - top);
       const gather = 4 * blend * (1 - blend);
+      // The reaching shoulder rides up and its hip rolls with it, while
+      // the eyes find the next rung just before the hand leaves.
+      clavicle(i, .30 * arc * blend, .06 * arc * blend);
+      tip(pelvis, forward, side * .05 * arc * blend);
+      tip(spine, forward, -side * .05 * arc * blend);
+      const look = ease(reach - low, .22, .46) * (1 - ease(reach - low, .60, .80)) * blend * (1 - top);
+      if (head && look) {
+        tip(head, across, -.16 * look);
+        tip(head, axis.set(0, 1, 0), side * .20 * look);
+      }
       palm.set(x, p.y + pitch * bar + p.rungHeight / 2, z)
         .addScaledVector(across, side * (.255 + .205 * gather))
         .addScaledVector(forward, -RUNG_SETBACK - .133 * arc - .08 * gather);
@@ -548,6 +558,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       if (aim && reaching) palm.lerp(explorerGrip(receiving,preview,i),aim);
       const blend=ease(w.actionTime,0,i ? .19 : .26);
 
+      clavicle(i, .24*Math.max(arc,aim)*blend, .06*arc*blend);
       // Draw both elbows back as the wrist crosses the centreline.
       // Fade the change on either side of the corner to avoid a pole flip.
       const tuckArm = bend ? ease(t,.1,.23) * (1 - ease(t,.77,.90)) : 0;
@@ -581,8 +592,14 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const grab = THREE.MathUtils.smoothstep(phase-index, last ? .64 : .89, last ? 1.43 : 2);
       const arc = 4 * grab * (1 - grab);
       const grip = index === 0 ? 1 : index >= -2 ? grab : 0;
-      const y = w.gripY + WALL_STEP * (index + (last ? 1 : 2) * grab);
       const side = i ? -1 : 1;
+      clavicle(i, .26 * arc * blend, .06 * arc * blend);
+      const look = ease(phase - index, .55, .85) * (1 - ease(phase - index, 1.05, 1.35)) * blend;
+      if (head && look && !last) {
+        tip(head, across, -.14 * look);
+        tip(head, axis.set(0, 1, 0), side * .14 * look);
+      }
+      const y = w.gripY + WALL_STEP * (index + (last ? 1 : 2) * grab);
       // Lift past the rim outside the wall before turning the palm
       // down. The second hand arrives while the first takes the weight.
       const top = ease(stroke, i ? .17 : -.08, i ? .49 : .25);
