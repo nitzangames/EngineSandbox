@@ -640,58 +640,108 @@ function createGroundedPose(model, mixer,
     return press;
   }
 
-  const trailWrist=new THREE.Vector3(), trailFingers=new THREE.Vector3();
-  function slidePose(state, slide, surfaces) {
+  const trailWrist=new THREE.Vector3(), trailFingers=new THREE.Vector3(), catchPoint=new THREE.Vector3();
+  // How much a ground slide is dropping in or rising out, and whether the
+  // rising shoe has picked its spot.
+  let slideIn = 0, slideOut = 0, slideLift = 0, slideGrab = 0, sliding = false, catching = false;
+  // Seconds the controller takes to stand back up from a slide.
+  const SLIDE_STAND = .36;
+  const bell = (t, a, b, c, d) => THREE.MathUtils.smoothstep(t, a, b) * (1 - THREE.MathUtils.smoothstep(t, c, d));
+
+  function slidePose(state, slide, surfaces, dt) {
     const { yaw } = state;
+    const smooth = THREE.MathUtils.smoothstep;
     const settle = 1 - state.slideRemaining / SLIDE_GLIDE;
     // Gather the leading heel and bring the chest over the loaded leg
     // before extending the knee. The launch clip takes over at toe-off.
     const push = state.combatMoves && state.slideJump ? 4*slide*(1-slide) : 0;
     slideForward.set(Math.sin(yaw), 0, Math.cos(yaw));
     rightAxis.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    // Each part drops in and climbs out on its own clock. All of them meet the
+    // plain blend when flat on the floor and at the ends.
+    const ground = state.action !== PASSAGE, s = state.slide, u = 1 - s;
+    const ease = sliding ? 1 - Math.exp(-20 * dt) : 1;
+    slideIn += (Number(ground && state.slideRemaining > 0) - slideIn) * ease;
+    slideOut += (Number(ground && !state.slideRemaining && !state.slideJump && state.jumpTime === JUMP_END) - slideOut) * ease;
+    sliding = true;
+    const part = (drop, rise) => slide + slideIn * (drop - slide) + slideOut * (rise - slide);
+    // Staying low under a beam, there is no run to come back to.
+    const run = 1 - smooth(state.crouch - s, 0, .1);
+    const hips = part(smooth(s, 0, .95), slide), sit = part(smooth(s, 0, .8), slide);
+    const lean = part(smooth(s, .3, 1), slide);
+    const lead = part(smooth(s, .15, .8), smooth(s, .3, 1)), plant = part(smooth(s, 0, .55), slide);
+    const free = part(smooth(s, .05, .6), slide);
+    // The palm leaves the floor before the hips rise.
+    const palm = part(smooth(s, .1, 1), smooth(s, .55, 1));
+    const lay = part(smooth(s, .1, 1), slide);
+    // Entry: the chest stays over the plant leg, the lead shoe whips out and
+    // the outside arm flies up.
+    const forward = slideIn * bell(s, 0, .3, .4, .8), kick = slideIn * bell(s, .2, .45, .55, .9);
+    const fly = slideIn * bell(s, .2, .5, .6, 1);
+    // Exit: the tucked shoe catches, the hips roll over it and the chest drives.
+    const drive = slideOut * run * bell(u, .1, .5, .7, 1), roll = slideOut * run * bell(u, .1, .45, .6, 1);
+    const grab = slideOut * run * bell(u, 0, .22, .45, .7) * smooth(state.speed, 1, 3);
+    // Flat out: the floor chatters through the body and fades with the speed.
+    const held = ground ? smooth(s, .9, 1) : 0, t = poseTime + (state.idleOffset ?? 0);
+    const chatter = .0032 * held * smooth(state.speed, 1.5, 5)
+      * (.5 + .34 * Math.sin(44.6 * t) + .16 * Math.sin(54.7 * t + 1.3));
+    const back = ground ? .1 * lean : 0;
     // Sit back behind the extended heel. The free hand trails the hips and
     // the opposite arm comes forward to balance the bent leg.
     // The block rig's seated hip is closer to its lower surface.
     const seat = hasBootSoles ? 0.10 : 0.209;
-    pelvis.position.y += (seat - pelvis.position.y) * slide;
-    pelvis.position.z += (-0.12 - pelvis.position.z) * slide;
-    tipAround(pelvis, rightAxis, -0.55 * slide);
-    tipAround(spine, rightAxis, (0.04 + 0.30 * settle) * slide + .32*push);
-    tipAround(chest, slideForward, -0.15 * slide);
-    tipAround(neck, rightAxis, 0.34 * slide - .16*push);
-    tipAround(head, rightAxis, 0.14 * slide);
+    pelvis.position.y += (seat - pelvis.position.y) * hips + chatter;
+    pelvis.position.z += (-0.12 - pelvis.position.z) * hips + .1 * roll;
+    tipAround(pelvis, rightAxis, -0.55 * sit);
+    tipAround(spine, rightAxis, (0.04 + 0.30 * settle) * lean - back + .28 * forward + .34 * drive + .32*push);
+    tipAround(chest, rightAxis, .2 * forward + .26 * drive);
+    tipAround(chest, slideForward, -0.15 * lean);
+    // Chin down, looking along the lead leg.
+    tipAround(neck, rightAxis, 0.34 * lean + 1.6 * back - .24 * forward - .32 * drive - .16*push);
+    tipAround(head, rightAxis, 0.14 * lean + .6 * back - .12 * forward - .2 * drive);
     tipAround(upperArms[0], slideForward, 0.46 * slide);
     tipAround(upperArms[0], rightAxis, ((hasBootSoles ? 1.76 : 1.16) - 0.30 * settle) * slide);
     tipAround(hands[0], rightAxis, 0.53 * slide);
-    tipAround(upperArms[1], slideForward, -0.42 * slide);
-    tipAround(upperArms[1], rightAxis, -0.87 * slide);
-    flexElbow(1,.74*slide);
-    if(state.action!==PASSAGE){
+    tipAround(upperArms[1], slideForward, -0.42 * free - .3 * fly + .04 * held * Math.sin(3.1 * t));
+    tipAround(upperArms[1], rightAxis, -0.87 * free - .6 * fly + .055 * held * Math.sin(5.3 * t));
+    flexElbow(1,.74*free);
+    if(ground){
       // Lower the near shoulder into the skid. The trailing palm takes
       // weight under the shoulder, then peels away before the hips rise.
-      const ease=THREE.MathUtils.smoothstep(settle,0,1);
-      tipAround(spine,slideForward,-.18*slide);
-      tipAround(head,slideForward,.13*slide);
-      tipAround(upperArms[1],rightAxis,(.37*ease-.04)*slide);
-      flexElbow(1,(.14-.28*ease)*slide);
-      curlFingers(1,(.24-.12*ease)*slide);
-      trailWrist.set(state.x,.072+.51*(1-slide),state.z).addScaledVector(rightAxis,.4)
-        .addScaledVector(slideForward,-.5+.103*ease);
+      const settled=smooth(settle,0,1);
+      tipAround(spine,slideForward,-.18*lean);
+      tipAround(head,slideForward,.13*lean);
+      tipAround(upperArms[1],rightAxis,(.37*settled-.04)*free);
+      flexElbow(1,(.14-.28*settled)*free);
+      curlFingers(1,(.24-.12*settled)*slide);
+      // The fingertips ride a touch high while the hips are still coming down.
+      trailWrist.set(state.x,.072+.51*(1-palm)+.014*slideIn*bell(s,.5,.75,.9,1),state.z).addScaledVector(rightAxis,.4)
+        .addScaledVector(slideForward,-.5+.103*settled);
       trailFingers.copy(rightAxis).addScaledVector(slideForward,-.745);
-      contacts.place(0,state,trailWrist,slide,vertical,trailFingers,.345,.04,.9,-.7,.45,.3);
+      contacts.place(0,state,trailWrist,lay,vertical,trailFingers,.345,.04,.9,-.7,.45,.3);
+    }
+    // The floor fit below must leave the kicking shoe in the air.
+    slideLift = .14 * kick * lead;
+    slideGrab = grab;
+    if (!grab) catching = false;
+    else if (!catching) {
+      // Set the spot once, a little ahead of where the hips will arrive.
+      catching = true;
+      catchPoint.set(state.x, .09, state.z).addScaledVector(rightAxis, -.12)
+        .addScaledVector(slideForward, .3 + state.speed * SLIDE_STAND * Math.max(0, .22 - u));
     }
     for (let i = 0; i < legs.length; i++) {
-      const foot = legs[i], lead = i === 0;
-      const reach = lead ? (foot.thigh + foot.shin) * 0.95 - 0.12 - .25*push : 0.18 - .2*push;
-      slideAnkle.set(state.x, 0.09, state.z).addScaledVector(slideForward, reach)
-        .addScaledVector(rightAxis, lead ? 0.17 : -0.30);
-      if (state.action===PASSAGE) {
+      const foot = legs[i], front = i === 0, weight = front ? lead : plant;
+      const reach = front ? (foot.thigh + foot.shin) * 0.95 - 0.12 - .25*push : 0.18 - .2*push;
+      slideAnkle.set(state.x, 0.09 + (front ? .14 * kick : 0), state.z).addScaledVector(slideForward, reach)
+        .addScaledVector(rightAxis, front ? 0.17 : -0.30);
+      if (!ground) {
         // Let the bent leg open into the carve and the lead heel dig
         // in under braking. The regular grade solve fits both soles.
         const turn=state.passageTurn, brake=state.passageBrake;
         const flex=Math.sin(state.actionTime*5.3+state.z*.33);
-        slideAnkle.x+=(lead ? .08 : .065)*turn + (lead ? -.035 : .046)*brake;
-        slideAnkle.z+=lead ? .048*brake : .035*turn+.03*flex-.075*brake;
+        slideAnkle.x+=(front ? .08 : .065)*turn + (front ? -.035 : .046)*brake;
+        slideAnkle.z+=front ? .048*brake : .035*turn+.03*flex-.075*brake;
         // Gather the outside leg as the boot approaches the lip. Crossing
         // the lateral edge for even one tick levels a loaded shoe in mid-carve.
         const ramp=surfaces.passages[state.passage-1].floor;
@@ -699,14 +749,16 @@ function createGroundedPose(model, mixer,
         const over=Math.abs(lateral)-start;
         if(over>0)slideAnkle.x=ramp.x+Math.sign(lateral)*(start+.135*Math.tanh(over/.135));
       }
-      foot.target.lerp(slideAnkle, slide);
+      foot.target.lerp(slideAnkle, weight);
+      if (!front) foot.target.lerp(catchPoint, grab);
       // Rotate the sole in world space before solving the knee so the
       // ankle keeps the toe-up angle as the heel makes contact.
-      slideRotation.setFromAxisAngle(axis.set(0, 1, 0), yaw + (lead ? 0.14 : -0.55)).multiply(flatShoes[i]);
-      if (lead) slideRotation.premultiply(rotation.setFromAxisAngle(rightAxis, -1.02));
-      foot.ankle.getWorldQuaternion(sole).slerp(slideRotation, slide);
+      slideRotation.setFromAxisAngle(axis.set(0, 1, 0), yaw + (front ? 0.14 : -0.55)).multiply(flatShoes[i]);
+      if (front) slideRotation.premultiply(rotation.setFromAxisAngle(rightAxis, -1.02));
+      foot.ankle.getWorldQuaternion(sole).slerp(slideRotation, weight);
+      if (!front && grab) sole.slerp(slideRotation.setFromAxisAngle(axis, yaw).multiply(flatShoes[i]), grab);
       foot.ankle.quaternion.copy(foot.ankle.parent.getWorldQuaternion(parent).invert().multiply(sole));
-      foot.toe.quaternion.slerp(foot.restToe, slide);
+      foot.toe.quaternion.slerp(foot.restToe, weight);
     }
   }
 
@@ -1265,7 +1317,8 @@ function createGroundedPose(model, mixer,
       tipAround(neck,strideAxis,-bank*.7);
     }
     for (let i = 0; i < 2; i++) restoreShoe(i);
-    if (slide > 0) slidePose(state, slide, surfaces);
+    if (slide > 0) slidePose(state, slide, surfaces, dt);
+    else { sliding = catching = false; slideLift = slideGrab = 0; }
     const groundedCarry = equipment && !slide && !jumping && vaultT === 1 && !state.action ? equipment : null;
     if (groundedCarry?.dash) coverPose.rush(state, groundedCarry, crouch);
     const cover = groundedCarry?.brace ? groundedCarry : null;
@@ -1277,9 +1330,11 @@ function createGroundedPose(model, mixer,
     const guideKnee = Math.max(crouch, .36 * state.load, .52*state.guard,plant, turning ? .55 : 0, cover?.brace ?? 0, groundedCarry?.dash ?? 0);
     const splay = .11 * crouch * lowLegs;
     const leftKnee = state.yaw + open + spread + splay + state.leftYaw * .6;
-    const rightKnee = state.yaw + open - spread - splay + state.rightYaw * .6 - .6 * slide;
+    // The shoe catching a slide exit steps like any other: knee forward.
+    const tucked = slide * (1 - slideGrab);
+    const rightKnee = state.yaw + open - spread - splay + state.rightYaw * .6 - .6 * tucked;
     placeFoot(left, guideKnee, leftKnee, slide);
-    placeFoot(right, guideKnee, rightKnee, slide);
+    placeFoot(right, Math.max(guideKnee, slideGrab), rightKnee, tucked);
     crouchGround(crouch, guideKnee, leftKnee, rightKnee, slide, state.weight);
     // The free knee softens forward and rolls out a little.
     for (let i = 0; i < 2; i++) {
@@ -1296,10 +1351,11 @@ function createGroundedPose(model, mixer,
     if (slide > 0 || (runWeight > .99 && state.speed > CAPTURE_SPEED && vaultT === 1 && !jumping)) {
       for (let i = 0; i < legs.length; i++) {
         const foot = legs[i];
-        const gap = airSoles[i]?.() ?? 0;
+        const gap = (airSoles[i]?.() ?? 0) - (slide && !i ? slideLift : 0);
         if (!slide && gap >= 0) continue;
         foot.ankle.getWorldPosition(foot.target).y -= Math.min(gap * slide, gap);
-        placeFoot(foot, crouch, state.yaw - i * 0.6 * slide, slide);
+        const bend = i ? tucked : slide;
+        placeFoot(foot, i ? Math.max(crouch, slideGrab) : crouch, state.yaw - i * 0.6 * bend, bend);
       }
     }
     const fittedWeight = state.weight + crouch + slide + state.load + Math.abs(shift);
@@ -1935,6 +1991,7 @@ function createGroundedPose(model, mixer,
     poise = 0;
     crouchLast = crouchRise = overshoot = overshootRate = heelIn = 0;
     lowBody = lowLegs = lowDown = lowPitch = lowWalk = lowStride = 0;
+    slideIn = slideOut = slideLift = slideGrab = 0; sliding = catching = false;
     lowStepping = -1;
     lowStepTime = 0;
     lowStanding = true;
