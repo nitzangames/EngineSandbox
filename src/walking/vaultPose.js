@@ -766,10 +766,19 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     else forward.set(w.vaultEndX - w.vaultHandX, 0, w.vaultEndZ - w.vaultHandZ).normalize();
     across.set(forward.z, 0, -forward.x);
     const running = w.movingClimb && w.vaultExitSpeed > 2;
-    const lean = ease(t, 0.20, 0.49) * (1 - ease(t, 0.61, running ? .91 : .84));
-    const onto = w.vaultOnto === CLIMB_ONTO;
     const stair = w.vaultStyle === STAIR_MANTLE;
     const pulling = w.vaultStyle === WALL_PULL;
+    const onto = w.vaultOnto === CLIMB_ONTO;
+    // A deck climb has three beats: pull with the chest rising, press tall
+    // over the palms, then fold over the lead knee and open as the hips rise.
+    // Treads and wall kicks start too close to the lip to stand that tall.
+    const deck = onto && !stair && !w.vaultFromWall && !pulling;
+    const lean = deck ? ease(t, .27, .55) * (1 - ease(t, .58, running ? .88 : .80))
+      : ease(t, 0.20, 0.49) * (1 - ease(t, 0.61, running ? .91 : .84));
+    const tilt = deck ? .66 : 1;
+    const press = deck ? ease(t, .33, .42) * (1 - ease(t, .46, .57)) : 0;
+    const drive = deck ? ease(t, .20, .27) * (1 - ease(t, .34, .43)) : 0;
+
     // The panel wall and Explorer end on the same pull-up clock, but
     // their last two footholds have different locations and orientations.
     let summit;
@@ -824,9 +833,15 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const push = ease(t, 0.29, 0.455) * (1 - ease(t, 0.48, 0.65));
     tip(pelvis, forward, 0.13 * push);
     tip(spine, forward, 0.21 * push);
-    tip(pelvis, across, 0.64 * lean + 0.23 * push + 0.21 * impact + .21*load + .24*catchLoad);
-    tip(spine, across, 0.66 * lean + 0.39 * push + 0.18 * impact + .49*load + .23*catchLoad);
-    tip(neck, across, -0.61 * lean - 0.17 * impact - .38*load - .20*catchLoad);
+    tip(pelvis, across, (0.64 * lean + 0.23 * push) * tilt + 0.21 * impact + .21*load + .24*catchLoad);
+    tip(spine, across, (0.66 * lean + 0.39 * push) * tilt + 0.18 * impact + .49*load + .23*catchLoad);
+    tip(neck, across, -0.61 * lean * tilt - 0.17 * impact - .38*load - .20*catchLoad);
+    // The shoulders roll over the hands and the hips sink under them
+    // for a moment, so the elbows can straighten without losing the lip.
+    if (press) {
+      model.position.y -= .035 * press; model.position.addScaledVector(forward, -.025 * press);
+      for (let i = 0; i < 2; i++) clavicle(i, -.10 * press, .12 * press);
+    }
     if (summit) explorerBody(transfer);
     else if (pulling) wallBody(.5, 1 - ease(t,.10,.31));
     if (jumping) {
@@ -1017,9 +1032,19 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const grip = reach * (1 - release);
       // Keep the wrist on the beam during support, then sweep it outside the
       // rising knee. The elbow follows the same hand target through release.
-      upperArms[i].getWorldPosition(palm).addScaledVector(across, side * (left ? 0.378 : 0.24))
-        .addScaledVector(forward, 0.22 - 0.32 * ease(t, 0.62, 0.84));
-      palm.y -= left ? 0.12 + 0.18 * ease(t, 0.44, 0.60) : 0.30;
+      if (deck) {
+        // Freed arms counter the legs: the lead side swings out and back as
+        // its knee comes through, the other reaches forward and then drops.
+        const through = ease(t, .52, .76);
+        upperArms[i].getWorldPosition(palm)
+          .addScaledVector(across, side * (left ? .36 - .08 * through : .24))
+          .addScaledVector(forward, left ? .03 - .20 * through : .22 - .22 * ease(t, .66, .88));
+        palm.y -= left ? .22 + .24 * through : .32 + .14 * ease(t, .62, .85);
+      } else {
+        upperArms[i].getWorldPosition(palm).addScaledVector(across, side * (left ? 0.378 : 0.24))
+          .addScaledVector(forward, 0.22 - 0.32 * ease(t, 0.62, 0.84));
+        palm.y -= left ? 0.12 + 0.18 * ease(t, 0.44, 0.60) : 0.30;
+      }
       gripPoint.copy(grips[i]);
       if (jumping) {
         const first = side === aim;
@@ -1049,7 +1074,8 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       }
       if (transfer && hasKnuckles) palm.y-=HOLD_SINK*transfer;
       const guide = THREE.MathUtils.lerp(ease(t, 0, .135) * (1-ease(t,.80,1)),1,transfer);
-      hangArm(i, palm, dead, -.60-.45*transfer, guide, -1+.10*transfer, .035*(1-transfer));
+      // Elbows drive down and back through the pull.
+      hangArm(i, palm, dead, -.60-.45*transfer - .28*drive, guide, -1+.10*transfer - .7*drive, .035*(1-transfer));
 
       // The heel of the right hand unweights just before the final
       // push. Let the fingers trail as the arm swings away.
