@@ -72,7 +72,7 @@ const catalog=[
 ['crouch','Crouch and rise','The arms leave room for the knees to pass as the player crouches, steps forward and rises.'],
 ['jump','Standing and running jumps','The arms gather on a standing jump. The opposite arm rises with the leading knee on a running leap.'],
 ['slide','Flat slide','The shoulder lowers toward the trailing hand. Watch the fingertips skim the floor and lift away on recovery.'],
-['hard','Hard landing','Watch how the hips fold over the feet and bring both hands to the ground.'],
+['hard','Hard landing','The feet land staggered. One hand reaches the ground before the other, and the head settles last.'],
 ['vault','Rail vault','Follow the supporting arm as it takes weight and the free arm swings through.'],
 ['hang','Ledge catch and reversal','The follow view shows the ledge. The other views reveal the shoulders, wrists and legs behind it.'],
 ['swing','Bar swing and release','Check both elbows through the catch. The hands stay on the bar as the body changes direction, and the arms carry through the release.'],
@@ -88,7 +88,16 @@ const catalog=[
 ['airplane','Plane entry and exit','The inspection views isolate the same pilot to show the reach to the latch and the controls.'],
 ['helicopter','Helicopter entry and exit','Watch the outer hand during the step up and the forearms as the pilot turns to the controls.'],
 ['bailout','Free fall and parachute','Elbow flex and forearm roll respond separately as the body settles under the canopy.'],
-['idle','Idle and glance','Small changes in the fingers and elbows follow the breath and alternating load on each leg.']
+['idle','Idle and glance','Small changes in the fingers and elbows follow the breath and alternating load on each leg.'],
+['starts','Starts','The body leans into a walk, a sprint and a sideways cut before the feet catch up.'],
+['stops','Sprint stop','Watch the weight fall back behind the braking foot, then settle over both feet.'],
+['turns','Turns and look','The head leads each turn, and the chest and hips follow.'],
+['jump-run','Running jump','The back leg pushes off long. The arms trade sides before the landing.'],
+['jump-side','Sideways and backward jumps','Watch how the legs and arms change when the jump does not go forward.'],
+['roll','Shoulder roll','Follow the lead shoulder to the ground and the first stride out of the roll.'],
+['vault-window','Window vault','The body stretches toward the floor on the far side of the sill.'],
+['climb','Climbing wall','On a two-hand hold the hips rest to one side.'],
+['climb-top','Climb over the top','One knee comes up first, and the arms counter the step onto the roof.']
 ];
 const clips=catalog.filter(c=>/* selected clips */true);
 const byId=id=>document.getElementById(id), player=document.querySelector('video'), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');

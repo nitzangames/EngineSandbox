@@ -4,11 +4,21 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { WALK_CONTACT, JOG_CONTACT, RUN_CONTACT, STEP_CONTACT, STRIDE, JOG_STRIDE,
   RUN_STRIDE, jogClearance, runClearance } from '../../src/walking/controller.js';
 import { digits } from './rig.mjs';
+import { stepPitch, styles } from './gaitStyle.mjs';
+import { jumpClock, jumpStyles } from './jumpStyle.mjs';
 
 const V = (x,y,z) => new Vector3(x,y,z);
 const Q = (pitch=0,yaw=0,roll=0) => new Quaternion().setFromEuler(new Euler(pitch,yaw,roll,'YXZ'));
 const { sin, cos, PI, min, max, sqrt } = Math;
 const circle = 2*PI;
+const rad = PI/180;
+// Lumbar, lower ribs and chest each answer the pelvis a little later. The
+// spine absorbs most of the list, and takes up the lean from the hips.
+const spineChain = [
+  { joint: 'spine', lag: .015, twist: .15, level: .5, lean: .45 },
+  { joint: 'spine1', lag: .03, twist: .5, level: .8, lean: .75 },
+  { joint: 'chest', lag: .045, twist: 1, level: 1, lean: 1 }
+];
 const clamp = t => min(1,max(0,t));
 const ease = t => clamp(t)**2*(3-2*clamp(t));
 const arcBetween = (t,start,peak,end) => ease((t-start)/(peak-start)) * ease((end-t)/(end-peak));
@@ -60,6 +70,19 @@ export function movement(name, joints) {
   }
   const arms = [armFrame(1),armFrame(-1)];
 
+  // Phase from the left heel strike, warped so the right strike lands at .5.
+  const style = styles[name];
+  function stridePhase(phase) {
+    const p = (phase - contact.left - style.strike + 2) % 1;
+    return p - (contact.right - contact.left - .5)*(1 - cos(circle*p))/2;
+  }
+  // Pitch, yaw and roll in degrees. Positive yaw takes the left side back.
+  const hipAngles = p => [style.tilt + style.ripple*cos(2*circle*(p-style.tiltAt)),
+    -style.yaw*cos(circle*(p-style.yawAt)), style.list(p)];
+  const ribAngles = p => [style.lean + style.leanRipple*cos(2*circle*(p-style.leanAt)),
+    style.chestYaw*cos(circle*(p-style.yawAt-.02)), style.chestRoll*style.list(p) + (style.bank ?? 0)];
+  const turned = ([x,y,z]) => Q(x*rad,y*rad,z*rad);
+
   // Split flexion over the knuckle, middle and tip joints. The bend axis
   // follows the width of the palm in bind space, including the wrist pitch.
   // The thumb opposes the first finger instead of flexing parallel to it.
@@ -107,25 +130,57 @@ export function movement(name, joints) {
     const load = sin(PI*clamp(phase/.25))**2 + sin(PI*clamp((phase-.75)/.25))**2;
     const float = sin(PI*clamp((phase-.25)/.5));
     const clearance = run ? runClearance(phase) : jog ? jogClearance(phase) : 0;
-    const hipY = rest ? .939 + .002*sin(clock) : jumping ? .914-.138*load :
+    const take = jumping ? jumpStyles[name] : null, time = jumping ? jumpClock(phase) : 0;
+    const hipY = rest ? .939 + .002*sin(clock) : take ? take.body.hip(time) :
       fast ? (run ? .859 : .869) - (run ? .028 : .024)*compression :
       walk ? .916+.020*cos(2*beat-2.3) :
-      .904+.016*compression;
-    const sway = rest ? .006*sin(clock) : jumping ? 0 : (fast ? .009 : walk ? .020 : .024)*cos(beat-1);
-    const pelvis = V(sway, hipY, jumping ? -.055*load : 0);
+      .912+.016*compression;
+    const p = style ? stridePhase(phase) : 0;
+    const sway = style ? style.sway*cos(circle*(p-style.swayAt)) + (style.drift ?? 0) :
+      rest ? .006*sin(clock) : 0;
+    const pelvis = V(sway, hipY, take ? take.body.back(time) : 0);
     key('hips', pelvis);
-    const twist = rest ? .015*sin(clock) : jumping ? (leap ? .085 : 0)*float : .12*swing;
-    const root = Q(0,-twist);
+    const twist = rest ? .015*sin(clock) : .12*swing;
+    // Most of a jump's fold is at the hips; the spine rounds off the rest.
+    const root = style ? turned(hipAngles(p)) :
+      take ? Q(.6*rad*take.body.lean(time), rad*take.body.pelvis(time)) : Q(0,-twist);
     key('hips', root);
-    const lean = rest ? .035+.012*sin(clock) : jumping ? .31*load+.16*float :
-      (run ? .285 : jog ? .162 : .066)+(fast ? .033 : .040)*compression;
-    const rib = Q(lean,twist + (fast ? .038*sin(beat+.04) : 0),-sway*1.25 + (fast ? .032*cos(beat-1.07) : 0));
-    const bend = root.clone().invert().multiply(rib);
-    const third = new Quaternion().slerp(bend,1/3);
-    for (const part of ['spine','spine1','chest']) key(part,third);
-    const level = rib.clone().invert().multiply(Q(.018,rest ? .052*sin(clock) : .019*swing));
-    key('neck',new Quaternion().slerp(level,.52));
-    key('head',new Quaternion().slerp(level,.48));
+    let rib, chestAngles;
+    if (take) {
+      chestAngles = [take.body.lean(time), take.body.chest(time), 0];
+      rib = turned(chestAngles);
+      const third = new Quaternion().slerp(root.clone().invert().multiply(rib),1/3);
+      for (const part of ['spine','spine1','chest']) key(part,third);
+      // The eyes keep their own line while the ribs fold and turn.
+      const gaze = Q(rad*take.body.look(time), .2*rad*chestAngles[1]);
+      const nape = rib.clone().slerp(gaze,.5);
+      key('neck', rib.clone().invert().multiply(nape));
+      key('head', nape.invert().multiply(gaze));
+    } else if (style) {
+      let below = root;
+      for (const {joint,lag,twist,level,lean} of spineChain) {
+        const from = hipAngles(p-lag), to = ribAngles(p-lag);
+        const world = turned([lean, twist, level].map((t,i) => from[i] + (to[i]-from[i])*t));
+        key(joint, below.clone().invert().multiply(world));
+        below = world;
+      }
+      rib = below;
+      chestAngles = ribAngles(p-.045);
+      // The head stays nearly quiet and dips once after each footfall.
+      const gaze = turned([1 + 1.5*cos(2*circle*(p-.06)), (style.gaze?.[0] ?? .15)*chestAngles[1], (style.gaze?.[1] ?? .2)*chestAngles[2]]);
+      const nape = rib.clone().slerp(gaze,.5);
+      key('neck', rib.clone().invert().multiply(nape));
+      key('head', nape.invert().multiply(gaze));
+    } else {
+      const lean = rest ? .035+.012*sin(clock) : 0;
+      rib = Q(lean,twist,-sway*1.25);
+      const bend = root.clone().invert().multiply(rib);
+      const third = new Quaternion().slerp(bend,1/3);
+      for (const part of ['spine','spine1','chest']) key(part,third);
+      const level = rib.clone().invert().multiply(Q(.018,rest ? .052*sin(clock) : .019*swing));
+      key('neck',new Quaternion().slerp(level,.52));
+      key('head',new Quaternion().slerp(level,.48));
+    }
     for (const s of [1,-1]) {
       const k = s===1 ? '_L':'_R';
       const limb = (joint,q) => key(joint+k,q);
@@ -135,16 +190,20 @@ export function movement(name, joints) {
       // A linear push during stance, followed by a velocity-matched return.
       const travel = stride*(contact.duration*.5 - t + ease(u));
       const foot = at('foot'+k);
-      let pitch = 0;
-      if (jumping) {
-        foot.y += float*(leap ? (s===1 ? .31 : .235) : .19);
-        foot.z += float*(leap ? -s*.39 : -.12);
-        if (leap && s < 0) {
-          const drive = ease(phase/.19)*(1-ease((phase-.27)/.23));
-          foot.y += drive*.31;
-          foot.z += drive*.235;
-        }
-        pitch = float*(leap && s===1 ? .62 : .13);
+      let pitch = 0, edge = 0, bend = 0;
+      if (take) {
+        const keys = take.foot[s===1 ? 0 : 1];
+        foot.x += s*keys.x(time);
+        foot.y += keys.y(time);
+        foot.z += keys.z(time);
+        pitch = keys.pitch(time);
+        // Roll over the ball or heel only while the shoe is on the floor,
+        // and leave the toes flat there as the heel peels away.
+        const floor = 1 - ease((time-.25)/.07) + ease((time-.74)/.06);
+        const rolled = foot.clone();
+        rollShoe(rolled,pitch);
+        foot.lerp(rolled,floor);
+        bend = -.75*max(0,pitch)*floor;
       } else if (walk) {
         // Flat support occupies only part of a step. Keep travelling over
         // the toe until push-off, and reach the next heel ahead of the hip.
@@ -163,11 +222,24 @@ export function movement(name, joints) {
         foot.y += clearance + (run ? .325 : .22)*recovery;
         foot.z += travel - .06 - .20*recovery
           - (run ? .027 : .042)*arcBetween(t,run ? .82 : .75,run ? .95 : .913,1);
-      } else if (!rest) {
-        if (strafe) foot.x += strafe*travel + s*.083;
-        else foot.z += travel;
-        foot.y += arc**2*(strafe ? .083 : .119);
-        pitch = .24*arc**2;
+      } else if (strafe) {
+        // The leg on the travel side lifts and reaches past its contact.
+        // The other drives off the inside edge of its shoe.
+        const lead = s === strafe;
+        foot.x += strafe*travel + s*.083 + (lead ? strafe*.03*arcBetween(t,.6,.85,1) : 0);
+        pitch = stepPitch[lead ? 'lead' : 'trail'](t);
+        if (!lead) edge = .24*arcBetween(t,.16,.36,.55);
+        rollShoe(foot,pitch);
+        // Turn about the inside edge, 50 mm toward the other shoe.
+        const height = foot.y;
+        foot.x += s*(.05*(cos(edge)-1) - height*sin(edge));
+        foot.y = height*cos(edge) + .05*sin(edge);
+        foot.y += arc**2*(lead ? .085 : .06);
+      } else if (back) {
+        pitch = stepPitch.back(t);
+        foot.z += travel;
+        rollShoe(foot,pitch);
+        foot.y += arc**2*.095;
       }
       // Intersect two spheres for a knee on the forward side of the shin.
       const thigh = offset('thigh'+k,'calf'+k), shin = offset('calf'+k,'foot'+k);
@@ -181,8 +253,8 @@ export function movement(name, joints) {
       const lower = new Quaternion().setFromUnitVectors(shin.normalize(),dir.multiplyScalar(d).sub(knee).normalize());
       limb('thigh',root.clone().invert().multiply(upper));
       limb('calf',upper.clone().invert().multiply(lower));
-      limb('foot',lower.invert().multiply(Q(pitch)));
-      limb('toe',Q());
+      limb('foot',lower.invert().multiply(Q(pitch,0,s*edge || 0)));
+      limb('toe',Q(bend));
       if (rest) {
         // Keep the embedded idle in all outfits and the comparison rig in sync.
         const pump = .025*sin(clock), angle = pump + .29*.43;
@@ -193,27 +265,45 @@ export function movement(name, joints) {
         limb('forearm',arm.clone().invert().multiply(fore));
         limb('hand',Q(-.09+.15*pump,0,s*.11));
       } else {
-        // The clavicle leads. Let the forearm close a little after the hand
-        // passes the hip, then open again on the backswing. A jog keeps its
-        // hands below the ribs and a sprint reaches toward the centre line.
+        // Palm roll and wrist flick keep their timing against the stride.
         const {hinge,shaft,straight,rest:bind} = arms[s===1 ? 0 : 1];
         const swingSign = back ? -s : s;
         const drive = swingSign*cos(beat+.51), follow = swingSign*cos(beat+.14);
-        const sweep = jumping ? (leap ? s*.48 : -1.24+.08*s)*float + .63*load :
-          drive*(run ? .73 : jog ? .47 : strafe ? .19 : .34);
-        const pitch = (fast ? .31 : jumping ? .19 : strafe ? .125 : .105) + sweep;
-        const flex = jumping ? .46 + (leap ? .635-.06*s : .45)*float + .13*load :
-          fast ? (run ? 1.48-.285*follow : 1.4-.216*follow) : (strafe ? .68 : .405)-.142*follow;
-        const open = fast ? .224 : strafe ? .255 : .179;
-        const inward = fast ? .18-.103*drive : jumping ? .045 : .067-.043*drive;
-        const lift = jumping ? .08*float : fast ? .044-.043*drive : .014-.019*drive;
-        limb('shoulder',Q(0,s*.095*sweep,s*lift));
-        const arm = Q(pitch,-s*inward,s*open).multiply(bind);
-        limb('upperarm',rib.clone().invert().multiply(arm));
+        let sweep = drive*(run ? .73 : jog ? .47 : strafe ? .19 : .34);
+        let elbow;
+        if (take) {
+          const side = take.arm[s===1 ? 0 : 1], at = time - side.late;
+          const { tune } = side;
+          const flex = tune.flex(at)*side.size, reach = max(-1,min(1,flex/80));
+          // The wrist trails a forward or backward drive, as before.
+          sweep = -reach;
+          elbow = rad*tune.elbow(at);
+          const collar = Q(0,-s*rad*5*reach,s*rad*6*max(0,reach));
+          limb('shoulder',collar);
+          const arm = turned([0,.5*chestAngles[1],0]).multiply(
+            Q(-rad*flex, -s*rad*tune.inward(at), s*rad*tune.open(at))).multiply(bind);
+          limb('upperarm',rib.clone().multiply(collar).invert().multiply(arm));
+        } else if (style) {
+          // Each arm follows the opposite leg, a few percent unlike its twin.
+          const a = p + (s===1 ? 0 : .494);
+          // Scale the swing only, so neither arm is held higher than the other.
+          const sized = curve => curve(a)*(1+.025*s) - (curve.low+curve.high)/2*.025*s;
+          const {low,high} = style.shoulder;
+          const reach = (style.shoulder(a+.03) - (low+high)/2) / ((high-low)/2);
+          const front = max(0,reach), rear = max(0,-reach);
+          elbow = rad*sized(style.elbow);
+          // The clavicle leads the arm: forward and up, then drawn back.
+          const collar = Q(0,-s*rad*style.clavicle*reach,s*rad*style.rise*front);
+          limb('shoulder',collar);
+          const arm = turned([0,(style.follow ?? .5)*chestAngles[1],0]).multiply(
+            Q(-rad*sized(style.shoulder), -s*rad*(style.inward+style.reach*front),
+              s*rad*(style.open+style.spread*rear))).multiply(bind);
+          limb('upperarm',rib.clone().multiply(collar).invert().multiply(arm));
+        }
         // The wrist trails the elbow through a turn. Carry the turn of
         // the palm on the forearm so the hand stays in line with the cuff.
         const roll = s*(fast ? .32-.11*follow : jumping ? .26 : .285-.14*follow);
-        limb('forearm',new Quaternion().setFromAxisAngle(hinge,flex).multiply(straight)
+        limb('forearm',new Quaternion().setFromAxisAngle(hinge,elbow).multiply(straight)
           .multiply(new Quaternion().setFromAxisAngle(shaft,roll)));
         const flick = jumping ? .082*sweep : (fast ? .075 : .118)*swingSign*cos(beat-.37);
         limb('hand',Q(-.025+.056*sweep,0,s*.045+flick));

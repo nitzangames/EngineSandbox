@@ -6,7 +6,7 @@ export function createImpacts(){
     nx:new Float32Array(capacity),ny:new Float32Array(capacity),nz:new Float32Array(capacity)};
 }
 
-const restReaction={tilt:0,fling:0,kick:0,lift:0,back:0,side:0,turn:0,fall:0,heading:0,retreat:0,insetX:0,insetZ:0,hand:1};
+const restReaction={tilt:0,fling:0,kick:0,lift:0,back:0,side:0,turn:0,fromBack:0,fromSide:0,rising:0,fall:0,heading:0,retreat:0,insetX:0,insetZ:0,hand:1};
 export function createReaction() {
   return {...restReaction};
 }

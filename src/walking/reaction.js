@@ -13,18 +13,22 @@ export function strike(a,w,source,amount,shot) {
   const back=(dx*s+dz*c)*scale,side=(dz*s-dx*c)*scale;
   const hand=Math.abs(side)>.22 ? Math.sign(side) : shot%2 ? 1 : -1;
   const power=Math.min(11,4.5+.15*amount);
-  a.backSpeed+=back*power;
-  a.sideSpeed+=(side+.23*hand)*power;
-  a.turnSpeed+=hand*power*.78;
+  a.backSpeed+=back*power*1.2;
+  a.sideSpeed+=(side+.23*hand)*power*.75;
+  a.turnSpeed+=hand*power*.6;
   a.current.hand=hand;
+  // The springs die before the body lands, so remember where this came from.
+  a.current.fromBack=back;a.current.fromSide=side;
 }
 
 export function stepImpact(a) {
   const p=a.current;
   Object.assign(a.previous,p);
-  a.backSpeed+=( -372*p.back-32*a.backSpeed)*STEP;
-  a.sideSpeed+=(-270*p.side-26*a.sideSpeed)*STEP;
-  a.turnSpeed+=(-217*p.turn-23*a.turnSpeed)*STEP;
+  // Underdamped so the body swings back through rest once. The ribs snap
+  // first, the sway follows and the twist lands last.
+  a.backSpeed+=(-441*p.back-19*a.backSpeed)*STEP;
+  a.sideSpeed+=(-324*p.side-16*a.sideSpeed)*STEP;
+  a.turnSpeed+=(-225*p.turn-13.5*a.turnSpeed)*STEP;
   p.back+=a.backSpeed*STEP;
   p.side+=a.sideSpeed*STEP;
   p.turn+=a.turnSpeed*STEP;
@@ -41,6 +45,7 @@ export function sampleReaction(a,alpha,out) {
   out.lift=p.lift+(q.lift-p.lift)*alpha;
   out.fall=p.fall+(q.fall-p.fall)*alpha;
   out.insetX=q.insetX;out.insetZ=q.insetZ;
+  out.fromBack=q.fromBack;out.fromSide=q.fromSide;out.rising=q.rising;
   out.heading=q.heading;out.retreat=q.retreat;out.hand=q.hand;
   return out;
 }

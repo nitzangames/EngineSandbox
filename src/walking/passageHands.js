@@ -19,10 +19,35 @@ export function passageHands(hands,vault,aim) {
       flex:spread<-.5 ? .44 : .84+spread};
   }));
   const pads=vault.palms.map(p=>p.fingers.length ? .037 : .050);
+  // What a followed hand showed last tick: joints, and the forearm roll.
+  const shown=hands.map(()=>[new Quaternion(),new Quaternion()]);
+  const rolled=new Float64Array(2), seen=new Float64Array(2).fill(Infinity);
+  const other=new Quaternion();
+
+  // Blend from the gait along whichever way round stays with the last
+  // tick. The shortest way changes sides as the two pass half a turn.
+  function carry(joint,from,weight,last,fresh){
+    const solved=joint.quaternion;
+    let d=solved.dot(from), sign=d<0 ? -1 : 1;
+    d=Math.min(1,d*sign);
+    let best=-1;
+    for(let way=0;way<(fresh ? 1 : 2);way++){
+      const flip=way ? -sign : sign, angle=Math.acos(way ? -d : d), sine=Math.sin(angle);
+      const a=sine<1e-4 ? weight : Math.sin(weight*angle)/sine;
+      const b=sine<1e-4 ? 1-weight : Math.sin((1-weight)*angle)/sine;
+      other.set(solved.x*a+from.x*b*flip,solved.y*a+from.y*b*flip,
+        solved.z*a+from.z*b*flip,solved.w*a+from.w*b*flip).normalize();
+      const near=Math.abs(other.dot(last));
+      if(fresh || near>best){best=near;follow.copy(other);}
+    }
+    solved.copy(follow);
+    last.copy(follow);
+  }
 
   // First reach a world-space wrist position. Then rotate the palm into
   // the contact and lead with the index finger as the wrist peels away.
-  function place(i,w,point,weight,normal,direction,pitch,curl,fan,out,down,ahead,wall=false) {
+  // A hand raised far from its gait pose passes `followed`.
+  function place(i,w,point,weight,normal,direction,pitch,curl,fan,out,down,ahead,wall=false,followed=false) {
     if(weight<=0)return;
     const hand=hands[i];
     const arm=arms[i], {shaft,elbow,shoulder}=arm;
@@ -45,8 +70,21 @@ export function passageHands(hands,vault,aim) {
     // rotation about its shaft before blending the swing at the wrist.
     rotation.premultiply(parent.invert());
     arm.split(rotation,twist);
-    elbow.quaternion.slerp(elbowQ,1-weight).multiply(twist.slerp(neutral,1-weight));
-    shoulder.quaternion.slerp(shoulderQ,1-weight);
+    if(!followed){
+      elbow.quaternion.slerp(elbowQ,1-weight).multiply(twist.slerp(neutral,1-weight));
+      shoulder.quaternion.slerp(shoulderQ,1-weight);
+    }else{
+      // A new reach, or one that skipped a tick, starts over.
+      const since=w.actionTime-seen[i], fresh=weight<.02 || !(since>=0 && since<.1);
+      seen[i]=w.actionTime;
+      // Scale the whole roll followed from the start, past half a turn too.
+      let roll=2*Math.atan2(twist.x*shaft.x+twist.y*shaft.y+twist.z*shaft.z,twist.w);
+      roll-=2*Math.PI*Math.round((roll-(fresh ? 0 : rolled[i]))/(2*Math.PI));
+      rolled[i]=roll;
+      carry(elbow,elbowQ,weight,shown[i][0],fresh);
+      elbow.quaternion.multiply(twist.setFromAxisAngle(shaft,roll*weight));
+      carry(shoulder,shoulderQ,weight,shown[i][1],fresh);
+    }
     // Bring the palm flat only after the forearm has swung into line.
     hand.quaternion.slerpQuaternions(base,rotation,weight*weight);
     // During a peel the hand frame rotates away from the contact. Carry
