@@ -219,12 +219,12 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     const style=spec && poses[spec.id];
     // Keep both hands up between shots. Sprint lowers the gun, while a
     // hip shot shoulders it without moving the camera into the sights.
-    const open_=a.ready*(1-a.sprint)*(1-a.loading);
+    const atEase=a.ready*(1-a.sprint)*(1-a.loading);
     const aiming=ease(Math.max(a.focus,a.hip),0,1), low=ease(w.crouch,0,1);
     // The arms relax to low ready between shots while the chest keeps
     // facing the view. The bullet does not wait for the arms, so a shot
     // brings the muzzle most of the way up on its own tick.
-    const facing=Math.max(.56*open_,aiming), focus=Math.max(.2*open_,aiming);
+    const facing=Math.max(.56*atEase,aiming), focus=Math.max(.2*atEase,aiming);
     const level=Math.max(aiming,(1-ease(a.shotAge,.1,.34))*Math.min(1,.55+27*a.shotAge));
     const side=a.side, exchange=1-side*side;
     const tube=a.item===LAUNCHER, compact=a.item===UZI, short=a.item===PISTOL || compact;

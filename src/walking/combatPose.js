@@ -85,14 +85,14 @@ export function createFallPose(model,mesh,pelvis,
     // a knee under, then bring the chest over it and push up.
     const onSide=r.rising*bell(t,.32,.66,.84,1.16);
     const drive=r.rising*bell(t,.02,.24,.48,.8);
-    const roll_=hand*.82*onSide, fold=drive*.6;
-    hips(hip+shove*.3-fold*.25,yaw+swivel,hipTilt+roll_,blend);
-    lumbar(.5*(body+hip)+shove*.6-fold*.6,yaw+swivel*.8,(hipTilt+tilt)*.5+roll_,blend);
-    back(body+shove-fold*.85,yaw+turn*.5+swivel*.55,tilt+roll_,blend);
-    ribs(body+r.tilt+shove*1.2-fold,yaw+turn+swivel*.3,tilt+roll_+r.tilt*hand*.6,blend);
+    const sideways=hand*.82*onSide, fold=drive*.6;
+    hips(hip+shove*.3-fold*.25,yaw+swivel,hipTilt+sideways,blend);
+    lumbar(.5*(body+hip)+shove*.6-fold*.6,yaw+swivel*.8,(hipTilt+tilt)*.5+sideways,blend);
+    back(body+shove-fold*.85,yaw+turn*.5+swivel*.55,tilt+sideways,blend);
+    ribs(body+r.tilt+shove*1.2-fold,yaw+turn+swivel*.3,tilt+sideways+r.tilt*hand*.6,blend);
     const rest=ease(t,.63,.82);
-    throat(.44*body+.56*look+.39*rest+shove*.4-fold*.5,yaw+turn+swivel*.2,headTilt+roll_,blend);
-    skull(look+.09*rest-fold*.25,yaw+turn,headTilt+roll_+.42*hand*ease(t,.6,.95),blend);
+    throat(.44*body+.56*look+.39*rest+shove*.4-fold*.5,yaw+turn+swivel*.2,headTilt+sideways,blend);
+    skull(look+.09*rest-fold*.25,yaw+turn,headTilt+sideways+.42*hand*ease(t,.6,.95),blend);
     for(let j=0;j<2;j++){
       const l=limbs[j],sign=j===0 ? 1 : -1;
       const bent=sign===hand,k=bent ? 6 : 4;
