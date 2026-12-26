@@ -401,6 +401,218 @@ function createGroundedPose(model, mixer,
   const shoeFacing = legs.map(() => new THREE.Quaternion());
   let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, atDoor = false, armed = 0;
   const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround);
+  // Standing hip height, the reference a crouch and its walk are held to.
+  const standHip = pelvis.position.y;
+  let crouchLast = 0, crouchRise = 0, overshoot = 0, overshootRate = 0, heelIn = 0;
+  // Refreshed by crouchBody each tick: ownership of the trunk and legs, the
+  // eased hip and trunk amounts, the walk weight and the left shoe's cycle.
+  // Aimed weapons take the trunk only, so they never change the footwork.
+  let lowBody = 0, lowLegs = 0, lowDown = 0, lowPitch = 0, lowWalk = 0, lowStride = 0;
+  // The lifted step that opens the split stance.
+  let lowStepping = -1, lowStepTime = 0, lowStanding = true;
+  const lowFrom = new Float64Array(4), lowTo = new Float64Array(3);
+  const flatToe = new THREE.Quaternion(), toeBefore = new THREE.Vector3();
+  const restArms = upperArms.map(joint => joint.quaternion.clone());
+
+  // The trunk hinges at the hips and rounds above them while the head stays
+  // level. Cover, passages and aimed weapons keep the plain tuck.
+  function crouchBody(w, crouch, dt, equipment, directional, phase) {
+    const smooth = THREE.MathUtils.smoothstep;
+    const held = equipment ? Math.min(1, Math.max(equipment.focus, equipment.hip)) : 0;
+    lowLegs = w.action ? 0 : (1 - smooth(equipment?.brace ?? 0, 0, .3)) * (1 - smooth(equipment?.dash ?? 0, 0, .3));
+    lowBody = lowLegs * (1 - held);
+    // Which way we are going, eased so a change of mind never pops.
+    if (crouch !== crouchLast) crouchRise += (Number(crouch < crouchLast) - crouchRise) * (1 - Math.exp(-10 * dt));
+    // Carry a degree or so past upright, then settle.
+    if (crouchLast > 0 && !crouch && crouchRise > .5 && !w.slide && !w.action) overshootRate = -.72;
+    crouchLast = crouch;
+    if (overshoot || overshootRate) {
+      const omega = 15, damping = .5, ring = omega * Math.sqrt(1 - damping * damping);
+      const decay = Math.exp(-damping * omega * dt), cos = Math.cos(ring * dt), sin = Math.sin(ring * dt);
+      const rate = decay * (overshootRate * cos - (omega * omega * overshoot + damping * omega * overshootRate) / ring * sin);
+      overshoot = decay * (overshoot * cos + (overshootRate + damping * omega * overshoot) / ring * sin);
+      overshootRate = rate;
+      if (Math.abs(overshoot) < 1e-5 && Math.abs(overshootRate) < 1e-3) overshoot = overshootRate = 0;
+    }
+    // Sinking, the hips go back and the chest dips ahead of them, so the head
+    // travels an arc. Rising, the chest leads while the legs still drive.
+    const arc = Math.sin(Math.PI * crouch);
+    lowDown = crouch + arc * (.06 * crouchRise - .08 * (1 - crouchRise));
+    lowPitch = crouch + arc * (.18 * (1 - crouchRise) - .16 * crouchRise);
+    lowStride = (phase - contactStartOf('left', 0, 0, directional) + 1) % 1;
+    lowWalk = crouch * lowLegs * smooth(w.weight, 0, .7) * (1 - Math.min(1, w.balance));
+    if (!crouch && !overshoot) return;
+
+    rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    const own = lowBody, plain = 1 - own, t = poseTime + (w.idleOffset ?? 0);
+    const breath = Math.sin(1.5 * t) * crouch * (1 - smooth(w.weight, 0, .4));
+    const swing = Math.cos(2 * Math.PI * lowStride) * lowWalk * own;
+    const load = Math.cos(2 * Math.PI * (lowStride - .2)) * lowWalk;
+    // The plain tuck gives back whatever the hips already pitched.
+    tipAround(spine, rightAxis, plain * (.53 * crouch - .14 * lowPitch * lowLegs)
+      + own * .49 * lowPitch + .6 * overshoot);
+    tipAround(chest, rightAxis, plain * .205 * crouch + own * (.41 * lowPitch + .017 * breath) + .4 * overshoot);
+    tipAround(neck, rightAxis, plain * -.37 * crouch + own * (-.53 * lowPitch - .009 * breath) - .5 * overshoot);
+    tipAround(head, rightAxis, plain * -.2 * crouch - own * .45 * lowPitch - .5 * overshoot);
+    // Ribs turn against the hips and tip back over them. The head holds still.
+    tipAround(spine, vertical, .03 * swing);
+    tipAround(chest, vertical, .03 * swing);
+    tipAround(neck, vertical, -.02 * swing);
+    tipAround(head, vertical, -.015 * swing);
+    // The list carries the ribs back over the sway. Keep the head upright, and
+    // an armed trunk level.
+    tipAround(spine, strideAxis, -.055 * load * plain);
+    tipAround(neck, strideAxis, -.07 * load * own);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1, gather = Math.sin(2.18 * poseTime + i * 1.93);
+      // Loose forearms over the thighs, one hand lower than the other. In a
+      // walk each bent arm makes a short swing against its leg.
+      upperArms[i].quaternion.slerp(restArms[i], .75 * own * crouch);
+      tipAround(upperArms[i], rightAxis, plain * -.42 * crouch
+        + own * (-(.88 + (i ? .2 : .04)) * lowPitch + .2 * side * swing - .02 * breath));
+      tipAround(upperArms[i], strideAxis, side * (plain * .217 * crouch + own * .13 * crouch));
+      flexElbow(i, plain * (1.37 + .055 * gather) * crouch
+        + own * (((i ? 1.02 : .72) + .045 * gather) * crouch - .12 * side * swing));
+      // As the walking clip fades out, keep a relaxed curve at rest.
+      const hold = (.245+.04*gather)*(1-w.weight);
+      curlFingers(i,(.11+.035*gather+hold)*crouch);
+    }
+  }
+
+  // Hips tilt into the hinge and drop the free side over each step.
+  function crouchPelvis(w) {
+    if (!lowLegs || !lowPitch) return;
+    rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    tipAround(pelvis, rightAxis, .14 * lowPitch * lowLegs);
+    tipAround(pelvis, strideAxis, .055 * Math.cos(2 * Math.PI * (lowStride - .2)) * lowWalk);
+  }
+
+  // Set the hips low. A crouch walk holds them level: the walk's own bob goes
+  // and the weight moves over each supporting shoe instead.
+  function crouchHips(w, crouch) {
+    if (!crouch) return;
+    const own = lowLegs, arc = Math.sin(Math.PI * crouch);
+    const level = (standHip - pelvis.position.y) * crouch - .42 * lowDown
+      + .005 * Math.cos(4 * Math.PI * (lowStride - .2)) * lowWalk;
+    pelvis.position.y += (1 - own) * -.49 * crouch + own * level;
+    pelvis.position.z += -.09 * crouch + own * arc * (.05 * crouchRise - .035 * (1 - crouchRise));
+    pelvis.position.x += .022 * Math.cos(2 * Math.PI * (lowStride - .2)) * lowWalk;
+    // Rock a little between the feet while waiting.
+    const rest = crouch * own * (1 - THREE.MathUtils.smoothstep(w.weight, 0, .4));
+    const t = poseTime + (w.idleOffset ?? 0);
+    pelvis.position.x += .012 * Math.sin(1.07 * t) * rest;
+    pelvis.position.z += .018 * Math.sin(1.41 * t + .6) * rest;
+  }
+
+  // Longer, reaching steps. Offsetting the shoe before its contact is taken
+  // keeps the planted one still.
+  function crouchReach(w, directional) {
+    if (!lowWalk) return;
+    const right = contactStartOf('right', 0, 0, directional);
+    const phase = lowStride + contactStartOf('left', 0, 0, directional);
+    for (let i = 0; i < 2; i++) {
+      const t = i ? (phase - right + 2) % 1 : lowStride;
+      const near = t > .5 ? THREE.MathUtils.smoothstep(t, .7, 1) : 1 - THREE.MathUtils.smoothstep(t, 0, .25);
+      const reach = .075 * near * lowWalk;
+      legs[i].shift.x += Math.sin(w.yaw) * reach;
+      legs[i].shift.z += Math.cos(w.yaw) * reach;
+    }
+  }
+
+  // Roll the rear shoe up onto its ball with the toes left flat, and land a
+  // crouched step on the outside of the heel.
+  function crouchFeet(w, crouch, dt) {
+    heelIn += (Number(crouch > 0 && caughtFeet) - heelIn) * (1 - Math.exp(-9 * dt));
+    if (!crouch || !lowLegs) return;
+    const smooth = THREE.MathUtils.smoothstep;
+    rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    const depth = (legs[1].target.x - legs[0].target.x) * strideAxis.x + (legs[1].target.z - legs[0].target.z) * strideAxis.z;
+    for (let i = 0; i < 2; i++) {
+      const foot = legs[i], side = i ? -1 : 1;
+      const heel = .62 * smooth(-depth * side, .07, .21) * heelIn * crouch * lowLegs;
+      if (heel > 0) {
+        const rise = .06 * (Math.cos(heel) - 1) + .13 * Math.sin(heel);
+        const roll = .06 * Math.sin(heel) + .13 * (1 - Math.cos(heel));
+        foot.target.x += strideAxis.x * roll;
+        foot.target.z += strideAxis.z * roll;
+        foot.target.y += rise;
+        foot.toe.getWorldQuaternion(flatToe);
+        tipAround(foot.ankle, rightAxis, heel);
+        foot.toe.quaternion.copy(foot.ankle.getWorldQuaternion(world).invert().multiply(flatToe));
+      }
+      if (!lowWalk) continue;
+      foot.target.y += .045 * Math.sin(Math.PI * foot.swing) * lowWalk;
+      const phase = lowStride + contactStartOf('left', 0, 0, 0);
+      const t = i ? (phase - contactStartOf('right', 0, 0, 0) + 2) % 1 : lowStride;
+      const touch = (t > .5 ? smooth(t, .76, .98) : 1 - smooth(t, .02, .15)) * lowWalk;
+      if (!touch) continue;
+      // Tip about the toe, so the roll never drags a planted shoe.
+      foot.toe.getWorldPosition(toeBefore);
+      tipAround(foot.ankle, rightAxis, -.2 * touch);
+      tipAround(foot.ankle, strideAxis, -.13 * side * touch);
+      foot.toe.getWorldPosition(toe);
+      foot.target.x += toeBefore.x - toe.x;
+      foot.target.z += toeBefore.z - toe.z;
+    }
+  }
+
+  // Seat the low shoes one by one, so neither lifts the hips off their line.
+  function crouchGround(crouch, guide, leftKnee, rightKnee, slide, weight) {
+    const own = crouch * lowLegs;
+    if (!own) return;
+    const rest = 1 - THREE.MathUtils.smoothstep(weight, 0, .5);
+    for (let i = 0; i < 2; i++) {
+      const foot = legs[i], gap = airSoles[i]?.() ?? 0;
+      const hold = Math.max(foot.inStance ? foot.influence : 0, rest)
+        * (1 - THREE.MathUtils.smoothstep(stances[i][STANCE_LIFT], 0, .012));
+      const lift = (gap < 0 ? -gap : -gap * hold) * own;
+      if (Math.abs(lift) < 4e-4) continue;
+      foot.ankle.getWorldPosition(foot.target).y += lift;
+      // Same knee guide as the first solve, so the correction cannot swing it.
+      placeFoot(foot, guide, i ? rightKnee : leftKnee, slide);
+    }
+  }
+
+  // Front shoe flat under the lead knee, the other a stride behind. Only a
+  // lifted shoe moves, one at a time.
+  function settleCrouch(dt) {
+    if (lowStanding) {
+      // Take over from a standing step part way through.
+      for (const s of stances) caughtStance(s, s[STANCE_X], s[STANCE_Z], s[STANCE_YAW], s[STANCE_LIFT]);
+      lowStanding = false;
+      lowStepping = -1;
+    }
+    if (lowStepping >= 0) {
+      const s = stances[lowStepping];
+      lowStepTime = Math.min(1, lowStepTime + dt / .22);
+      const e = THREE.MathUtils.smootherstep(lowStepTime, 0, 1);
+      for (let k = 0; k < 3; k++) s[STANCE_X + k] = lowFrom[k] + (lowTo[k] - lowFrom[k]) * e;
+      s[STANCE_LIFT] = lowFrom[3] * (1 - e) + .045 * Math.sin(Math.PI * lowStepTime) ** 2;
+      if (lowStepTime === 1) { s[STANCE_LIFT] = 0; lowStepping = -1; }
+      return;
+    }
+    let worst = -1, error = 1;
+    for (let i = 0; i < 2; i++) {
+      const s = stances[i];
+      if (s[STANCE_LIFT] > 0) s[STANCE_LIFT] = s[STANCE_LIFT] < .002 ? 0 : s[STANCE_LIFT] * Math.exp(-18 * dt);
+      const side = i ? -1 : 1, front = i === frontFoot;
+      const x = side * (front ? .128 : .142) - idleAnkle[i].x, z = (front ? .05 : -.2) - idleAnkle[i].z;
+      const yaw = side * (front ? .03 : .13);
+      const off = Math.max(Math.hypot(s[STANCE_X] - x, s[STANCE_Z] - z) / .045, Math.abs(s[STANCE_YAW] - yaw) / .25);
+      if (off > error) {
+        worst = i;
+        error = off;
+        lowTo[0] = x; lowTo[1] = z; lowTo[2] = yaw;
+      }
+    }
+    if (worst < 0) return;
+    for (let k = 0; k < 4; k++) lowFrom[k] = stances[worst][STANCE_X + k];
+    lowStepping = worst;
+    lowStepTime = 0;
+  }
 
   function plantCut(state) {
     const i=state.cutFoot>0 ? 0 : 1, support=legs[i], free=legs[1-i];
@@ -533,17 +745,23 @@ function createGroundedPose(model, mixer,
   function placeStance(w, dt) {
     const air = w.y > 0 || w.vaultTime < VAULT_END || w.action || w.slide > 0;
     const moving = w.weight > .04 || w.speed > .12;
-    const still = !air && !moving && w.jumpTime >= JUMP_END && !w.crouch && !w.narrow && !w.balance &&
+    const low = w.crouch > 0 && lowLegs > .5;
+    const still = !air && !moving && w.jumpTime >= JUMP_END && (!w.crouch || low) && !w.narrow && !w.balance &&
       !w.edge && !w.impact && !w.touchWeight && !w.cutFoot && !w.guard;
     if (still) {
-      if (!caughtFeet) catchFeet();
-      else if (!w.pivotFoot && !w.leftYaw && !w.rightYaw) settleStance(stances, frontFoot, dt);
+      if (!caughtFeet) { catchFeet(); lowStepping = -1; }
+      else if (!w.pivotFoot && !w.leftYaw && !w.rightYaw) {
+        // Rising, the feet stay split while the front leg drives, then gather.
+        if (low && !(crouchRise > .5 && w.crouch < .45)) settleCrouch(dt);
+        else { lowStanding = true; settleStance(stances, frontFoot, dt); }
+      }
       caughtFeet = true;
     } else if (air || moving || w.guard) caughtFeet = false;
     const sin = Math.sin(w.yaw), cos = Math.cos(w.yaw), hold = 1 - Math.min(1, w.guard);
     for (let i = 0; i < 2; i++) {
       const foot = legs[i], s = stances[i];
-      if (air || (moving && (!foot.inStance || foot.swing > 0))) {
+      // A wide crouched stance only closes under a swinging shoe.
+      if (air || (moving && ((!w.crouch && !foot.inStance) || foot.swing > 0))) {
         const fade = Math.exp(-(air ? 16 : 11) * dt);
         for (let k = STANCE_X; k <= STANCE_LIFT; k++) s[k] *= fade;
       }
@@ -854,24 +1072,7 @@ function createGroundedPose(model, mixer,
     }
     haveMotion = true;
     const crouch = Math.max(0, crouchBlend(state.crouch) - slide);
-    if (crouch > 0) {
-      rightAxis.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
-      tipAround(spine, rightAxis, 0.53 * crouch);
-      tipAround(chest, rightAxis, 0.205 * crouch);
-      tipAround(neck, rightAxis, -0.37 * crouch);
-      tipAround(head, rightAxis, -0.20 * crouch);
-      // Keep the hands in front of the bent legs while preserving the arm swing.
-      strideAxis.set(Math.sin(state.yaw),0,Math.cos(state.yaw));
-      for (let i=0;i<2;i++) {
-        const gather=Math.sin(2.18*poseTime+i*1.93);
-        tipAround(upperArms[i],rightAxis,-.42*crouch);
-        tipAround(upperArms[i],strideAxis,(i ? -1 : 1)*.217*crouch);
-        flexElbow(i,(1.37+.055*gather)*crouch);
-        // As the walking clip fades out, keep a relaxed curve at rest.
-        const hold = (.245+.04*gather)*(1-state.weight);
-        curlFingers(i,(.11+.035*gather+hold)*crouch);
-      }
-    }
+    crouchBody(state, crouch, dt, equipment, directional, phase);
     if (state.lookYaw !== 0) {
       spine.rotateOnAxis(axis.set(0,1,0).applyQuaternion(spine.getWorldQuaternion(world).invert()), state.lookYaw * 0.23);
       neck.rotateOnAxis(axis.set(0,1,0).applyQuaternion(neck.getWorldQuaternion(world).invert()), state.lookYaw * 0.30);
@@ -979,6 +1180,7 @@ function createGroundedPose(model, mixer,
     const stance = jumpStance || loadingAgain;
     const pushRight = runningJump && state.launchFoot < 0;
     placeStance(state, dt);
+    crouchReach(state, directional);
     planFoot(left, phase, 'left', state, jogBlend, runBlend, directional, dt, stance ? !pushRight : release, surfaces);
     planFoot(right, phase, 'right', state, jogBlend, runBlend, directional, dt, stance ? pushRight || state.leap < 0.5 : release, surfaces);
     // Start passing the free leg while the landing knee is compressing,
@@ -1002,8 +1204,17 @@ function createGroundedPose(model, mixer,
     // Toes turn out with the stance, only ever under a lifted shoe.
     for (let i = 0; i < 2; i++) {
       const turn = stances[i][STANCE_YAW] * (1 - Math.min(1, state.guard));
-      if (turn) tipAround(legs[i].ankle, vertical, turn);
+      if (!turn) continue;
+      // A planted crouch step turns about its toe, not out from under it.
+      const foot = legs[i], held = crouch ? foot.influence : 0;
+      if (held) foot.toe.getWorldPosition(toeBefore);
+      tipAround(foot.ankle, vertical, turn);
+      if (!held) continue;
+      foot.toe.getWorldPosition(toe);
+      foot.target.x += (toeBefore.x - toe.x) * held;
+      foot.target.z += (toeBefore.z - toe.z) * held;
     }
+    crouchFeet(state, crouch, dt);
     // Gather the trailing shoe on the last half-step. A direct blend to
     // idle can drag a flat sole all the way back under the hips.
     if (state.drive < 0 && state.weight < 1 && state.weight > 0 && !jumping && !crouch && !slide && !turning) {
@@ -1018,12 +1229,12 @@ function createGroundedPose(model, mixer,
     }
     // Set the ankle targets before sitting the hips back and down. The same
     // world-space support can then carry an upright or deeply flexed leg.
-    pelvis.position.y -= 0.49 * crouch;
-    pelvis.position.z -= 0.09 * crouch;
+    crouchHips(state, crouch);
     // Transfer weight after measuring the animated feet, before solving the
     // knees. Keep the brake foot out in front while the hips sit back.
     const shift = state.rightLift - state.leftLift;
-    const compress = .063 * state.load + .032 * Math.abs(shift) + .052*state.guard + .069*plant;
+    // A crouch already sits under the load, and its hips stay level.
+    const compress = .063 * state.load * (1 - .8 * crouch * lowLegs) + .032 * Math.abs(shift) + .052*state.guard + .069*plant;
     pelvis.position.x += .033 * state.lateral + .038 * shift + .036*plant*state.cutFoot;
     pelvis.position.y -= compress;
     pelvis.position.z += .047 * state.drive;
@@ -1039,6 +1250,7 @@ function createGroundedPose(model, mixer,
     // Tilting the hips must not tip the shoes.
     for (let i = 0; i < 2; i++) legs[i].ankle.getWorldQuaternion(shoeFacing[i]);
     moveHips(state);
+    crouchPelvis(state);
     if (rest > 0 && !state.action && !state.impact && !state.y) stand(state, rest, draw);
     if (state.guard || plant || state.curveLean) {
       rightAxis.set(Math.cos(state.yaw),0,-Math.sin(state.yaw));
@@ -1063,8 +1275,12 @@ function createGroundedPose(model, mixer,
     pelvisDrop = Math.min(0.065, Math.max(requiredDrop(left), requiredDrop(right), pelvisDrop * Math.exp(-16 * dt)));
     pelvis.position.y -= pelvisDrop;
     const guideKnee = Math.max(crouch, .36 * state.load, .52*state.guard,plant, turning ? .55 : 0, cover?.brace ?? 0, groundedCarry?.dash ?? 0);
-    placeFoot(left, guideKnee, state.yaw + open + spread + state.leftYaw * .6, slide);
-    placeFoot(right, guideKnee, state.yaw + open - spread + state.rightYaw * .6 - .6 * slide, slide);
+    const splay = .11 * crouch * lowLegs;
+    const leftKnee = state.yaw + open + spread + splay + state.leftYaw * .6;
+    const rightKnee = state.yaw + open - spread - splay + state.rightYaw * .6 - .6 * slide;
+    placeFoot(left, guideKnee, leftKnee, slide);
+    placeFoot(right, guideKnee, rightKnee, slide);
+    crouchGround(crouch, guideKnee, leftKnee, rightKnee, slide, state.weight);
     // The free knee softens forward and rolls out a little.
     for (let i = 0; i < 2; i++) {
       const side = i ? -1 : 1, free = Math.max(0, -idling[IDLE_SHIFT] * side) * poise * (1 - Math.min(1, state.guard));
@@ -1717,6 +1933,11 @@ function createGroundedPose(model, mixer,
     for (const foot of legs) foot.shift.set(0, 0, 0);
     seenFeet = caughtFeet = false;
     poise = 0;
+    crouchLast = crouchRise = overshoot = overshootRate = heelIn = 0;
+    lowBody = lowLegs = lowDown = lowPitch = lowWalk = lowStride = 0;
+    lowStepping = -1;
+    lowStepTime = 0;
+    lowStanding = true;
     takeoffLift = 0;
     for (const offset of takeoffOffsets) offset.set(0, 0, 0);
   }
