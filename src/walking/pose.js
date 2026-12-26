@@ -736,8 +736,8 @@ function createGroundedPose(model, mixer,
     for (let i=0;i<2;i++) {
       const side = i ? -1 : 1;
       const swing = ribs*side;
-      // The arms never match: one elbow stays softer, that hand a little ahead
-      // and fingers a touch more closed.
+      // The arms never match: one elbow stays softer, that hand a little ahead.
+      // The approved finger curl is the same on both hands.
       const slack = i*poise;
       // Let the arms hang just forward of the side pockets. Turn the
       // thumbs toward the legs by rolling along the forearm after flexion.
@@ -747,7 +747,7 @@ function createGroundedPose(model, mixer,
       elbows[i].quaternion.multiply(rotation.setFromAxisAngle(arms[i].shaft,side*(.77+.04*swing+.026*side)*weight));
       hands[i].rotateX((.127+.012*calmBreath)*weight);
       hands[i].rotateZ(-side*(.064+.01*swing)*weight);
-      const curl=(.172+.008*slack+.02*swing+.032*calmBreath)*weight;
+      const curl=(.197+.04*swing+.03*calmBreath)*weight;
       for(const f of fingers[i]){
         if(f.gather)f.joint.quaternion.premultiply(rotation.setFromAxisAngle(palmNormals[i],-side*f.gather*weight));
         f.joint.rotateZ(f.relaxed*curl);
