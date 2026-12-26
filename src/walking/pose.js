@@ -580,7 +580,7 @@ function createGroundedPose(model, mixer,
     const loadWeight = loadingAgain ? THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD, JUMP_LOAD) :
       THREE.MathUtils.smootherstep(state.jumpTime, 0, .15);
     const exit = runningJump ? THREE.MathUtils.smoothstep(state.jumpTime, JUMP_LAND, JUMP_LAND + .16) :
-      THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LAND + (sprintLeap ? .025 : .05), JUMP_END);
+      THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LAND + (sprintLeap ? .025 : .14), JUMP_END);
     const jumpWeight = jumping ? (1 - crouchBlend(beamStep)) * (1-settle) * loadWeight
       * (1 - exit) * (1 - .82 * prepare * state.leap) : 0;
     if (jump && leap && rightLeap) {
@@ -625,6 +625,16 @@ function createGroundedPose(model, mixer,
       rotation.copy(carried[i].slerp(rotation, follow));
     }
     haveMotion = true;
+    if (runningJump && !state.y && state.jumpTime > JUMP_LAND && !state.impact) {
+      // The clip has handed back to the run by now. Give the trunk one
+      // beat over the receiving knee, with the eyes held level.
+      const give = Math.sin(Math.PI * Math.min(1, (state.jumpTime - JUMP_LAND) / (JUMP_END - JUMP_LAND))) ** 2
+        * state.leap;
+      rightAxis.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      tipAround(spine, rightAxis, .09 * give);
+      tipAround(chest, rightAxis, .05 * give);
+      tipAround(neck, rightAxis, -.09 * give);
+    }
     const crouch = Math.max(0, crouchBlend(state.crouch) - slide);
     if (crouch > 0) {
       rightAxis.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
@@ -786,7 +796,11 @@ function createGroundedPose(model, mixer,
     // Transfer weight after measuring the animated feet, before solving the
     // knees. Keep the brake foot out in front while the hips sit back.
     const shift = state.rightLift - state.leftLift;
-    const compress = .063 * state.load + .032 * Math.abs(shift) + .052*state.guard + .069*plant;
+    // The run takes the feet back almost as soon as a leap lands, so give the
+    // receiving knee its own dip under the trunk.
+    const receiving = runningJump && !state.y && !state.impact ?
+      Math.sin(Math.PI * THREE.MathUtils.clamp((state.jumpTime - JUMP_LAND) / .22, 0, 1)) ** 2 * state.leap : 0;
+    const compress = .063 * state.load + .032 * Math.abs(shift) + .052*state.guard + .069*plant + .026*receiving;
     pelvis.position.x += .033 * state.lateral + .038 * shift + .036*plant*state.cutFoot;
     pelvis.position.y -= compress;
     pelvis.position.z += .047 * state.drive;
@@ -1065,20 +1079,21 @@ function createGroundedPose(model, mixer,
     tipAround(spine, strideAxis, -lean);
     tipAround(chest, strideAxis, -.38 * lean);
     tipAround(neck, strideAxis, .84 * lean);
-    tipAround(spine, rightAxis, .12 * tuck + .12 * collect);
-    tipAround(neck, rightAxis, -.08 * tuck + .09 * reach);
+    tipAround(spine, rightAxis, .12 * collect);
+    tipAround(neck, rightAxis, .09 * reach);
     for (let i = 0; i < 2; i++) {
       const sign = i ? -1 : 1, foot = legs[i];
       const lead = Math.max(0, sign * lateral);
-      tipAround(upperArms[i], strideAxis, sign * (.25 * tuck + .3 * Math.abs(lean) + .23 * collect) + lean);
-      tipAround(upperArms[i], rightAxis, -.22 * tuck - .4 * collect + sign * lateral * tuck * .31);
-      flexElbow(i,.34*tuck+.2*collect);
+      // The take carries the drive and the float. Only answer the steering:
+      // open the arms against the lean and reach toward the sideways landing.
+      tipAround(upperArms[i], strideAxis, sign * (.3 * Math.abs(lean) + .23 * collect + .12 * lead * tuck) + lean);
+      tipAround(upperArms[i], rightAxis, -.4 * collect + sign * lateral * tuck * .31);
+      flexElbow(i,.2*collect);
       const receive = w.launchFoot ? Number(sign !== w.launchFoot) : 1;
       foot.ankle.getWorldPosition(foot.target)
-        .addScaledVector(rightAxis, sign * (.035 + .14 * lead) * tuck + .135 * drift * reach * receive)
-        .addScaledVector(strideAxis, (-.078 + .06 * sign + .11 * lead) * tuck -
-          .18 * back * (tuck + reach) + .09 * brake * reach);
-      foot.target.y += (.085 + sign * .025 + .095 * lead + .065 * back) * tuck;
+        .addScaledVector(rightAxis, sign * (.015 + .16 * lead) * tuck + .135 * drift * reach * receive)
+        .addScaledVector(strideAxis, .11 * lead * tuck - .18 * back * (tuck + reach) + .09 * brake * reach);
+      foot.target.y += (.095 * lead + .065 * back) * tuck;
       if (tuck && w.airDuration) {
         const knee = sign === (lateral < 0 ? -1 : 1) ? 1-exchange : exchange;
         foot.target.y += (.045 + .14*knee) * tuck;
