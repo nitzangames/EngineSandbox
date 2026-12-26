@@ -1391,7 +1391,9 @@ function createGroundedPose(model, mixer,
     // Follow the normal as the panel rotates. Extend the fingers toward
     // the push bar as the last few centimetres of reach leave the palm.
     const push=THREE.MathUtils.smoothstep(stroke,0,.22);
-    const depth=(single ? .206 : .185)+.022*push;
+    // Hold a single leaf's palm off the panel until the hand has swung
+    // flat, so the fingertips do not dip through it on the way in.
+    const depth=(single ? .206+.07*(1-weight) : .185)+.022*push;
     const y=e.y+(a.opening ? 1.08 : 1.03);
     for(let j=0;j<e.count;j++){
       const p=panels[e.first+j],side=j?1:-1;
