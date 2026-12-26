@@ -17,6 +17,8 @@ export function strike(a,w,source,amount,shot) {
   a.sideSpeed+=(side+.23*hand)*power*.75;
   a.turnSpeed+=hand*power*.6;
   a.current.hand=hand;
+  // The springs die before the body lands, so remember where this came from.
+  a.current.fromBack=back;a.current.fromSide=side;
 }
 
 export function stepImpact(a) {
@@ -43,6 +45,7 @@ export function sampleReaction(a,alpha,out) {
   out.lift=p.lift+(q.lift-p.lift)*alpha;
   out.fall=p.fall+(q.fall-p.fall)*alpha;
   out.insetX=q.insetX;out.insetZ=q.insetZ;
+  out.fromBack=q.fromBack;out.fromSide=q.fromSide;out.rising=q.rising;
   out.heading=q.heading;out.retreat=q.retreat;out.hand=q.hand;
   return out;
 }

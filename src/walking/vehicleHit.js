@@ -86,9 +86,10 @@ export function createVehicleHit(){
     const rise=1.25+force*.54;
     r.fall=Math.min(SETTLED,time*(1.15+.32*force));
     if(!fatal && time>rise)r.fall=Math.max(0,SETTLED-(time-rise)*1.35);
+    r.rising=!fatal && time>rise ? 1 : 0;
     time+=STEP;
     if(!r.fall){
-      reset();r.heading=r.retreat=r.fling=r.kick=r.tilt=r.lift=0;
+      reset();r.heading=r.retreat=r.fling=r.kick=r.tilt=r.lift=r.rising=0;
     }
   }
   return {reset,contact,fall,get down(){return time>0;}};
