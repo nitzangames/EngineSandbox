@@ -4,7 +4,7 @@ import { passageHands } from './passageHands.js';
 import { createPassagePose } from './passagePose.js';
 import { PASSAGE } from './passages.js';
 import { CLIMB } from './explorer.js';
-import { balancingAfterJump, SWING, UP, REACH, HANG, LEDGE_JUMP, PRECISION, SHOULDER, HARD } from './traversal.js';
+import { balancingAfterJump, SWING, UP, REACH, HANG, LEDGE_JUMP, PRECISION, SHOULDER, HARD, ROLL } from './traversal.js';
 import { createFallPose } from './combatPose.js';
 import { SETTLED } from './reaction.js';
 import { createParkourPose, impactWeight, landingStride } from './parkourPose.js';
@@ -2182,7 +2182,8 @@ function createGroundedPose(model, mixer,
       carry.frame.tokenSize=0;
     }
     // A hand on a ledge, rail or floor keeps its own solve. Only its elbow fades.
-    armNet(dt, equipment?.draw, !!state.action || state.vaultTime < VAULT_END || !!state.impact);
+    armNet(dt, equipment?.draw, !!state.action || state.vaultTime < VAULT_END || !!state.touchSurface
+      || state.impact === ROLL || state.impact === SHOULDER || state.impact === HARD);
     rememberFeet();
   }
   // The normal gait owns the legs through the approach and retreat. At the
