@@ -157,6 +157,9 @@ const runs={
     [35,59,74,86,106,133,160,198,222,246,261,287,325,364,406,444]],
   vault:['vault',{0:'+Shift +w',72:'Space',130:'-w -Shift'},
     [62,71,73,75,77,79,81,83,85,87,90,93,98,103,116,134]],
+  // Space while still sprinting at the rail, so the vault carries its speed.
+  'vault-run':['vault',{0:'+Shift +w',51:'Space',110:'-w -Shift'},
+    [48,52,54,56,58,60,62,64,66,68,71,74,78,84,90,104]],
   hard:['hard',{0:'+Shift +w',96:'-w -Shift'},
     [44,67,88,105,116,122,126,130,134,138,144,150,156,166,196,223]],
   hang:['hang',{0:'+Shift +w',65:'Space -w -Shift',99:'+d',120:'-d',132:'+a',149:'-a',162:'Space'},
@@ -212,7 +215,7 @@ try {
     await writeFile(out+'/'+name+'.json',JSON.stringify(trace,null,2));
     assert.deepEqual(errors,[]);
     const expected={
-      hard:s=>s.impact===HARD, vault:s=>s.vaultTime<.5, hang:s=>s.action===HANG, swing:s=>s.action===SWING,
+      hard:s=>s.impact===HARD, vault:s=>s.vaultTime<.5, 'vault-run':s=>s.vaultTime<.5 && s.speed>3, hang:s=>s.action===HANG, swing:s=>s.action===SWING,
       crawl:s=>s.passage===CRAWL && s.passageMix===1, duck:s=>s.passage===DUCK && s.passageMix===1,
       rifle:s=>s.equipment.item===MACHINE_GUN && s.equipment.reload && s.equipment.shots,
       cover:s=>s.cover.active>=0 && s.equipment.shots,

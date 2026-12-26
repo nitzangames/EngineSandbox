@@ -289,6 +289,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       foot.ankle.quaternion.slerp(localQ, blend * (1 - tuck));
       foot.toe.quaternion.slerp(foot.restToe, blend);
     }
+    tip(spine, across, -.10 * ease(t, .50, .68) * (1 - ease(t, .76, .96)) * support);
     balanceArm(ease(t, 0, 0.16) * (1 - ease(t, 0.57, 0.90)) * support, ease(t, 0.18, 0.60));
     plantHand(w, reach, 0.24);
   }
@@ -1098,6 +1099,9 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     tip(pelvis, across, .90*fold);
     tip(spine, across, .56*fold + .21*push + .20*dive);
     tip(neck, across, -.72*fold - .12*push);
+    tip(spine, across, -.14*ease(t,.58,.76)*(1-ease(t,.82,.98)));
+    // Both shoulders ride up under the load before the shove.
+    for (let i=0; i<2; i++) clavicle(i, .20*push, .12*push);
     for (let i=0; i<2; i++) {
       const side = i === 0 ? 1 : -1, foot = feet[i];
       const lift = ease(t, .035, .345)*(1-ease(t, i ? .69 : .63, i ? .96 : .91));
@@ -1168,6 +1172,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     tip(neck, forward, -.77*roll);
     tip(neck, across, -.42*load);
 
+    clavicle(1, .20*brace*(1-release), .08*brace*(1-release));
     // The lead foot unfolds past the lip while the other heel stays
     // gathered under the seat. Release each leg back into its run cycle.
     hurdleLeg(w,0,t);
@@ -1228,13 +1233,27 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     tip(spine, across, (lazy ? -.12 : .28) * roll);
     tip(neck, forward, -0.46 * roll);
     tip(neck, across, (lazy ? .23 : -.29) * roll);
+    // The hips go first, the back rounds over the loaded arm, then the
+    // chest opens as the lead leg reaches for the ground.
+    const hipsFirst = ease(t, .03, .20) * (1 - ease(t, .24, .40));
+    const curl = ease(t, .20, .42) * (1 - ease(t, .52, .72));
+    const open = ease(t, .60, .76) * (1 - ease(t, .82, .98));
+    const load = ease(t, .16, .40) * (1 - ease(t, .50, .70));
+    tip(spine, across, -.09 * hipsFirst + .13 * curl - .12 * open);
+    tip(spine, forward, .06 * load);
+    // Look past the rail to the landing.
+    if (head) tip(head, across, .16 * ease(t, .22, .44) * (1 - ease(t, .70, .90)));
+    // The supporting shoulder rides up as it takes the weight.
+    clavicle(1, .22 * load, .10 * load);
+    // Stand tall over the palm at mid vault.
+    model.position.y += .025 * (1 - obliqueness) * ease(t, .36, .46) * (1 - ease(t, .48, .60));
 
     for (let i = 0; i < 2; i++) {
       const foot = feet[i], lead = i === 0;
       // Lift before crossing the near edge. The trailing knee stays folded
       // past the centreline while the lead leg unfolds onto the far side.
       const rise = ease(t, lead ? 0.025 : 0.075, lazy ? (lead ? .26 : .35) : (lead ? .37 : .42));
-      const fall = ease(t, lead ? 0.59 : 0.66, lead ? 0.89 : 0.96);
+      const fall = ease(t, lead ? 0.55 : 0.68, lead ? 0.84 : 0.97);
       const lift = rise * (1 - fall);
       const lateral = (lead ? 0.12 : -0.11) + (lead ? 0.42 : 0.36) * tuck;
       // A lazy vault leads with the near hip and a long, unfolding leg.
@@ -1262,9 +1281,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       }
     }
 
-    // Reach out with the free arm to balance the lower body swinging left.
-    palm.set(w.x, w.groundY + 1.18 + 0.18 * tuck, w.z).addScaledVector(across, 0.49).addScaledVector(forward, 0.26 - 0.46*t);
-    solveArm(0, palm, roll);
+    // The free arm flares wide against the legs and comes through late.
+    const flare = ease(t, .16, .46) * (1 - ease(t, .66, .96));
+    palm.set(w.x, w.groundY + 1.18 + 0.18 * tuck + .08 * flare, w.z).addScaledVector(across, 0.47 + .12 * flare)
+      .addScaledVector(forward, 0.24 - 0.46 * ease(t, .22, .96));
+    solveArm(0, palm, ease(t, 0, 0.34) * (1 - ease(t, 0.64, 0.98)));
     const plant = ease(t, 0.015, 0.34) * (1 - ease(t, 0.59, 0.84));
     plantHand(w, plant);
   }
