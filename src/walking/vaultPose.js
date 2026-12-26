@@ -1426,5 +1426,5 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
   }
   const reachLimit=armReach.map(length=>length*.935);
-  return { pose, arms, reach, reachFree, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, rollArm, rollPalm };
+  return { pose, arms, reach, reachFree, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, orientPalm, rollArm, rollPalm };
 }

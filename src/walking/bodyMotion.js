@@ -19,7 +19,10 @@ const hash = x => {
 
 // Spring channels, each with its natural frequency in Hz and damping ratio.
 export const PELVIS_PITCH = 0, CHEST_PITCH = 1, HEAD_PITCH = 2, PELVIS_ROLL = 3, CHEST_ROLL = 4,
-  HEAD_ROLL = 5, PELVIS_YAW = 6, CHEST_YAW = 7, HEAD_YAW = 8, SHOULDER = 9, ELBOW = 10, CARRY = 11;
+  HEAD_ROLL = 5, PELVIS_YAW = 6, CHEST_YAW = 7, HEAD_YAW = 8, SHOULDER = 9, ELBOW = 10, CARRY = 11,
+  BRAKE = 12, BRAKE_ARM = 13;
+// How far the trunk is thrown back by the hardest stop, from a sprint.
+export const BRAKE_LEAN = 21 * Math.PI / 180;
 const SPRINGS = [
   [3.2, .8], [2.6, .65], [4, 1],
   [3.2, .8], [2.6, .65], [4, 1],
@@ -27,18 +30,21 @@ const SPRINGS = [
   // The elbow chases the shoulder about 0.07 s behind it.
   [2.2, .55], [3.4, .7],
   // Loose enough for the ribs to carry on past upright and rock back once.
-  [2.4, .36]
+  [2.4, .36],
+  // The braking brace rocks forward once as it lets go. The arms arrive late.
+  [2.0, .4], [2.1, .55]
 ];
 // Extra outputs after the spring channels.
 export const ARM_BOOST = SPRINGS.length, OWNERSHIP = ARM_BOOST + 1;
 const OUTPUTS = OWNERSHIP + 1;
 // Filtered inputs and history.
-const VX = 0, VZ = 1, YAW = 2, SPEED = 3, ACCEL = 4, RATE = 5, ENVELOPE = 6, BOOST = 7, OWN = 8, SEEN = 9;
+const VX = 0, VZ = 1, YAW = 2, SPEED = 3, ACCEL = 4, RATE = 5, ENVELOPE = 6, BOOST = 7, OWN = 8, SEEN = 9,
+  ENTRY = 10, BRACE = 11;
 
 export function createBodyMotion() {
   return {
     spring: new Float64Array(SPRINGS.length * 2),
-    history: new Float64Array(10),
+    history: new Float64Array(12),
     out: new Float64Array(OUTPUTS)
   };
 }
@@ -78,7 +84,7 @@ export function stepBodyMotion(m, w, dt, free) {
       rate = clamp(turn / dt, -14, 14);
     }
   } else {
-    h0[SPEED] = w.speed;
+    h0[SPEED] = h0[ENTRY] = w.speed;
     h0[OWN] = free;
   }
   const speed0 = h0[SPEED];
@@ -100,7 +106,8 @@ export function stepBodyMotion(m, w, dt, free) {
     // The run clip is already pitched forward, so it needs less on top.
     let lean = .6 * Math.atan(a / G);
     lean = a > 0 ? Math.min(16 * DEG, lean) * (1 - .35 * smooth(speed, 2, RUN_SPEED))
-      : Math.max(-12 * DEG, lean) * (.3 + .7 * stride);
+      // A straight stop braces instead, further down.
+      : Math.max(-12 * DEG, lean) * (.3 + .7 * stride) * (1 - h0[BRACE]);
     const sprint = 5 * DEG * smooth(speed, CAPTURE_SPEED, RUN_SPEED) * Math.max(0, forward);
     const hips = lean < 0 ? lean + sprint : Math.max(lean, sprint);
     spring(s, PELVIS_PITCH, hips, h);
@@ -119,6 +126,22 @@ export function stepBodyMotion(m, w, dt, free) {
     spring(s, ELBOW, s[SHOULDER*2], h);
     spring(s, CARRY, 0, h);
     spring(s, HEAD_PITCH, s[CHEST_PITCH*2], h);
+
+    // Weight thrown back against a hard stop, sized by the speed it began
+    // at: a sprint in full, a jog half, a walk a fifth. A gentle slow-down
+    // shows nothing, and cuts and reversals have a lean of their own.
+    const braking = smooth(-a, 2, 6.5);
+    h0[ENTRY] = braking ? Math.max(speed, h0[ENTRY]) : h0[ENTRY] + (speed - h0[ENTRY]) * (1 - Math.exp(-6 * h));
+    const e = h0[ENTRY];
+    const size = .3 * smooth(e, .4, 1.2) + .36 * smooth(e, 1.6, 2.7) + .34 * smooth(e, 3, 5.4);
+    const straight = w.cutFoot ? 0 : smooth(forward, .2, .8) * (1 - smooth(Math.abs(w.lateral ?? 0), .2, .5))
+      * (1 - smooth(Math.abs(h0[RATE]), .6, 2.4));
+    // Ease the onset, while the run clip's own forward lean is still fading,
+    // but let go at once so the ribs can rock forward.
+    const brace = size * braking * straight;
+    h0[BRACE] += (brace - h0[BRACE]) * (1 - Math.exp(-(brace > h0[BRACE] ? 2.6 : 24) * h));
+    spring(s, BRAKE, BRAKE_LEAN * h0[BRACE], h);
+    spring(s, BRAKE_ARM, s[BRAKE*2], h);
 
     // Bank with the centripetal pull. A planted reversal has its own lean.
     // A walker is turned far faster than a person walks a corner, so the
@@ -179,10 +202,11 @@ export function stepIdle(s, clock, dt, calm, sprinting, offset = 0) {
     s[SWITCH] += 5 + 1.6 * hash(s[HOLD] + offset * 3);
   }
   const from = s[HOLD] % 2 ? -1 : 1, t = clock - s[SWITCH];
-  const u = clamp(t, 0, 1);
+  const u = clamp(t / 1.15, 0, 1);
   // A fresh actor stands square, then sinks onto one leg.
   const settle = clock - s[START] - .2;
-  s[IDLE_SHIFT] = (from - 2 * from * smoother(u)) * smoother(clamp(settle / 1.4, 0, 1));
+  // A flatter curve than the ribs', so a wide shift never hurries the arms.
+  s[IDLE_SHIFT] = (from - 2 * from * u * u * (3 - 2 * u)) * smoother(clamp(settle / 1.4, 0, 1));
   s[IDLE_DIP] = Math.sin(Math.PI * u) ** 2;
   // The ribs follow the hips late and more slowly.
   s[IDLE_CHEST] = (from - 2 * from * smoother(clamp((t - .1) / 2.3, 0, 1)))

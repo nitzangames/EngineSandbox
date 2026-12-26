@@ -119,3 +119,34 @@ test('input fades a fidget out within 0.15 seconds', () => {
   for (let i = 0; i < 9; i++) body.stepIdle(idle, clock += STEP, STEP, false, false);
   assert.ok(idle[body.IDLE_FIDGET] < 0 || idle[body.IDLE_FIDGET_WEIGHT] < 1e-9);
 });
+
+test('a hard stop throws the weight back by the speed it began at; an easy one does not', () => {
+  // Peak of the braking channel after the stick is let go.
+  const peak = (states) => {
+    const motion = body.createBodyMotion();
+    let most = 0;
+    for (const state of states) {
+      body.stepBodyMotion(motion, state, STEP, 1);
+      most = Math.max(most, motion.out[body.BRAKE]);
+    }
+    return most / DEG;
+  };
+  const stop = pace => {
+    const w = createWalker(0), states = [];
+    for (let i = 0; i < 330; i++) {
+      run(w, 0, i >= 30 && i < 210 ? 1 : 0, pace);
+      states.push({ ...w });
+    }
+    return peak(states);
+  };
+  const sprint = stop('run'), jog = stop('jog'), walk = stop('walk');
+  assert.ok(sprint > 10 && sprint < 19, 'sprint ' + sprint);
+  assert.ok(jog > .35 * sprint && jog < .65 * sprint, 'jog ' + jog);
+  assert.ok(walk < .25 * sprint, 'walk ' + walk);
+  // Coasting down from the same sprint at 1.5 m/s2.
+  const gentle = Array.from({ length: 240 }, (_, i) => {
+    const speed = Math.max(0, 5.5 - 1.5 * Math.max(0, i - 30) * STEP);
+    return { ...createWalker(0), speed, vx: 0, vz: speed, yaw: 0 };
+  });
+  assert.ok(peak(gentle) < .1, 'gentle ' + peak(gentle));
+});

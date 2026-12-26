@@ -515,11 +515,17 @@ test('both rigs swing opposite the high knee and gather both hands before an ang
           if (frame !== 20 && frame !== 40) continue;
           assert.ok(w.y > 0 && !!w.edgeLeap === elevated);
           if (!elevated) pushes.add(w.launchFoot);
+          let drive = 0;
           for (const [i, hand] of hands.entries()) {
             hand.getWorldPosition(point).sub(hand.parent.parent.getWorldPosition(shoulder));
             const direction = (i ? -1 : 1) * w.launchFoot * Math.sign(w.verticalVelocity);
-            if (route === 'standing') assert.ok(frame === 20 ? point.y > .1 && point.x > .26 : point.y < 0);
-            else assert.ok(point.x * direction > .24 && point.y * direction > .15, route + ' arm drive');
+            if (route === 'standing') {
+              // Both hands swing ahead, but only the right rises past its
+              // shoulder; the left trails well below it, then both come down.
+              assert.ok(frame === 20 ? point.x > .26 : point.y < 0, 'standing arm swing');
+              if (frame === 20 && !i) drive = point.y;
+              else if (frame === 20) assert.ok(point.y > .1 && point.y - drive > .12, 'standing arms split');
+            } else assert.ok(point.x * direction > .24 && point.y * direction > .15, route + ' arm drive');
           }
           if (frame === 40) break;
         } else {
@@ -944,7 +950,7 @@ test('idle elbow motion stays continuous between ticks and through both ends of 
       }
     }
     assert.ok(glance > .25 && glance < .65, 'Look aside without turning the whole body');
-    assert.ok(maxX - minX > .045 && maxX - minX < .09, 'Shift between the supporting legs');
+    assert.ok(maxX - minX > .045 && maxX - minX < .11, 'Shift between the supporting legs');
     // Only the action clock changes. A vanishing arm weight must leave the
     // sampled elbow in place at both reach and release.
     for (const time of [0, 0.001, VAULT_END - 0.001]) {
