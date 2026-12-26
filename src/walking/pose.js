@@ -697,7 +697,7 @@ function createGroundedPose(model, mixer,
     rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
     strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
     // The arms are heavier: they open and close a beat behind the trunk.
-    const spread = smooth(cutAge, 0, .2) * (1 - smooth(cutAge, cutRun ? .32 : .26, cutRun ? .56 : .46)) * size * (1 - held);
+    const spread = smooth(cutAge, 0, .2) * (1 - smooth(cutAge, cutRun ? .24 : .2, cutRun ? .56 : .46)) * size * (1 - held);
     for (let i = 0; i < 2 && spread; i++) {
       const side = i ? -1 : 1, high = side !== cutSide;
       upperArms[i].quaternion.slerp(restArms[i], .7 * spread);
