@@ -9,7 +9,7 @@ import { runnerFile } from '../src/walking/runner.js';
 import { createWalkerPose, createDummyPose } from '../src/walking/pose.js';
 import { createWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { courseParts } from '../src/walking/course.js';
-import { groundAt, studioGround } from '../src/walking/ground.js';
+import { groundAt, studioGround, tallPlatform } from '../src/walking/ground.js';
 import { createCover, moveInCover } from '../src/walking/cover.js';
 import { createEquipment, equipmentInput, stepEquipment } from '../src/walking/equipment.js';
 import { duelDecks, duelParts, yardX } from '../src/walking/rivalYard.js';
@@ -208,4 +208,30 @@ test('jumping out of low cover eases out of the crouched stance', () => {
     for (const delay of [0, 1, 2, 4])
       hold(rig + ' back and jump +' + delay, coverJump(actor, names, x, false, delay), { hips: .15, head: .15, footL: .24, footR: .2 });
   }
+});
+
+// Run off the side of the tall platform, with a jump pressed `lead` ticks from
+// the edge. The clip is then entered past its crouch.
+function edgeJump(actor, names, pace, lead) {
+  const start = () => Object.assign(createWalker(Math.PI / 2),
+    { x: tallPlatform.x, z: (tallPlatform.front + tallPlatform.back) / 2, groundY: tallPlatform.frontY });
+  const step = (w, jump) => stepWalker(w, 1, 0, STEP, pace, jump, undefined, false, [], studioGround,
+    false, false, jump, 'adventure');
+  let w = start(), edge = 0;
+  while (!w.y) { step(w, false); edge++; }
+  w = start();
+  actor.releaseContacts();
+  const joints = meter(actor, names);
+  for (let tick = 0; tick < edge + 12; tick++) {
+    step(w, tick === edge - 1 + lead);
+    actor.pose(w, STEP, studioGround);
+    joints.step(w, tick >= edge - 1);
+  }
+  return joints.worst;
+}
+
+test('a jump off a ledge eases into flight', () => {
+  for (const [rig, actor, names] of rigs) for (const pace of ['walk', 'jog', 'run'])
+    hold(rig + ' ' + pace + ' off the ledge', sweep(i => edgeJump(actor, names, pace, i - 1), 3),
+      { footL: .22, footR: .22, handL: .2, handR: .2 });
 });

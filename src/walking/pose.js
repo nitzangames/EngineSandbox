@@ -2024,11 +2024,15 @@ function createGroundedPose(model, mixer,
     }
     lastVaultTime = state.vaultTime;
     lastFeet = state.groundY + state.y;
-    // A jump clip started over, a jump out of a slide or off low cover, or a
-    // landing dropped early. Hands and shoes on a ledge or a roll keep their solve.
+    // A jump clip started over or entered past its load, a jump out of a slide
+    // or off low cover, or a landing dropped early. Hands and shoes on a ledge or
+    // a roll keep their solve.
     const free = !state.action && state.vaultTime === VAULT_END && !state.impact && !climb;
     const again = state.jumpTime < lastJumpTime - .05 && (lastJumpTime < JUMP_END || state.slide > 0);
-    const cut = shownPose && free && (again || (braced && state.jumpTime < JUMP_END) ||
+    // Running off a ledge, or jumping just past it, has no crouch to ease in.
+    const late = state.jumpTime >= JUMP_LOAD - 1e-6 && state.jumpTime < JUMP_END &&
+      (lastJumpTime === JUMP_END || lastJumpTime < JUMP_LOAD - .1);
+    const cut = shownPose && free && (again || late || (braced && state.jumpTime < JUMP_END) ||
       (state.jumpTime === JUMP_END && lastJumpTime < JUMP_END - .1));
     lastJumpTime = state.jumpTime;
     // Only a tick that reaches the cover stance sets this again.
