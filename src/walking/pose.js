@@ -424,7 +424,7 @@ function createGroundedPose(model, mixer,
     // Which way we are going, eased so a change of mind never pops.
     if (crouch !== crouchLast) crouchRise += (Number(crouch < crouchLast) - crouchRise) * (1 - Math.exp(-10 * dt));
     // Carry a degree or so past upright, then settle.
-    if (crouchLast > 0 && !crouch && crouchRise > .5 && !w.slide && !w.action) overshootRate = -.72;
+    if (crouchLast > 0 && !crouch && crouchRise > .5 && !w.slide && !w.action) overshootRate = -1.2;
     crouchLast = crouch;
     if (overshoot || overshootRate) {
       const omega = 15, damping = .5, ring = omega * Math.sqrt(1 - damping * damping);
