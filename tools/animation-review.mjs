@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { HANG, HARD, SWING } from '../src/walking/traversal.js';
 import { CRAWL, DUCK } from '../src/walking/passages.js';
 import { MACHINE_GUN } from '../src/walking/equipment.js';
+import { CLIMB } from '../src/walking/explorer.js';
+import { WINDOW_VAULT } from '../src/walking/vault.js';
 
 const base=process.env.SANDBOX_URL || 'http://127.0.0.1:5190/';
 const out=process.env.SHOTS || 'artifacts/animation-review';
@@ -170,6 +172,15 @@ const runs={
     [23,32,38,45,54,64,68,81,90,105,119,165,191,205,229,255]],
   cover:['rival',{0:'e',119:'+a',150:'-a',170:'+fire',171:'-fire',222:'+aim',248:'-aim'},
     [29,65,101,122,147,168,173,175,177,180,189,201,219,237,250,265]],
+  // The walked safety vault, the sill dive and the free climb to its summit.
+  'vault-safety':['safety',{0:'+Alt +w',216:'Space',300:'-w -Alt'},
+    [218,222,226,230,234,238,242,246,250,254,258,262,266,270,276,290]],
+  'vault-window':['heights&window=1',{0:'+Shift +w',51:'Space',130:'-w -Shift'},
+    [48,54,58,62,66,70,74,78,82,86,90,94,98,104,112,124]],
+  climb:['climbing&wall=compact',{30:'+w',90:'-w',92:'Space',125:'+w',157:'+Space',560:'-w -Space'},
+    [166,182,194,206,222,238,258,276,300,330,358,366,374,382,398,414]],
+  'climb-top':['climbing&wall=compact',{30:'+w',90:'-w',92:'Space',125:'+w',157:'+Space',600:'-w -Space'},
+    [446,462,478,492,504,514,520,526,532,538,544,550,556,564,574,590]],
   // Body dynamics: a tapped step, a sprint stop and a right angle at speed.
   starts:['footwork',{8:'+w',34:'-w',72:'+Shift +w',130:'-w -Shift',184:'+Shift +w',226:'-w +d',262:'-d -Shift'},
     [14,26,40,48,80,92,132,138,144,150,158,168,230,234,240,250]],
@@ -242,7 +253,9 @@ try {
       downhill:s=>s.passageBrake>.3, carve:s=>s.x>1.8 && s.passageBrake>.3, jump:s=>s.y>.2, doors:s=>s.doors[0]>.9,
       reverse:s=>s.doors[0]>.3, cars:s=>s.cars.stage==='drive',
       airplane:s=>s.flight.pilot===0, helicopter:s=>s.flight.pilot===1,
-      bailout:s=>s.flight.bailed && s.flight.parachute.fill>.5
+      bailout:s=>s.flight.bailed && s.flight.parachute.fill>.5,
+      'vault-safety':s=>s.safety && s.vaultTime<.5, 'vault-window':s=>s.vaultStyle===WINDOW_VAULT && s.vaultTime<.5,
+      climb:s=>s.action===CLIMB, 'climb-top':s=>s.groundY>5.4
     };
     if(expected[name])assert.ok(trace.some(expected[name]),'Did not reach '+name);
     console.log(name,trace.length,'frames');
