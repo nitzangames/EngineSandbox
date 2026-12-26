@@ -727,7 +727,8 @@ function createGroundedPose(model, mixer,
   let slideIn = 0, slideOut = 0, slideLift = 0, slideGrab = 0, sliding = false, catching = false;
   // Seconds the controller takes to stand back up from a slide.
   const SLIDE_STAND = .36;
-  const bell = (t, a, b, c, d) => THREE.MathUtils.smoothstep(t, a, b) * (1 - THREE.MathUtils.smoothstep(t, c, d));
+  // A part's own clock while dropping in or climbing out, else the slide's.
+  const staged = (slide, drop, rise) => slide + slideIn * (drop - slide) + slideOut * (rise - slide);
 
   function slidePose(state, slide, surfaces, dt) {
     const { yaw } = state;
@@ -745,16 +746,15 @@ function createGroundedPose(model, mixer,
     slideIn += (Number(ground && state.slideRemaining > 0) - slideIn) * ease;
     slideOut += (Number(ground && !state.slideRemaining && !state.slideJump && state.jumpTime === JUMP_END) - slideOut) * ease;
     sliding = true;
-    const part = (drop, rise) => slide + slideIn * (drop - slide) + slideOut * (rise - slide);
     // Staying low under a beam, there is no run to come back to.
     const run = 1 - smooth(state.crouch - s, 0, .1);
-    const hips = part(smooth(s, 0, .95), slide), sit = part(smooth(s, 0, .8), slide);
-    const lean = part(smooth(s, .3, 1), slide);
-    const lead = part(smooth(s, .15, .8), smooth(s, .3, 1)), plant = part(smooth(s, 0, .55), slide);
-    const free = part(smooth(s, .05, .6), slide);
+    const hips = staged(slide, smooth(s, 0, .95), slide), sit = staged(slide, smooth(s, 0, .8), slide);
+    const lean = staged(slide, smooth(s, .3, 1), slide);
+    const lead = staged(slide, smooth(s, .15, .8), smooth(s, .3, 1)), plant = staged(slide, smooth(s, 0, .55), slide);
+    const free = staged(slide, smooth(s, .05, .6), slide);
     // The palm leaves the floor before the hips rise.
-    const palm = part(smooth(s, .1, 1), smooth(s, .25, 1));
-    const lay = part(smooth(s, .1, 1), slide);
+    const palm = staged(slide, smooth(s, .1, 1), smooth(s, .25, 1));
+    const lay = staged(slide, smooth(s, .1, 1), slide);
     // Entry: the chest stays over the plant leg, the lead shoe whips out and
     // the outside arm flies up.
     const forward = slideIn * bell(s, 0, .3, .4, .8), kick = slideIn * bell(s, .2, .45, .55, .9);
