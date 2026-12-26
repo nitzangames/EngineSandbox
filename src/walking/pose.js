@@ -758,7 +758,8 @@ function createGroundedPose(model, mixer,
     const free = staged(slide, smooth(s, .05, .6), slide);
     // The palm leaves the floor before the hips rise.
     const palm = staged(slide, smooth(s, .1, 1), smooth(s, .55, 1));
-    const lay = staged(slide, smooth(s, .1, 1), slide);
+    // Let the palm go at a nearly even rate on the way out, so the arm never whips.
+    const lay = staged(slide, smooth(s, .1, 1), Math.pow(s, .9));
     // Entry: the chest stays over the plant leg, the lead shoe whips out and
     // the outside arm flies up.
     const forward = slideIn * bell(s, 0, .3, .4, .8), kick = slideIn * bell(s, .2, .45, .55, .9);
@@ -785,6 +786,8 @@ function createGroundedPose(model, mixer,
     tipAround(neck, rightAxis, 0.34 * lean + 1.6 * back - .24 * forward - .32 * drive - .16*push);
     tipAround(head, rightAxis, 0.14 * lean + .6 * back - .12 * forward - .2 * drive);
     tipAround(upperArms[0], slideForward, 0.46 * slide);
+    // The near arm stays back as the chest drives, or the hand is flung with it.
+    tipAround(upperArms[0], rightAxis, -drive);
     tipAround(upperArms[0], rightAxis, ((hasBootSoles ? 1.76 : 1.16) - 0.30 * settle) * slide);
     tipAround(hands[0], rightAxis, 0.53 * slide);
     tipAround(upperArms[1], slideForward, -0.42 * free - .3 * fly + .04 * held * Math.sin(3.1 * t));
