@@ -149,13 +149,13 @@ export function footImpact(since) {
 // Standing clock: which leg carries the weight, breathing, and fidgets.
 export const IDLE_SHIFT = 0, IDLE_CHEST = 1, IDLE_DIP = 2, IDLE_BREATH = 3, IDLE_FIDGET = 4,
   IDLE_FIDGET_TIME = 5, IDLE_FIDGET_WEIGHT = 6, IDLE_FIDGET_SIDE = 7;
-const PHASE = 8, EFFORT = 9, HOLD = 10, SWITCH = 11, CALM = 12, NEXT = 13, COUNT = 14;
+const PHASE = 8, EFFORT = 9, HOLD = 10, SWITCH = 11, CALM = 12, NEXT = 13, COUNT = 14, START = 15;
 export const NECK_STRETCH = 0, SHOULDER_ROLL = 1, WRIST_CHECK = 2, LOOK_BACK = 3, SHAKE_HAND = 4;
 export const FIDGET_TIME = [2.8, 1.8, 2.8, 2.6, 1.8];
 const ROUND = [NECK_STRETCH, WRIST_CHECK, LOOK_BACK, SHOULDER_ROLL, SHAKE_HAND];
 
 export function createIdle() {
-  const s = new Float64Array(15);
+  const s = new Float64Array(16);
   resetIdle(s);
   return s;
 }
@@ -169,6 +169,7 @@ export function resetIdle(s) {
 // only while standing unarmed with no input of any kind.
 export function stepIdle(s, clock, dt, calm, sprinting, offset = 0) {
   if (!s[SWITCH]) {
+    s[START] = clock;
     s[SWITCH] = clock + 3.8 + 1.4 * hash(offset);
     s[NEXT] = 8 + hash(offset + 1);
   }
@@ -179,10 +180,13 @@ export function stepIdle(s, clock, dt, calm, sprinting, offset = 0) {
   }
   const from = s[HOLD] % 2 ? -1 : 1, t = clock - s[SWITCH];
   const u = clamp(t, 0, 1);
-  s[IDLE_SHIFT] = from - 2 * from * smoother(u);
+  // A fresh actor stands square, then sinks onto one leg.
+  const settle = clock - s[START] - .2;
+  s[IDLE_SHIFT] = (from - 2 * from * smoother(u)) * smoother(clamp(settle / 1.4, 0, 1));
   s[IDLE_DIP] = Math.sin(Math.PI * u) ** 2;
   // The ribs follow the hips late and more slowly.
-  s[IDLE_CHEST] = from - 2 * from * smoother(clamp((t - .1) / 2.3, 0, 1));
+  s[IDLE_CHEST] = (from - 2 * from * smoother(clamp((t - .1) / 2.3, 0, 1)))
+    * smoother(clamp((settle - .2) / 2, 0, 1));
 
   // Breathe faster after a sprint, settling over the next seven seconds.
   s[EFFORT] = sprinting ? Math.min(1, s[EFFORT] + dt / 1.5) : Math.max(0, s[EFFORT] - dt / 7);
