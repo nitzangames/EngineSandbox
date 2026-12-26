@@ -168,6 +168,9 @@ const runs={
     [58,71,78,83,89,96,104,116,126,143,162,181,197,204,215,239]],
   rifle:['equipment',{0:'e',18:'2',48:'+aim',65:'+fire',69:'-fire',79:'r',186:'v',213:'-aim +Shift +w',250:'-w -Shift'},
     [23,32,38,45,54,64,68,81,90,105,119,165,191,205,229,255]],
+  // Weapon ready, sidestepping and backing up without aiming.
+  ready:['equipment',{0:'e',18:'2',60:'+a',100:'-a +d',140:'-d +s',180:'-s'},
+    [52,68,74,80,86,92,108,114,120,126,132,148,154,160,166,200]],
   cover:['rival',{0:'e',119:'+a',150:'-a',170:'+fire',171:'-fire',222:'+aim',248:'-aim'},
     [29,65,101,122,147,168,173,175,177,180,189,201,219,237,250,265]],
   // Body dynamics: a tapped step, a sprint stop and a right angle at speed.
@@ -238,6 +241,7 @@ try {
       hard:s=>s.impact===HARD, vault:s=>s.vaultTime<.5, 'vault-run':s=>s.vaultTime<.5 && s.speed>3, hang:s=>s.action===HANG, swing:s=>s.action===SWING,
       crawl:s=>s.passage===CRAWL && s.passageMix===1, duck:s=>s.passage===DUCK && s.passageMix===1,
       rifle:s=>s.equipment.item===MACHINE_GUN && s.equipment.reload && s.equipment.shots,
+      ready:s=>s.guard===1 && s.speed>.9,
       cover:s=>s.cover.active>=0 && s.equipment.shots,
       walk:s=>s.z<10.2, jog:s=>s.jog>.8, sprint:s=>s.run>.8, stops:s=>s.run>.8, cut:s=>s.run>.8,
       starts:s=>s.run>.8, turns:s=>s.run>.8, strafe:s=>s.x> -41, crouch:s=>s.crouch===1, slide:s=>s.slide===1,

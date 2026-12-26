@@ -1389,8 +1389,11 @@ function createGroundedPose(model, mixer,
     // Transfer weight after measuring the animated feet, before solving the
     // knees. Keep the brake foot out in front while the hips sit back.
     const shift = state.rightLift - state.leftLift;
+    // The ready stance sits low while standing. Stepping out rises to full height;
+    // the long strides of a jog stay lower, or a reaching knee locks and drops the hips.
+    const rise = THREE.MathUtils.smoothstep(state.weight,0,1) * (1 - .4*THREE.MathUtils.smoothstep(state.speed,1.4,2.4));
     // A crouch already sits under the load, and its hips stay level.
-    const compress = .063 * state.load * (1 - .8 * crouch * lowLegs) + .032 * Math.abs(shift) + .052*state.guard + .069*plant;
+    const compress = .063 * state.load * (1 - .8 * crouch * lowLegs) + .032 * Math.abs(shift) + .052*state.guard*(1 - rise) + .069*plant;
     pelvis.position.x += .033 * state.lateral + .038 * shift + .036*plant*state.cutFoot;
     pelvis.position.y -= compress;
     pelvis.position.z += .047 * state.drive;
