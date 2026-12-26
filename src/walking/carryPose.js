@@ -81,7 +81,8 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
   const detailed=!!arms.palms[0].fingers.length;
   const frame = {position,rotation,sockets,visibility:0,scale:1,
     token:new THREE.Vector3(),tokenRotation:new THREE.Quaternion(),tokenSize:0};
-  const armTarget=new THREE.Vector3(), pocket=new THREE.Vector3();
+  const armTarget=new THREE.Vector3(), pocket=new THREE.Vector3(), via=new THREE.Vector3();
+  const sweptArc=new THREE.Quaternion(), sweptStep=new THREE.Quaternion(), heading=new THREE.Vector3();
   const wristFrame=new THREE.Quaternion(), wristTurn=new THREE.Quaternion();
   const blindGrip=new THREE.Vector3(), blindRotation=new THREE.Quaternion(), tucked=new THREE.Quaternion();
   const arcRotation=new THREE.Quaternion(), holster=new THREE.Quaternion(), localZ=new THREE.Vector3(0,0,1);
@@ -143,6 +144,11 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     tip(neck,aside,-clamp(p,-.24,.24)*amount);
     tip(neck,ahead,clamp(r,-.2,.2)*amount);
     tip(neck,up,clamp(y,-.22,.22)*amount);
+  }
+  // Turn one unit direction part of the way to another, over the sphere.
+  function swingTo(out,from,to,t){
+    sweptArc.setFromUnitVectors(from,to);
+    return out.copy(heading.copy(from).applyQuaternion(sweptStep.identity().slerp(sweptArc,t)));
   }
   // The long grip rests facing up at the small of the back. Reach
   // first, then carry the butt around the elbow before lifting it.
@@ -572,10 +578,18 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         const far=Math.max(0,sign*wallSide);
         armTarget.set(sign*(.35-.21*far),.988+.165*far,.025-coverGap).applyAxisAngle(up,a.wallYaw);
         armTarget.x+=w.x;armTarget.z+=w.z;
-        target.lerp(armTarget,brace);
-        // Get to the wall before crossing the chest on the far side.
-        const cross=4*brace*(1-brace)*Math.max(0,-sign*wallSide);
-        target.addScaledVector(v.set(0,-.167,-.345*(1-brace)).applyAxisAngle(up,a.wallYaw),cross);
+        // Swing round in front of the shoulder, clear of the wall. A straight
+        // line to the contact runs through the joint and spins the arm over.
+        armTarget.sub(shoulder[i]);target.sub(shoulder[i]);
+        const from=Math.max(target.length(),.001), to=Math.max(armTarget.length(),.001);
+        via.set(0,0,0).addScaledVector(right,sign*.7).addScaledVector(forward,1);
+        via.y=-.3;via.normalize();
+        via.x+=2*Math.sin(a.wallYaw);via.z+=2*Math.cos(a.wallYaw);via.normalize();
+        target.divideScalar(from);armTarget.divideScalar(to);
+        swingTo(armTarget,via,armTarget,brace);
+        swingTo(target,target,via,brace);
+        swingTo(target,target,armTarget,brace);
+        target.setLength(lerp(from,to,brace*brace)-.3*brace*(1-brace)).add(shoulder[i]);
         goal.subVectors(target,shoulder[i]).clampLength(.12,arms.reachLimit[i]);
         target.copy(shoulder[i]).add(goal);
       }
