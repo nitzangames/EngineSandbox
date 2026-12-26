@@ -150,7 +150,8 @@ export function createEntryRig(source,bodies){
       const wheel=vec(-f.seatX+Math.cos(angle)*sign*wheelRadius,
         spec.deck+grip.y+rim*Math.cos(wheelRake),f.wheelZ+grip.z-rim*Math.sin(wheelRake));
       // The rear door frame, and the inboard edge of the seat.
-      const frame=vec(s*(half-.13),spec.deck+.25,f.back+.02);
+      // Leaving, the hand stays low so it never crowds the ducked head.
+      const frame=vec(s*(half-.13),spec.deck+(out?.1:.25),f.back+.02);
       const cushion=vec(s*(f.seatX-.24),f.seatY+.1,f.seatZ-.06);
       if(outer){
         // Follow the moving latch during the pull. Release as it swings
