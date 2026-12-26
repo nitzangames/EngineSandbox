@@ -111,3 +111,34 @@ test('a leap caught out of a crouch turns the arms round the outside of the lip'
     assert.ok(caught>4,name+' only caught '+caught);
   }
 });
+
+test('swapping weapons on the move does not whip the wrists over',()=>{
+  const {actor}=actors[0];
+  const hands=['hand_L','hand_R'].map(n=>actor.model.getObjectByName(n));
+  // Largest one-tick hand turn from the tick the new slot is picked.
+  const swap=(pace,from,to,at)=>{
+    actor.releaseContacts();
+    const w=createWalker(0),kit=createEquipment(false,true),input=equipmentInput(),measure=turns(hands);
+    let worst=0;
+    for(let i=0;i<at+55;i++){
+      input.slot=i===1?from:i===at?to:0;
+      stepWalker(w,0,1,STEP,pace,false,0,false,[],[],false,false,false,'combat');
+      stepEquipment(kit,w,input,STEP,[],[]);
+      actor.pose(w,STEP,[],kit.carry);
+      const step=measure(w);
+      if(i>=at)worst=Math.max(worst,step);
+    }
+    return worst;
+  };
+  // Main turns a hand past 1.5 rad in 16 of these 80 at a run, none at a jog.
+  for(const [pace,allowed] of [['jog',0],['run',16]]){
+    let whipped=0;
+    for(let from=1;from<=5;from++)for(let to=1;to<=5;to++)if(from!==to)for(const at of [130,137,144,151])
+      if(swap(pace,from,to,at)>1.5)whipped++;
+    assert.ok(whipped<=allowed,pace+': '+whipped+' swaps whip a wrist');
+  }
+  for(let at=110;at<150;at+=3){
+    const worst=swap('run',2,3,at);
+    assert.ok(worst<2,'run swap 2 to 3 at '+at+' turns a hand '+worst.toFixed(2));
+  }
+});

@@ -251,9 +251,10 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     const run=a.sprint*(1-focus)*(1-load);
     const wave=Math.sin(phase-.3)*move, bob=Math.cos(2*phase-.7)*move;
     const breath=Math.sin(2.15*a.time+.24*Math.sin(1.07*a.time))*(1-a.motion);
-    // Jogging and sprinting take the gun across the chest.
+    // Jogging and sprinting take the gun across the chest. A swap finishes
+    // first: that wide turn on top of the holster path whips the wrists over.
     const travel=ease(Math.max(w.jog,w.run),.15,.85)*a.ready*(1-level)*(1-load)
-      *(1-ease(a.brace+a.dash,0,1))*(1-ease(a.blind,0,1))*weight;
+      *(1-ease(a.brace+a.dash,0,1))*(1-ease(a.blind,0,1))*weight*ease(a.draw,.3,.8);
     const port=tube ? 0 : travel;
     const pitch=a.pitch*Math.max(raise,level*(1-load));
     const since=a.time-arrived;
@@ -697,5 +698,5 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       for(let i=0;i<digits.length;i++)gripPose[i].copy(digits[i].quaternion);
     }
   }
-  return {frame,solve,reset:()=>{carried=releasing=false;clock=arrived=NaN;lastDraw=0;}};
+  return {frame,solve,reset:()=>{grip.forEach(g=>g.reset());carried=releasing=false;clock=arrived=NaN;lastDraw=0;}};
 }
