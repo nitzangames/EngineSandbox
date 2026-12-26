@@ -160,35 +160,40 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     const dir=w.passageDir, length=.76;
     const cycle=(s.front-w.z)*dir/length;
     const rock=Math.sin(TAU*cycle)*motion;
-    const roll=Math.sin(TAU*(cycle-.13))*motion;
     axis.set(-dir,0,0);
     forward.set(0,0,-dir);
     startStep(w);
-    // Positive while the left palm carries, as the right one reaches.
-    const bend=(lift(phase(cycle+1.03))-lift(phase(cycle+.53)))*motion;
-    // Move the shoulder over its planted palm before lifting the opposite
-    // knee. At rest share the load across both hands and both knees.
+    // Positive while the left palm and right knee carry, a little ahead
+    // of the other pair lifting. Both waves build once the knees are down.
+    const settled=motion*m*smooth(.1,.6,w.actionTime);
+    const load=-Math.sin(TAU*(cycle+.04))*settled;
+    // The shoulders give as each palm takes the weight, then push back up.
+    const landed=phase(2*(cycle+.035));
+    const give=pulse(landed,0,.17,.17,.62)*settled;
+    // Hips out over the loaded knee, chest over the loaded arm. At rest
+    // share the load across both hands and both knees.
     pelvis.getWorldPosition(point);
     model.position.y+=(w.groundY+.486+.016*rock*rock+.006*breath-point.y)*m;
-    model.position.z+=(w.z+(.168+.011*roll+.016*shift)*dir-point.z)*m;
-    model.position.x+=dir*(.035*rock+.013*shift)*m;
-    tip(pelvis,axis,(1.12+.025*roll+.024*(1-motion))*m);
-    // The loaded side's hip and shoulder draw together.
-    tip(pelvis,vertical,-.055*bend*m);
-    tip(pelvis,forward,-.22*rock*m);
-    tip(spine,forward,.16*rock*m);
-    tip(chest,axis,(.08+.023*breath)*m);
-    tip(spine,vertical,(.079*rock+.04*shift+.085*bend)*m);
+    model.position.z+=(w.z+(.168-.011*load+.016*shift)*dir-point.z)*m;
+    model.position.x+=dir*(.05*load+.013*shift)*m;
+    tip(pelvis,axis,(1.12+.024*(1-motion))*m);
+    // The hips swing one way and the ribs the other: an S from above.
+    tip(pelvis,vertical,.02*load*m);
+    tip(pelvis,forward,.17*load*m);
+    tip(spine,forward,-.17*load*m);
+    tip(chest,axis,(.08+.023*breath+.1*give)*m);
+    tip(spine,vertical,(.15*load+.04*shift)*m);
+    // The planted shoulder blade stands up as the ribs sag past it.
     for(let i=0;i<2;i++) {
-      const side=i?-1:1, load=Math.max(0,side*bend);
-      tip(collars[i],forward,side*.17*load*m);
+      const side=i?-1:1;
+      tip(collars[i],forward,side*.32*Math.max(0,side*load)*m);
     }
-    tip(chest,forward,(-.085*roll+.04*shift)*m);
-    tip(neck,axis,(-.64-.048*breath)*m);
-    tip(head,axis,(-.23+.036*rock+.12*glance)*m);
-    tip(neck,vertical,(glance-.054*rock)*m);
-    // A small look toward the hand that is about to land.
-    tip(head,vertical,-.09*bend*m);
+    tip(chest,forward,(-.11*load+.04*shift)*m);
+    tip(neck,axis,(-.64-.048*breath-.05*give)*m);
+    tip(head,axis,(-.23+.12*glance)*m);
+    // Keep looking ahead, with a small swing toward the reaching side.
+    tip(neck,vertical,(glance-.13*load)*m);
+    tip(head,vertical,-.07*load*m);
     // Settle onto the supporting knee. As a knee recovers, tilt that
     // side of the pelvis up and let the opposite thigh carry the weight.
     let lower=Infinity;
@@ -196,7 +201,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       const f=legs[i], sign=i?-1:1;
       const t=phase(cycle+.5*i), up=lift(t)*motion;
       const target=kneeTargets[i].set(w.x-sign*dir*(.15+.027*up),
-        w.groundY+.07+.095*up,w.z+dir*(.14-length*offset(t)));
+        w.groundY+.07+.125*up,w.z+dir*(.14-length*offset(t)));
       f.hip.getWorldPosition(point);
       const dx=point.x-target.x, dz=point.z-target.z;
       const h=Math.sqrt(Math.max(0,f.thigh*f.thigh-dx*dx-dz*dz));
@@ -226,10 +231,11 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       f.hip.quaternion.slerp(oldHip,1-fold);
       groundStep(w,i,fold,(dummy ? .058 : .04)*up,w.yaw+sign*(.10+.16*up),2.14-.15*up,0);
       const rise=lift(hand)*motion, flick=Math.sin(TAU*swing(hand))*rise;
-      point.set(w.x-sign*dir*(.224+.044*rise),w.groundY+pads[i]+.105*rise+.49*m*(1-m),
+      point.set(w.x-sign*dir*(.224+.055*rise),w.groundY+pads[i]+.2*rise+.49*m*(1-m),
         w.z-dir*(.394+length*offset(hand)));
       fingers.set(-dir*sign*(.045+.21*rise),0,-dir);
-      place(i,w,point,m,vertical,fingers,.135+.28*flick,.04+.24*rise,1.12-.45*rise,.29,.08,-1);
+      // Lift the elbow out first and let the hand follow it through.
+      place(i,w,point,m,vertical,fingers,.135+.28*flick,.04+.24*rise,1.12-.45*rise,.29+.3*rise,.08-.5*rise,-1);
     }
   }
 
