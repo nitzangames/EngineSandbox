@@ -279,7 +279,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     point.set(w.x+dir*spread,height,z-dir*reach);
     normal.set(0,-1,0);
     fingers.set(dir*(.09-.30*trail),0,dir);
-    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.25-.05*brace*(2-feel),.42,1.0);
+    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.25-.05*brace*(2-feel),.36,1.12);
     const swing=-Math.sin(TAU*cycle-.76)*motion;
     point.set(w.x-dir*(.25+.034*shift-.036*tuck),w.groundY+.752+.066*swing+.037*breath,
       w.z-dir*(.384+.108*swing+.036*shift));

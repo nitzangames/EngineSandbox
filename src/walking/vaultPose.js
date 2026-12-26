@@ -593,7 +593,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const arc = 4 * grab * (1 - grab);
       const grip = index === 0 ? 1 : index >= -2 ? grab : 0;
       const side = i ? -1 : 1;
-      clavicle(i, .26 * arc * blend, .06 * arc * blend);
+      clavicle(i, .16 * arc * blend, .06 * arc * blend);
       const look = ease(phase - index, .55, .85) * (1 - ease(phase - index, 1.05, 1.35)) * blend;
       if (head && look && !last) {
         tip(head, across, -.14 * look);
@@ -1191,7 +1191,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     tip(neck, forward, -.77*roll);
     tip(neck, across, -.42*load);
 
-    clavicle(1, .20*brace*(1-release), .08*brace*(1-release));
+    clavicle(1, .10*brace*(1-release), .04*brace*(1-release));
     // The lead foot unfolds past the lip while the other heel stays
     // gathered under the seat. Release each leg back into its run cycle.
     hurdleLeg(w,0,t);
