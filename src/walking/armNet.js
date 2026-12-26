@@ -53,9 +53,10 @@ export function createArmNet(model, arms, hands) {
   const swing = hands.map(() => new Quaternion()), turn = hands.map(() => new Quaternion());
   const bent = hands.map(() => new Quaternion()), rolled = new Float64Array(2), loose = new Uint8Array(2);
   const stretch = new Float64Array(2), swivel = new Float64Array(2);
-  // How far through its fade each arm is, how long that fade lasts, and which
-  // arms caught a jump on this tick.
-  const age = new Float64Array(2).fill(1), lasts = new Float64Array(2).fill(FADE), caught = new Uint8Array(2);
+  // How far through its fade each arm is, how far its hand is off the gun, and
+  // which arms caught a jump on this tick. A hand never drifts off a gun again
+  // once it has begun to close on it.
+  const age = new Float64Array(2).fill(1), off = new Float64Array(2).fill(1), caught = new Uint8Array(2);
   const root = new Vector3(), ahead = new Vector3(), guess = new Quaternion();
   // The solvers' last step on each arm, to tell a jump from a fast move.
   const drift = hands.map(() => new Vector3()), rates = hands.map(() => [new Quaternion(), new Quaternion(), new Quaternion()]);
@@ -128,7 +129,7 @@ export function createArmNet(model, arms, hands) {
 
   // Solve the two bones for a wrist place. The elbow keeps the share of its
   // side still to be faded, and the palm turns on the forearm.
-  function solve(i, left, palm) {
+  function solve(i, left, turned, palm) {
     const { shoulder: bone, elbow: forearm, hinge, split } = arms[i];
     measure(i, now);
     upper.subVectors(elbow, shoulder);
@@ -150,7 +151,7 @@ export function createArmNet(model, arms, hands) {
       bend.applyQuaternion(rotation.copy(upperQ).invert());
       forearm.quaternion.premultiply(rotation.setFromAxisAngle(bend, wanted - flex));
     }
-    carry(i, now, left, line, normal).applyQuaternion(rotation.setFromAxisAngle(line, swivel[i] * left));
+    carry(i, now, left, line, normal).applyQuaternion(rotation.setFromAxisAngle(line, swivel[i] * turned));
     // Where the bent arm reaches now, before the shoulder carries it over.
     lowerQ.copy(upperQ).multiply(forearm.quaternion);
     to.copy(hands[i].position).applyQuaternion(lowerQ).add(elbow).sub(shoulder).normalize();
@@ -173,18 +174,18 @@ export function createArmNet(model, arms, hands) {
   }
 
   // Show the arm between the new pose and the shown one. Nothing changes as
-  // the difference reaches zero.
-  function apply(i, left) {
+  // the differences reach zero. left is the hand's share, turned the elbow's.
+  function apply(i, left, turned) {
     goalTurn.identity().slerp(turn[i], left);
     palmAt.copy(goalTurn).multiply(raw[i].turn);
-    solve(i, left, palmAt);
+    solve(i, left, turned, palmAt);
     measure(i, shown[i]);
     // Forearm roll and wrist lead the palm somewhere a little different. Solve
     // once more for that, so the knuckle stays on what it holds.
     if (loose[i]) {
       palmAt.copy(shown[i].turn);
       restore(i);
-      solve(i, left, palmAt);
+      solve(i, left, turned, palmAt);
       measure(i, shown[i]);
     }
   }
@@ -192,7 +193,7 @@ export function createArmNet(model, arms, hands) {
   // Take the difference from a solve to what is shown, ready to fade out. A part
   // that did not jump keeps only what was left of the last fade.
   function capture(i, next, from, what) {
-    const left = ease(age[i]);
+    const turned = ease(age[i]), left = turned * off[i];
     if (what & PLACE) {
       swing[i].setFromUnitVectors(next.grip, from.grip);
       stretch[i] = from.far - next.far;
@@ -200,7 +201,7 @@ export function createArmNet(model, arms, hands) {
       swing[i].copy(rotation.identity().slerp(swing[i], left));
       stretch[i] *= left;
     }
-    swivel[i] = what & (PLACE | ELBOW) ? swivelBetween(i, next, from) : swivel[i] * left;
+    swivel[i] = what & (PLACE | ELBOW) ? swivelBetween(i, next, from) : swivel[i] * turned;
     // A hand that moves takes its palm with it, wrist and all.
     if (what & (PLACE | PALM)) {
       turn[i].copy(from.turn).multiply(rotation.copy(next.turn).invert());
@@ -214,6 +215,7 @@ export function createArmNet(model, arms, hands) {
       if (!left) loose[i] = 0;
     }
     age[i] = 0;
+    off[i] = 1;
   }
 
   // The fade and the arm's own motion can add up to a jump of their own.
@@ -237,12 +239,13 @@ export function createArmNet(model, arms, hands) {
     // apply() reads the sampled joints again, so put them back first.
     restore(i);
     capture(i, raw[i], to, ALL);
-    apply(i, 1);
+    apply(i, 1, 1);
   }
 
   function reset() {
     known = false;
     age.fill(1);
+    off.fill(1);
     caught.fill(0);
     lastDt = lastDraw = 0;
     for (let i = 0; i < hands.length; i++) {
@@ -274,11 +277,9 @@ export function createArmNet(model, arms, hands) {
   }
 
   // Call once on the finished pose. A paused tick keeps what was on show.
-  function catchJumps(dt, draw = 0, planted = false) {
+  // onGun says how firmly each hand follows a gun, from 0 to 1.
+  function catchJumps(dt, draw = 0, onGun, planted = false) {
     const handling = draw !== lastDraw;
-    // A gun still coming up seats both hands on its sockets when it arrives,
-    // so a fade of the hand has to be over by then.
-    const until = dt > 0 && draw > lastDraw ? (1 - draw) * dt / (draw - lastDraw) : FADE;
     if (dt > 0) {
       lastDraw = draw;
       if (known && root.distanceTo(model.position) > .5 + TRAVEL * dt) reset();
@@ -286,20 +287,19 @@ export function createArmNet(model, arms, hands) {
     }
     const step = Math.max(dt, TICK);
     for (let i = 0; i < hands.length; i++) {
+      const free = 1 - (onGun ? onGun[i] : 0);
       measure(i, raw[i]);
       if (dt > 0) {
         const was = seen[i], next = raw[i];
         // Against the last pose the solvers gave, so a fade never retriggers.
         let what = known ? jumped(i, next, was, step, lastDt ? dt / lastDt : 0, handling) : 0;
         // A planted hand keeps its own solve, unless it is taking out a gun.
-        if ((planted && !handling) || until < dt) what &= ELBOW;
+        if (planted && !handling || free < .01) what &= ELBOW;
         caught[i] = what ? 1 : 0;
-        if (what) {
-          capture(i, next, shown[i], what);
-          lasts[i] = what === ELBOW ? FADE : Math.min(FADE, Math.max(until, 2 * dt));
-        }
+        if (what) capture(i, next, shown[i], what);
+        off[i] = Math.min(off[i], free);
         keep(next, was);
-        age[i] = Math.min(1, age[i] + dt / lasts[i]);
+        age[i] = Math.min(1, age[i] + dt / FADE);
       }
       if (age[i] < 1) {
         keep(shown[i], prior);
@@ -307,8 +307,9 @@ export function createArmNet(model, arms, hands) {
         sampled[0].copy(bone.quaternion);
         sampled[1].copy(forearm.quaternion);
         sampled[2].copy(hands[i].quaternion);
-        apply(i, ease(age[i]));
-        if (dt > 0 && (!planted || handling) && until >= dt) limit(i, dt);
+        const turned = ease(age[i]);
+        apply(i, turned * off[i], turned);
+        if (dt > 0 && (!planted || handling) && free === 1) limit(i, dt);
       } else if (dt > 0 || !known) keep(raw[i], shown[i]);
     }
     if (dt > 0) { known = true; lastDt = dt; }

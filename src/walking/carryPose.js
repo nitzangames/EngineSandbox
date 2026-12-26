@@ -152,6 +152,14 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
   }
   // The long grip rests facing up at the small of the back. Reach
   // first, then carry the butt around the elbow before lifting it.
+  // Bent over, the shoulder comes down to the gun's path and the wrist would
+  // pass through it. Keep the gun as far below the joint as when standing.
+  const CLEAR=.32;
+  function clear(a,t,handed){
+    const room=CLEAR-(shoulder[handed>0 ? 1 : 0].y-position.y);
+    const lean=1-axisA.copy(ribUp).applyQuaternion(chest.getWorldQuaternion(ribQ)).y;
+    if(room>0)position.y-=room*ease(lean,.2,.42)*ease(t,0,.3)*(1-ease(t,.7,1))*(1-a.brace);
+  }
   function transfer(a,small,tube,yaw){
     const t=small ? frame.visibility : ease(a.draw,.228,.93);
     frame.scale=lerp(small?.95:.86,1,t);
@@ -163,6 +171,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         .multiply(turn.setFromAxisAngle(localX,-1.25));
       dock.add(v.set(handed*(.232+.39*arc),-.275,.048).applyQuaternion(dockRotation));
       position.lerp(dock,1-t);
+      clear(a,t,handed);
       rotation.slerp(holster,1-t);
       return;
     }
@@ -176,6 +185,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     position.lerp(dock,1-t).addScaledVector(right,handed*(tube?.327:.295)*arc)
       .addScaledVector(forward,-(tube?.116:.097)*bell(t,0,.15,.24,.43)+(tube?.022:.125)*seat);
     position.y+=(tube?.05:.02)*seat-(tube?.037:.063)*arc;
+    clear(a,t,handed);
     // Keep the muzzle down while turning into cover. Going straight
     // from the back to high ready can reverse the arc at a half turn.
     if(a.brace){
@@ -198,8 +208,11 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
   let carried=false, releasing=false;
   // The way the body faced at the last full brace, for the swing off the wall.
   let braceYaw=NaN;
+  // How firmly each hand follows the gun, from 0 to 1.
+  const onGun=new Float64Array(2);
   function solve(w,a,fall) {
     frame.tokenSize=0;
+    onGun.fill(0);
     const dt=a.time-clock;
     clock=a.time;
     frame.visibility=ease(a.draw,.02,.93);
@@ -562,6 +575,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         target.y+=(tube?.009:.005)*scoop;
       }
       if(catchUp)target.lerp(armTarget,catchUp);
+      onGun[i]=contact*(1-catchUp);
       // Braced on cover, the gun's path to the hip runs through the
       // firing shoulder. Swing that wrist round it so the arm cannot flip.
       const wide=a.brace*(1-support)*bell(a.draw,.05,.35,.62,.9);
@@ -571,6 +585,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       // A short open-palm signal with the supporting arm. Keep the
       // shooting wrist on the lowered prop throughout the call.
       const waveHand=signal*support;
+      onGun[i]*=(1-free)*(1-brace)*(1-waveHand);
       if(waveHand){
         armTarget.copy(shoulder[i]).addScaledVector(right,sign*.28).addScaledVector(forward,.23);
         armTarget.y+=.31;
@@ -704,5 +719,5 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       for(let i=0;i<digits.length;i++)gripPose[i].copy(digits[i].quaternion);
     }
   }
-  return {frame,solve,reset:()=>{arms.releaseCatch();carried=releasing=false;braceYaw=clock=arrived=lastDraw=NaN;}};
+  return {frame,solve,onGun,reset:()=>{onGun.fill(0);arms.releaseCatch();carried=releasing=false;braceYaw=clock=arrived=lastDraw=NaN;}};
 }

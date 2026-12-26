@@ -2181,8 +2181,8 @@ function createGroundedPose(model, mixer,
       fallPose(state,hit);
       carry.frame.tokenSize=0;
     }
-    // A hand on a ledge, rail or floor keeps its own solve. Only its elbow fades.
-    armNet(dt, equipment?.draw, !!state.action || state.vaultTime < VAULT_END || !!state.touchSurface
+    // A hand on a ledge, rail, floor or gun keeps its own solve. Only its elbow fades.
+    armNet(dt, equipment?.draw, equipment && carry.onGun, !!state.action || state.vaultTime < VAULT_END || !!state.touchSurface
       || state.impact === ROLL || state.impact === SHOULDER || state.impact === HARD);
     rememberFeet();
   }

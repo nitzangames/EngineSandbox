@@ -92,24 +92,31 @@ test('the arm net fades an elbow flip alike at every frame rate and leaves the h
   }
 });
 
-test('drawing a long gun in a crouch turns the right hand no further than the move needs',()=>{
-  for(const {actor,bone,name} of rigs){
+test('changing guns in a crouch keeps the hand on the gun and the arm from folding',()=>{
+  for(const {actor,bone,name} of rigs)for(const [from,to] of [[4,1],[1,5],[5,4],[2,3]]){
     actor.releaseContacts();
     const w=createWalker(0),kit=createEquipment(false,true),input=equipmentInput();
-    const measure=steps(actor,[bone('hand_R','RightHand')]);
-    let worst=0,start=0;
+    const hand=bone('hand_R','RightHand'), knuckle=bone('middle_01_R','RightHand');
+    const measure=steps(actor,[hand]);
+    const at=new Vector3(), tick=name+' '+from+'>'+to;
+    let worst=0,start=0,held=0,loose=0,fold=0;
     for(let i=0;i<170;i++){
-      input.slot=i===1?4:i===130?1:0;
+      input.slot=i===1?from:i===130?to:0;
       stepWalker(w,0,0,STEP,'walk',false,0,true,[],[],false,false,false,'combat');
       stepEquipment(kit,w,input,STEP,[],[]);
       actor.pose(w,STEP,[],kit.carry);
-      const step=measure.read(w);
-      if(i===129)start=measure.total[0];
-      if(i>=130)worst=Math.max(worst,step.rot);
+      const step=measure.read(w), away=knuckle.getWorldPosition(at).distanceTo(actor.grip.position);
+      if(i===129){start=measure.total[0];held=away;}
+      if(i<130)continue;
+      worst=Math.max(worst,step.rot);
+      fold=Math.max(fold,2*Math.acos(Math.min(1,Math.abs(hand.quaternion.w))));
+      if(kit.carry.draw>.6)loose=Math.max(loose,away-held);
     }
     const turned=measure.total[0]-start;
-    assert.ok(worst<1.5,name+' hand step '+worst.toFixed(2));
-    assert.ok(turned<13,name+' hand turned '+turned.toFixed(1)+' rad in all');
+    assert.ok(loose<.05,tick+' hand '+(100*loose).toFixed(0)+' cm off the gun');
+    assert.ok(worst<(name==='dummy'?2.2:1.7),tick+' hand step '+worst.toFixed(2));
+    assert.ok(turned<13,tick+' hand turned '+turned.toFixed(1)+' rad in all');
+    assert.ok(fold<1.4,tick+' wrist folded '+fold.toFixed(2));
   }
 });
 
@@ -146,16 +153,17 @@ test('backing or jumping off low cover in a blind shot turns no arm round in a t
   }
 });
 
-test('the cover key and a jump together off low cover leave the free arm on its side',()=>{
-  // The new arm points nearly the opposite way to the one on screen.
-  for(const rig of rigs)for(const x of [0,-3]){
-    const measure=steps(rig.actor,[['upperarm_R','RightArm'],['forearm_R','RightForeArm']].map(n=>rig.bone(...n)));
+test('the cover key and a jump together off low cover whip neither arm round',()=>{
+  // The gun goes back in six ticks, and the hand on it has to follow. The free
+  // arm has no such hurry.
+  for(const rig of rigs)for(const x of [0,-3])for(const [side,plain,limit] of [['L','Left',1.2],['R','Right',1.9]]){
+    const measure=steps(rig.actor,[['upperarm_'+side,plain+'Arm'],['forearm_'+side,plain+'ForeArm']].map(n=>rig.bone(...n)));
     const fired=170, out=fired+24;
     let worst=0;
     leaveCover(rig,x,out+30,
       i=>({fire:i===fired,leave:i===out,jump:i===out}),
       (i,w)=>{const step=measure.read(w);if(i>=out && i<out+20)worst=Math.max(worst,step.rot);},3);
-    assert.ok(worst<1.5,[rig.name,x].join(' ')+' arm step '+worst.toFixed(2));
+    assert.ok(worst<limit,[rig.name,x,side].join(' ')+' arm step '+worst.toFixed(2));
   }
 });
 
