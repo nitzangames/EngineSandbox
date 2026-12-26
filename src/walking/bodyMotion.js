@@ -10,6 +10,16 @@ const smooth = (x, low, high) => {
   const t = clamp((x - low) / (high - low), 0, 1);
   return t * t * (3 - 2 * t);
 };
+// The share of a speed change that falls below the fade from low to high. It is
+// taken over the whole change, so one long frame counts as much as several.
+const below = (from, to, low, high) => {
+  if (Math.abs(to - from) < 1e-6) return 1 - smooth(to, low, high);
+  const area = v => {
+    const t = clamp((v - low) / (high - low), 0, 1);
+    return Math.min(v, high) - (high - low) * t * t * t * (1 - t / 2);
+  };
+  return (area(to) - area(from)) / (to - from);
+};
 const smoother = t => t * t * t * (t * (t * 6 - 15) + 10);
 // Deterministic irregularity: the same clock always gives the same performance.
 const hash = x => {
@@ -75,12 +85,13 @@ function spring(s, i, target, h) {
 export function stepBodyMotion(m, w, dt, free) {
   if (!(dt > 0)) return;
   const s = m.spring, h0 = m.history;
-  let accel = 0, rate = 0;
+  let accel = 0, rate = 0, change = 0;
   if (h0[SEEN]) {
     const turn = Math.atan2(Math.sin(w.yaw - h0[YAW]), Math.cos(w.yaw - h0[YAW]));
     const facing = h0[YAW] + turn * .5;
     if (free > 0) {
-      accel = clamp(((w.vx - h0[VX]) * Math.sin(facing) + (w.vz - h0[VZ]) * Math.cos(facing)) / dt, -25, 25);
+      change = (w.vx - h0[VX]) * Math.sin(facing) + (w.vz - h0[VZ]) * Math.cos(facing);
+      accel = clamp(change / dt, -25, 25);
       rate = clamp(turn / dt, -14, 14);
     }
   } else {
@@ -93,6 +104,9 @@ export function stepBodyMotion(m, w, dt, free) {
   h0[VX] = w.vx; h0[VZ] = w.vz; h0[YAW] = w.yaw; h0[SPEED] = w.speed;
 
   const steps = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / steps;
+  // Speed gained or lost near a standstill, shared out over the substeps.
+  const pickedUp = Math.max(0, change) * below(speed0, w.speed, .3, 1.8) / steps;
+  const shed = Math.max(0, -change) * below(speed0, w.speed, .2, 1.8) / steps;
   for (let k = 0; k < steps; k++) {
     const speed = speed0 + (w.speed - speed0) * (k + .5) / steps;
     // Hand the body over quickly when a contact needs it, take it back gently.
@@ -116,8 +130,7 @@ export function stepBodyMotion(m, w, dt, free) {
     // Weight thrown forward before the first shoe lands, and the momentum
     // that carries on as the last one stops. Measured by the speed gained or
     // lost near a standstill, so every frame rate gives the same push.
-    const gained = Math.max(0, accel) * h * (1 - smooth(speed, .3, 1.8));
-    const lost = Math.max(0, -accel) * h * (1 - smooth(speed, .2, 1.8)) * (.35 + .65 * stride);
+    const gained = pickedUp, lost = shed * (.35 + .65 * stride);
     s[CHEST_PITCH*2+1] += 75 * DEG * gained * smooth(accel, 2, 9);
     s[CARRY*2+1] += 260 * DEG * lost;
     s[SHOULDER*2+1] += 620 * DEG * lost;

@@ -150,3 +150,21 @@ test('a hard stop throws the weight back by the speed it began at; an easy one d
   });
   assert.ok(peak(gentle) < .1, 'gentle ' + peak(gentle));
 });
+
+test('a dead stop swings the shoulders the same at every frame rate', () => {
+  for (const speed of [2, 4, 6]) {
+    const peaks = [30, 60, 144].map(rate => {
+      const motion = body.createBodyMotion(), w = { ...createWalker(0), vz: speed, speed, weight: 1 };
+      let peak = 0;
+      for (let frame = 0; frame <= 2 * rate; frame++) {
+        // The walker loses all its speed inside one 60 Hz tick.
+        w.vz = w.speed = speed * (1 - Math.min(1, Math.max(0, (frame / rate - 1) * 60)));
+        body.stepBodyMotion(motion, w, 1 / rate, 1);
+        if (frame > rate) peak = Math.max(peak, Math.abs(motion.out[body.SHOULDER]));
+      }
+      return peak;
+    });
+    assert.ok(Math.min(...peaks) > 5 * DEG && Math.max(...peaks) - Math.min(...peaks) < DEG,
+      speed + ' m/s gave ' + peaks.map(p => (p / DEG).toFixed(1)).join(', ') + ' degrees');
+  }
+});
