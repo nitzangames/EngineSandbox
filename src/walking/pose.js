@@ -11,6 +11,12 @@ import { faceAt, flatGround, groundAt, isBeam } from './ground.js';
 import * as THREE from 'three';
 import { JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_TAKES, LANDING_LOOKAHEAD, REBOUND_CONTACT, REBOUND_LOAD, RECEIVING_STEP, FROM_LANDING, jumpClipTime } from './jump.js';
 import { createCoverPose } from './coverPose.js';
+import { FIDGET_TIME, createBodyMotion, createIdle, createStance, resetBodyMotion, resetIdle, stepBodyMotion, stepIdle, footImpact,
+  standingStance, caughtStance, settleStance, STANCE_X, STANCE_Z, STANCE_YAW, STANCE_LIFT,
+  PELVIS_PITCH, CHEST_PITCH, HEAD_PITCH, PELVIS_ROLL, CHEST_ROLL, HEAD_ROLL, PELVIS_YAW, CHEST_YAW, HEAD_YAW,
+  SHOULDER as SWING_ON, ELBOW, CARRY, ARM_BOOST, OWNERSHIP,
+  IDLE_SHIFT, IDLE_CHEST, IDLE_DIP, IDLE_BREATH, IDLE_FIDGET, IDLE_FIDGET_TIME, IDLE_FIDGET_WEIGHT, IDLE_FIDGET_SIDE,
+  NECK_STRETCH, SHOULDER_ROLL, WRIST_CHECK, LOOK_BACK } from './bodyMotion.js';
 import { createCarryLayer } from './carryPose.js';
 import { CLIMB_PLANT, createVaultPose } from './vaultPose.js';
 import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, LAZY_VAULT, SPRINT_HURDLE, STEP_VAULT, WALL_PULL, VAULT_END, VAULT_TOE_OFF, VAULT_TOUCHDOWN } from './vault.js';
@@ -42,7 +48,7 @@ export function footRig(model, names) {
   return {
     hip, knee, ankle, toe, thigh, shin, kneeSide,
     restAnkle: ankle.quaternion.clone(), restToe: toe.quaternion.clone(),
-    anchor: new THREE.Vector3(), target: new THREE.Vector3(),
+    anchor: new THREE.Vector3(), target: new THREE.Vector3(), shift: new THREE.Vector3(),
     swing: 0, contactYaw: 0, inStance: false, planted: false, contactBlend: 0, influence: 0
   };
 }
@@ -64,9 +70,18 @@ function aimBone(joint, child, goal) {
   joint.quaternion.copy(joint.parent.getWorldQuaternion(parent).invert().multiply(world));
 }
 
+// The stride fraction at which this foot lands in the blended gait.
+function contactStartOf(side, jog, run, directional) {
+  return mixGaits(WALK_CONTACT[side], JOG_CONTACT[side], RUN_CONTACT[side], jog, run) + (STEP_CONTACT[side] - WALK_CONTACT[side]) * directional;
+}
+
+function bell(t, a, b, c, d) {
+  return THREE.MathUtils.smoothstep(t, a, b) * (1 - THREE.MathUtils.smoothstep(t, c, d));
+}
+
 function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOverride, surfaces) {
   const { weight, yaw } = state;
-  const contactStart = mixGaits(WALK_CONTACT[side], JOG_CONTACT[side], RUN_CONTACT[side], jog, run) + (STEP_CONTACT[side] - WALK_CONTACT[side]) * directional;
+  const contactStart = contactStartOf(side, jog, run, directional);
   const duration = mixGaits(WALK_CONTACT.duration, JOG_CONTACT.duration, RUN_CONTACT.duration, jog, run) + (STEP_CONTACT.duration - WALK_CONTACT.duration) * directional;
   foot.toe.getWorldPosition(toe);
   foot.ankle.getWorldPosition(foot.target);
@@ -80,6 +95,9 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
     foot.target.add(from);
     toe.add(from);
   }
+  // The standing stance stays under a shoe until that shoe next lifts.
+  foot.target.add(foot.shift);
+  toe.add(foot.shift);
   const contactPhase = (phase - contactStart + 1) % 1;
   // Add reach to the arriving shoe as the lateral jog lengthens its
   // contact. Once down, planFoot holds that position in world space.
@@ -370,6 +388,18 @@ function createGroundedPose(model, mixer,
   const slideRotation = new THREE.Quaternion();
   const flatShoes = legs.map(foot => model.getWorldQuaternion(parent).invert().multiply(foot.ankle.getWorldQuaternion(world)).clone());
   const passagePose=createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aimBone,tipAround,placeFoot,contacts);
+  const motion = createBodyMotion(), idling = createIdle();
+  const stances = legs.map(createStance);
+  // The idle clip's shoes in the root frame, the base of every standing stance.
+  const idleAnkle = legs.map(f => model.worldToLocal(f.ankle.getWorldPosition(new THREE.Vector3())));
+  const idleHeading = legs.map((f, i) => {
+    model.worldToLocal(f.toe.getWorldPosition(toe));
+    return Math.atan2(toe.x - idleAnkle[i].x, toe.z - idleAnkle[i].z);
+  });
+  const lastAnkles = legs.map(() => new THREE.Vector3()), lastToes = legs.map(() => new THREE.Vector3());
+  const lastHeights = new Float64Array(2);
+  const shoeFacing = legs.map(() => new THREE.Quaternion());
+  let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, atDoor = false, armed = 0;
   const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround);
 
   function plantCut(state) {
@@ -491,49 +521,239 @@ function createGroundedPose(model, mixer,
     }
   }
 
-  // Move the hips between the sampled ankle targets. The spine compensates
-  // for the transfer, while the ribs and loose hands follow the breath.
+  function ownership(w, equipment) {
+    if (atDoor || w.y > 0 || w.vaultTime < VAULT_END || w.action || w.jumpTime < JUMP_END || w.impact || w.narrow) return 0;
+    const held = equipment ? Math.max(equipment.focus, equipment.hip, equipment.brace) : 0;
+    if (w.slide > 0) return 0;
+    return (1 - crouchBlend(w.crouch)) * (1 - Math.min(1, w.balance)) * (1 - Math.min(1, held));
+  }
+
+  // Shoes keep their place through a stop, then take small lifted steps into
+  // the standing stance. Offsets only move under a shoe that is off the floor.
+  function placeStance(w, dt) {
+    const air = w.y > 0 || w.vaultTime < VAULT_END || w.action || w.slide > 0;
+    const moving = w.weight > .04 || w.speed > .12;
+    const still = !air && !moving && w.jumpTime >= JUMP_END && !w.crouch && !w.narrow && !w.balance &&
+      !w.edge && !w.impact && !w.touchWeight && !w.cutFoot && !w.guard;
+    if (still) {
+      if (!caughtFeet) catchFeet();
+      else if (!w.pivotFoot && !w.leftYaw && !w.rightYaw) settleStance(stances, frontFoot, dt);
+      caughtFeet = true;
+    } else if (air || moving || w.guard) caughtFeet = false;
+    const sin = Math.sin(w.yaw), cos = Math.cos(w.yaw), hold = 1 - Math.min(1, w.guard);
+    for (let i = 0; i < 2; i++) {
+      const foot = legs[i], s = stances[i];
+      if (air || (moving && (!foot.inStance || foot.swing > 0))) {
+        const fade = Math.exp(-(air ? 16 : 11) * dt);
+        for (let k = STANCE_X; k <= STANCE_LIFT; k++) s[k] *= fade;
+      }
+      const x = s[STANCE_X] * hold, z = s[STANCE_Z] * hold;
+      foot.shift.set(x * cos + z * sin, s[STANCE_LIFT] * hold, z * cos - x * sin);
+    }
+  }
+
+  function catchFeet() {
+    let fresh = !seenFeet;
+    for (let i = 0; i < 2 && !fresh; i++) {
+      model.worldToLocal(to.copy(lastAnkles[i]));
+      model.worldToLocal(from.copy(lastToes[i]));
+      const x = to.x - idleAnkle[i].x, z = to.z - idleAnkle[i].z;
+      const turn = Math.atan2(from.x - to.x, from.z - to.z) - idleHeading[i];
+      // A respawn or a long teleport has nothing to step from.
+      fresh = Math.hypot(x, z) > .6;
+      caughtStance(stances[i], x, z, Math.atan2(Math.sin(turn), Math.cos(turn)),
+        Math.max(0, lastHeights[i] - idleAnkle[i].y - .006));
+      const foot = legs[i];
+      foot.planted = foot.inStance = false;
+      foot.contactBlend = foot.influence = 0;
+    }
+    frontFoot = fresh || stances[1][STANCE_Z] > stances[0][STANCE_Z] ? 1 : 0;
+    if (fresh) for (let i = 0; i < 2; i++) standingStance(stances[i], i ? -1 : 1, i === frontFoot);
+  }
+
+  function rememberFeet() {
+    for (let i = 0; i < 2; i++) {
+      legs[i].ankle.getWorldPosition(lastAnkles[i]);
+      legs[i].toe.getWorldPosition(lastToes[i]);
+      lastHeights[i] = model.worldToLocal(to.copy(lastAnkles[i])).y;
+    }
+    seenFeet = true;
+  }
+
+  // Lean, bank, follow-through and foot impact above the hips.
+  function moveTrunk(w, phase, jog, run, directional, gaitWeight) {
+    const m = motion.out, own = m[OWNERSHIP];
+    if (!own) return;
+    rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    const leftStart = contactStartOf('left', jog, run, directional), rightStart = contactStartOf('right', jog, run, directional);
+    const leftSince = (phase - leftStart + 1) % 1, rightSince = (phase - rightStart + 1) % 1;
+    const amp = own * gaitWeight * w.weight * (1 - .5 * directional)
+      * (.35 + .65 * THREE.MathUtils.smoothstep(w.speed, 1.3, 5.7));
+    const left = amp * footImpact(leftSince), right = amp * footImpact(rightSince);
+    const jolt = .044 * (left + right), tip = .028 * (left - right);
+    const pitch = m[CHEST_PITCH] + m[CARRY] - .45 * m[PELVIS_PITCH];
+    const roll = m[CHEST_ROLL] - .45 * m[PELVIS_ROLL];
+    const twist = m[CHEST_YAW] - m[PELVIS_YAW];
+    // The gaze already leads a commanded look. Only fill in what it leaves.
+    const eyes = .5 * (m[HEAD_YAW] * (1 - THREE.MathUtils.smoothstep(Math.abs(w.lookYaw), 0, .3)) - m[CHEST_YAW]);
+    tipAround(spine, rightAxis, .65 * pitch);
+    tipAround(spine, strideAxis, -.65 * roll);
+    tipAround(spine, vertical, .6 * twist);
+    tipAround(chest, rightAxis, .35 * pitch + jolt);
+    tipAround(chest, strideAxis, -.35 * roll - tip);
+    tipAround(chest, vertical, .4 * twist);
+    // Give half of the lean back so the eyes stay on the horizon.
+    tipAround(neck, rightAxis, -.5 * m[HEAD_PITCH] - .7 * m[CARRY] - .6 * jolt);
+    tipAround(neck, strideAxis, .5 * m[HEAD_ROLL] + .6 * tip);
+    tipAround(neck, vertical, eyes);
+    tipAround(head, vertical, eyes);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1;
+      // Each arm is furthest forward as the opposite shoe lands.
+      const stride = Math.cos(2 * Math.PI * (i ? leftSince : rightSince));
+      // A weapon in hand, or just put away, keeps these arms to itself.
+      const loose = 1 - armed;
+      const swing = (m[SWING_ON] * (i ? .8 : 1) + .24 * m[ARM_BOOST] * stride) * loose;
+      // The arms hang toward gravity while the ribs tip under them.
+      tipAround(upperArms[i], rightAxis, -.4 * m[CHEST_PITCH] * loose - swing);
+      flexElbow(i, (Math.max(-.03, m[ELBOW] * (i ? 1.15 : .9)) + .12 * m[ARM_BOOST]) * loose);
+      const collar = upperArms[i].parent;
+      if (collar !== chest) tipAround(collar, strideAxis, -side * .075 * loose * (i ? right : left));
+    }
+  }
+
+  // Tilt from the ankles and shift the weight. The legs are solved again
+  // afterwards, so the shoes stay where the gait put them.
+  function moveHips(w) {
+    const m = motion.out;
+    if (!m[OWNERSHIP]) return;
+    rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    pelvis.position.x += .2 * m[PELVIS_ROLL];
+    pelvis.position.z += .06 * Math.max(0, m[PELVIS_PITCH]);
+    // Load the standing leg before the other shoe leaves the floor.
+    if (w.pivotFoot) pelvis.position.x -= .018 * w.pivotFoot * bell(w.pivotClock, 0, .045, .13, .18) * m[OWNERSHIP];
+    tipAround(pelvis, rightAxis, .45 * m[PELVIS_PITCH]);
+    tipAround(pelvis, strideAxis, -.45 * m[PELVIS_ROLL]);
+    tipAround(pelvis, vertical, m[PELVIS_YAW]);
+  }
+
+  // Occasional business while waiting. Head, shoulders and forearms only:
+  // the wrists stay in line with their cuffs.
+  function fidget(weight) {
+    const id = idling[IDLE_FIDGET];
+    if (id < 0) return;
+    const t = idling[IDLE_FIDGET_TIME], amount = idling[IDLE_FIDGET_WEIGHT] * weight, way = idling[IDLE_FIDGET_SIDE];
+    if (id === NECK_STRETCH) {
+      const one = bell(t, .15, .85, 1.1, 1.65), two = bell(t, 1.35, 1.95, 2.15, 2.75);
+      const roll = (.38 * one - .32 * two) * way * amount;
+      tipAround(neck, strideAxis, .55 * roll);
+      tipAround(head, strideAxis, .45 * roll);
+      tipAround(head, rightAxis, .12 * (one + two) * amount);
+      tipAround(chest, rightAxis, -.012 * (one + two) * amount);
+    } else if (id === SHOULDER_ROLL) {
+      const i = way > 0 ? 1 : 0, side = i ? -1 : 1, collar = upperArms[i].parent;
+      const u = THREE.MathUtils.smoothstep(t, .1, 1.65), turn = 2 * Math.PI * u;
+      const up = .18 * (1 - Math.cos(turn)) * amount, back = .24 * Math.sin(turn) * amount;
+      const press = Math.sin(Math.PI * u) ** 2 * amount;
+      if (collar !== chest) {
+        tipAround(collar, strideAxis, side * up);
+        tipAround(collar, vertical, side * back);
+      }
+      tipAround(upperArms[i], strideAxis, -side * up * .75);
+      tipAround(upperArms[i], vertical, -side * back * .6);
+      tipAround(neck, strideAxis, -side * .2 * press);
+      tipAround(chest, strideAxis, side * .05 * press);
+      tipAround(chest, vertical, side * .06 * Math.sin(turn) * amount);
+    } else if (id === WRIST_CHECK) {
+      const up = bell(t, .1, .75, 2.05, 2.7) * amount, turn = bell(t, 1, 1.35, 1.55, 1.95) * amount;
+      tipAround(upperArms[0], rightAxis, -.3 * up);
+      tipAround(upperArms[0], vertical, -.55 * up);
+      flexElbow(0, 1.52 * up);
+      elbows[0].quaternion.multiply(rotation.setFromAxisAngle(arms[0].shaft, -.8 * up + .55 * turn));
+      tipAround(neck, vertical, .2 * up);
+      tipAround(head, vertical, .18 * up);
+      tipAround(neck, rightAxis, .22 * up);
+      tipAround(head, rightAxis, .2 * up);
+      tipAround(chest, rightAxis, .04 * up);
+    } else if (id === LOOK_BACK) {
+      const look = bell(t, .05, .75, 1.7, 2.55) * way * amount;
+      tipAround(spine, vertical, .09 * look);
+      tipAround(chest, vertical, .2 * look);
+      tipAround(neck, vertical, .5 * look);
+      tipAround(head, vertical, .46 * look);
+    } else {
+      const loose = bell(t, .05, .35, 1.3, 1.75) * amount, shake = Math.sin(2 * Math.PI * 4.2 * t) * loose;
+      tipAround(upperArms[1], strideAxis, -.15 * loose);
+      tipAround(upperArms[1], rightAxis, -.15 * loose);
+      flexElbow(1, .5 * loose + .09 * shake);
+      elbows[1].quaternion.multiply(rotation.setFromAxisAngle(arms[1].shaft, .45 * shake));
+      tipAround(neck, rightAxis, .1 * loose);
+      tipAround(head, vertical, -.18 * loose);
+    }
+  }
+
+  // Contrapposto, breathing and a glance over planted shoes. The hips move
+  // across first, the ribs follow and the head stays level.
   function stand(w, weight, draw) {
     const t = poseTime + (w.idleOffset ?? 0), ease = THREE.MathUtils.smootherstep;
-    const breath = Math.sin(1.83*t + .24*Math.sin(1.1*t));
-    const shift = Math.sin(.81*t + .32*Math.sin(.63*t));
-    const settle = shift * weight;
+    const breath = idling[IDLE_BREATH], calmBreath = THREE.MathUtils.clamp(breath, -1, 1);
+    // Behind a drawn weapon the trunk squares up and only the hips shift.
+    const square = 1 - Math.min(1, 2*draw), hips = idling[IDLE_SHIFT] * poise, ribs = idling[IDLE_CHEST] * poise * square;
+    // The glance makes way for a fidget and returns after it, never in one frame.
+    const id = idling[IDLE_FIDGET], at = idling[IDLE_FIDGET_TIME];
+    const fidgeting = id < 0 ? 0 : idling[IDLE_FIDGET_WEIGHT]
+      * ease(at,0,.4) * (1-ease(at,FIDGET_TIME[id]-.4,FIDGET_TIME[id]));
     const cycle = t % 13.7;
     // A glance has a quick turn, a short hold and a slower return. Leave
     // room for the player's look direction to take over during a pivot.
     const glance = (.39*ease(cycle,1.8,2.48)*(1-ease(cycle,3.2,4.35))
       - .31*ease(cycle,8.1,8.68)*(1-ease(cycle,9.05,9.97))) * weight
-      * (1-ease(Math.abs(w.lookYaw),0,.22));
-    pelvis.position.x += .030*settle;
-    pelvis.position.y -= (.009 + .006*shift*shift - .005*breath)*weight;
+      * (1-ease(Math.abs(w.lookYaw),0,.22)) * (1-fidgeting);
+    pelvis.position.x += .031*hips;
+    pelvis.position.y -= (.012 + .008*idling[IDLE_DIP] - .003*calmBreath)*weight;
     rightAxis.set(Math.cos(w.yaw),0,-Math.sin(w.yaw));
     strideAxis.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
-    tipAround(spine,strideAxis,.042*settle);
-    tipAround(chest,rightAxis,-.026*breath*weight);
-    tipAround(chest,vertical,.09*glance-.035*settle);
-    tipAround(neck,strideAxis,-.034*settle);
+    // The loaded hip rides high and the shoulders tip the other way.
+    const list = .104*hips*square, tilt = .052*ribs, bend = .035*(hips - ribs)*square;
+    tipAround(pelvis,strideAxis,list);
+    tipAround(spine,strideAxis,-.65*(list+tilt)+bend);
+    tipAround(chest,strideAxis,-.35*(list+tilt));
+    tipAround(neck,strideAxis,tilt-bend);
+    tipAround(chest,rightAxis,-.024*breath*weight*square);
+    tipAround(chest,vertical,.09*glance);
     tipAround(neck,vertical,.46*glance);
     tipAround(head,vertical,.45*glance);
-    tipAround(head,rightAxis,.036*breath*weight-.18*glance);
+    tipAround(neck,rightAxis,.01*breath*weight);
+    tipAround(head,rightAxis,.014*breath*weight-.18*glance);
+    for (let i=0;i<2;i++) {
+      const collar = upperArms[i].parent;
+      if (collar !== chest) tipAround(collar,strideAxis,(i ? -1 : 1)*.022*breath*weight);
+    }
     // Leave both wrists to the carry solve as the grip takes weight.
     weight *= 1 - draw;
     for (let i=0;i<2;i++) {
       const side = i ? -1 : 1;
-      const swing = Math.sin(.81*t-.42)*side;
+      const swing = ribs*side;
+      // The arms never match: one elbow stays softer, that hand a little ahead
+      // and fingers a touch more closed.
+      const slack = i*poise;
       // Let the arms hang just forward of the side pockets. Turn the
       // thumbs toward the legs by rolling along the forearm after flexion.
-      tipAround(upperArms[i],strideAxis,(-.024*shift + side*(.07+.004*breath))*weight);
-      tipAround(upperArms[i],rightAxis,(-.029-.012*swing)*weight);
-      flexElbow(i,(.042-.026*swing+.018*breath)*weight);
-      elbows[i].quaternion.multiply(rotation.setFromAxisAngle(arms[i].shaft,side*(.77+.05*swing+.026*side)*weight));
-      hands[i].rotateX((.127+.016*breath)*weight);
-      hands[i].rotateZ(-side*(.064+.014*swing)*weight);
-      const curl=(.197+.04*swing+.03*breath)*weight;
+      tipAround(upperArms[i],strideAxis,(-.012*ribs + side*(.07+.004*calmBreath))*weight);
+      tipAround(upperArms[i],rightAxis,(-.004-.007*swing+.072*slack)*weight);
+      flexElbow(i,(.042-.016*swing+.018*calmBreath+.175*slack)*weight);
+      elbows[i].quaternion.multiply(rotation.setFromAxisAngle(arms[i].shaft,side*(.77+.04*swing+.026*side)*weight));
+      hands[i].rotateX((.127+.012*calmBreath)*weight);
+      hands[i].rotateZ(-side*(.064+.01*swing)*weight);
+      const curl=(.172+.008*slack+.02*swing+.032*calmBreath)*weight;
       for(const f of fingers[i]){
         if(f.gather)f.joint.quaternion.premultiply(rotation.setFromAxisAngle(palmNormals[i],-side*f.gather*weight));
         f.joint.rotateZ(f.relaxed*curl);
       }
     }
+    fidget(weight);
   }
 
   function sampleMotion(state, dt, surfaces, equipment) {
@@ -541,6 +761,12 @@ function createGroundedPose(model, mixer,
     model.rotation.set(0, state.yaw, 0);
     poseTime += dt;
     const idleTime = poseTime + (state.idleOffset ?? 0);
+    armed = Math.max(equipment?.draw ?? 0, armed * Math.exp(-2 * dt));
+    stepBodyMotion(motion, state, dt, ownership(state, equipment));
+    const calm = !atDoor && state.speed < .02 && !state.weight && !state.lookYaw && !state.pivotFoot && !state.leftYaw && !state.rightYaw &&
+      state.jumpTime >= JUMP_END && !state.y && !state.action && !state.impact && !state.crouch && !state.guard &&
+      !state.balance && !state.touchWeight && !(equipment && Math.max(equipment.draw, equipment.focus, equipment.hip, equipment.brace));
+    stepIdle(idling, idleTime, dt, calm, state.run > .5 && state.speed > 4, state.idleOffset ?? 0);
     if (blink !== undefined && face?.morphTargetInfluences) {
       // Short close, slower opening. Advance on the pose clock, including slow motion.
       const time = idleTime % 11.3;
@@ -651,7 +877,10 @@ function createGroundedPose(model, mixer,
       neck.rotateOnAxis(axis.set(0,1,0).applyQuaternion(neck.getWorldQuaternion(world).invert()), state.lookYaw * 0.30);
       head.rotateOnAxis(axis.set(0,1,0).applyQuaternion(head.getWorldQuaternion(world).invert()), state.lookYaw * 0.47);
     }
+    moveTrunk(state, phase, jogBlend, runBlend, directional, gaitWeight);
     if (state.y > 0 && vaultT >= 1 && !slide) {
+      caughtFeet = false;
+      for (const s of stances) s.fill(0);
       releasePlants();
       pelvisDrop = 0;
       hipHeight = NaN;
@@ -749,6 +978,7 @@ function createGroundedPose(model, mixer,
     const release = sprintLeap && state.jumpTime < JUMP_LOAD ? false : gaitSupport;
     const stance = jumpStance || loadingAgain;
     const pushRight = runningJump && state.launchFoot < 0;
+    placeStance(state, dt);
     planFoot(left, phase, 'left', state, jogBlend, runBlend, directional, dt, stance ? !pushRight : release, surfaces);
     planFoot(right, phase, 'right', state, jogBlend, runBlend, directional, dt, stance ? pushRight || state.leap < 0.5 : release, surfaces);
     // Start passing the free leg while the landing knee is compressing,
@@ -769,6 +999,11 @@ function createGroundedPose(model, mixer,
       pivotFoot(right, state, state.rightYaw, state.rightLift, -1);
     } else separateFeet(left, right, state.yaw,.091*state.guard);
     const plant=state.cutFoot && !jumping && vaultT===1 && !slide ? plantCut(state) : 0;
+    // Toes turn out with the stance, only ever under a lifted shoe.
+    for (let i = 0; i < 2; i++) {
+      const turn = stances[i][STANCE_YAW] * (1 - Math.min(1, state.guard));
+      if (turn) tipAround(legs[i].ankle, vertical, turn);
+    }
     // Gather the trailing shoe on the last half-step. A direct blend to
     // idle can drag a flat sole all the way back under the hips.
     if (state.drive < 0 && state.weight < 1 && state.weight > 0 && !jumping && !crouch && !slide && !turning) {
@@ -797,6 +1032,13 @@ function createGroundedPose(model, mixer,
     const busy = equipment ? Math.max(equipment.focus, equipment.hip, equipment.loading, equipment.brace) : 0;
     const rest = gaitWeight * carryGait * (1 - THREE.MathUtils.smoothstep(
       Math.max(state.weight, state.guard * .4, state.balance, state.touchWeight, crouch, draw * .4, busy), 0, 1));
+    // A hand on a door squares the body up again.
+    const settled = atDoor ? 0 : rest;
+    // Settle onto one leg a moment after stopping, and leave it at once.
+    poise = seenFeet ? poise + (settled - poise) * (1 - Math.exp(-(settled > poise ? 4 : 16) * dt)) : settled;
+    // Tilting the hips must not tip the shoes.
+    for (let i = 0; i < 2; i++) legs[i].ankle.getWorldQuaternion(shoeFacing[i]);
+    moveHips(state);
     if (rest > 0 && !state.action && !state.impact && !state.y) stand(state, rest, draw);
     if (state.guard || plant || state.curveLean) {
       rightAxis.set(Math.cos(state.yaw),0,-Math.sin(state.yaw));
@@ -805,10 +1047,12 @@ function createGroundedPose(model, mixer,
       tipAround(chest,rightAxis,lean*.36);
       tipAround(neck,rightAxis,-lean*.76);
       strideAxis.set(Math.sin(state.yaw),0,Math.cos(state.yaw));
-      const bank=-.115*state.lateral*Math.max(state.guard,plant) - .205*state.curveLean;
+      // The motion layer banks from the turn itself wherever it owns the body.
+      const bank=-.115*state.lateral*Math.max(state.guard,plant) - .205*state.curveLean*(1-motion.out[OWNERSHIP]);
       tipAround(spine,strideAxis,bank);
       tipAround(neck,strideAxis,-bank*.7);
     }
+    for (let i = 0; i < 2; i++) restoreShoe(i);
     if (slide > 0) slidePose(state, slide, surfaces);
     const groundedCarry = equipment && !slide && !jumping && vaultT === 1 && !state.action ? equipment : null;
     if (groundedCarry?.dash) coverPose.rush(state, groundedCarry, crouch);
@@ -821,6 +1065,16 @@ function createGroundedPose(model, mixer,
     const guideKnee = Math.max(crouch, .36 * state.load, .52*state.guard,plant, turning ? .55 : 0, cover?.brace ?? 0, groundedCarry?.dash ?? 0);
     placeFoot(left, guideKnee, state.yaw + open + spread + state.leftYaw * .6, slide);
     placeFoot(right, guideKnee, state.yaw + open - spread + state.rightYaw * .6 - .6 * slide, slide);
+    // The free knee softens forward and rolls out a little.
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1, free = Math.max(0, -idling[IDLE_SHIFT] * side) * poise * (1 - Math.min(1, state.guard));
+      if (!free) continue;
+      const foot = legs[i];
+      foot.ankle.getWorldQuaternion(shoeFacing[i]);
+      foot.hip.getWorldPosition(hip);
+      tipAround(foot.hip, axis.subVectors(hip, foot.ankle.getWorldPosition(ankle)).normalize(), .19 * free * side);
+      restoreShoe(i);
+    }
     // The toe of the trailing sneaker can dip by a few millimetres at
     // toe-off. Correct that ankle without lifting the hips and head.
     if (slide > 0 || (runWeight > .99 && state.speed > CAPTURE_SPEED && vaultT === 1 && !jumping)) {
@@ -892,6 +1146,10 @@ function createGroundedPose(model, mixer,
         takeoffOffsets[i].y -= takeoffLift;
       }
     }
+  }
+  function restoreShoe(i) {
+    const foot = legs[i].ankle;
+    foot.quaternion.copy(foot.parent.getWorldQuaternion(parent).invert().multiply(shoeFacing[i]));
   }
   const clearance = new Float64Array(2);
   const lastAnkleY = new Float64Array([NaN, NaN]);
@@ -1223,7 +1481,7 @@ function createGroundedPose(model, mixer,
     lastVaultTime = state.vaultTime;
     lastFeet = state.groundY + state.y;
     poseOnCourse(state, dt, surfaces, equipment);
-    if (!ascending && !climb && state.action !== CLIMB && state.action !== PASSAGE) traversalPose(state, beamStance, surfaces, poseTime);
+    if (!ascending && !climb && state.action !== CLIMB && state.action !== PASSAGE) traversalPose(state, beamStance, surfaces, poseTime, motion.out[OWNERSHIP]);
     // Narrowing the stance after a leap can roll the edge of a shoe below
     // the beam. Check the final soles after the balance pose sets the ankles.
     if (state.narrow && !state.action && !state.impact && state.y === 0 && state.vaultTime === VAULT_END) {
@@ -1327,6 +1585,7 @@ function createGroundedPose(model, mixer,
       fallPose(state,hit);
       carry.frame.tokenSize=0;
     }
+    rememberFeet();
   }
   // The normal gait owns the legs through the approach and retreat. At the
   // door, one foot steps in or back and the hips carry the weight over it.
@@ -1450,6 +1709,14 @@ function createGroundedPose(model, mixer,
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
     releasePlants();
     lastAnkleY.fill(NaN);
+    resetBodyMotion(motion);
+    atDoor = false;
+    armed = 0;
+    resetIdle(idling);
+    for (const s of stances) s.fill(0);
+    for (const foot of legs) foot.shift.set(0, 0, 0);
+    seenFeet = caughtFeet = false;
+    poise = 0;
     takeoffLift = 0;
     for (const offset of takeoffOffsets) offset.set(0, 0, 0);
   }
@@ -1540,5 +1807,11 @@ function createGroundedPose(model, mixer,
       curlFingers(i,.82*harness-.13*spread);
     }
   }
-  return { model, pose, poseDoor, poseFreeFall, feet: legs, releaseContacts, grip: carry.frame };
+  // The door hands are applied after pose(), so note them for the next frame.
+  function useDoorHands(w, a, doors, panels, alpha) {
+    atDoor = a.stage !== 'idle';
+    poseDoor(w, a, doors, panels, alpha);
+  }
+  return { model, pose, poseDoor: useDoorHands, poseFreeFall, feet: legs, releaseContacts, grip: carry.frame,
+    motion: motion.out, idle: idling };
 }
