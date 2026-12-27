@@ -19,6 +19,10 @@ def fit(folder):
     tex = np.asarray(Image.open(folder / 'shell.jpg').resize((256, 256)), float) / 255
     tex = np.where(tex <= .04045, tex / 12.92, ((tex + .055) / 1.055) ** 2.4)
     data = source[:, :8]
+    # The picture at its full size, for the colours (crowdColour.mjs reads plain bytes).
+    full = np.asarray(Image.open(folder / 'shell.jpg').convert('RGB'))
+    full.tofile(folder / 'texture')
+    np.array(full.shape[1::-1], '<u4').tofile(folder / 'texture-size')
     for _ in range(6):
         a, b, c = faces.T
         p = data[:, :3]

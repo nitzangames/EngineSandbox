@@ -9,6 +9,7 @@ import { runners } from '../../src/walking/runner.js';
 import { pack } from './pack.mjs';
 import { movement } from './movement.mjs';
 import { studioJoints } from './rig.mjs';
+import { surface, colours } from './crowdColour.mjs';
 
 const out = 'public/characters/crowd';
 const ids = process.argv.length > 2 ? process.argv.slice(2) : runners.map(r => r.id);
@@ -17,6 +18,7 @@ const joints = studioJoints();
 await writeFile(out+'/idle.glb',pack(joints,[movement('idle',joints)]).finish());
 await MeshoptSimplifier.ready;
 const temp = await mkdtemp(join(tmpdir(),'crowd-'));
+const outfits = new Map();
 try {
   const paths = [];
   for (const id of ids) {
@@ -37,6 +39,9 @@ try {
     }
     await writeFile(join(path,'source'),data);
     await writeFile(join(path,'faces'),new Uint32Array(index.array));
+    const all = key => Float32Array.from({length:a[key].count*a[key].itemSize},
+      (_,i) => a[key].getComponent(Math.floor(i/a[key].itemSize),i%a[key].itemSize));
+    outfits.set(id,{position:all('position'),normal:all('normal'),colour:all('color'),uv:all('uv'),index:index.array});
   }
   execFileSync(process.env.PYTHON || 'python3',['tools/runner/crowd_shell.py', ...paths],{stdio:'inherit'});
   for(const id of ids) await bake(id);
@@ -78,6 +83,8 @@ async function bake(id) {
       locks[closest]=1;
     }
   }
+  const [width,height] = new Uint32Array((await readFile(join(temp,id,'texture-size'))).buffer.slice(0,8));
+  const points = surface({...outfits.get(id),texture:{data:await readFile(join(temp,id,'texture')),width,height}});
   const {doc,skin,append,floats,finish} = pack(studioJoints(),[]);
   const primary = skin('studio-runner');
   delete doc.animations;
@@ -101,9 +108,7 @@ async function bake(id) {
         const x=p[dst*3+k]=data[src+k];
         min[k]=Math.min(x,min[k]); max[k]=Math.max(x,max[k]);
         n[dst*3+k]=data[src+3+k];
-        rgb[dst*4+k]=Math.round(data[src+6+k]*255);
       }
-      rgb[dst*4+3]=255;
       // The inseam is common cloth. Keep it on the pelvis so a long
       // triangle cannot be pulled across the stride by the opposite thigh.
       if(Math.abs(p[dst*3])<.045 && p[dst*3+1]>.735 && p[dst*3+1]<.88){
@@ -115,6 +120,7 @@ async function bake(id) {
         weights[dst*4+k]=Math.round(data[src+13+k]*255);
       }
     }
+    rgb.set(colours(points,p,n));
     const prim=counts.length ? {} : primary;
     if(prim!==primary){
       ids.push(doc.nodes.length);
