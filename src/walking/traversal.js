@@ -413,6 +413,7 @@ function onLedge(
   if (
     !drop &&
     (jump || push) &&
+    !p.gripOnly &&
     !w.cornerDir &&
     room > margin &&
     clearLedge(w.vaultEndX, w.vaultEndZ, p.frontY, parts, surfaces, w.face)
@@ -910,7 +911,7 @@ export function stepTraversal(
     cos = Math.cos(yaw);
   for (let i = 0; i < faceCount(surfaces); i++) {
     const p = faceAt(surfaces,i);
-    if (p.platform || p.orientation || p.kind !== 'landing' || p.frontY < feet + 0.9) continue;
+    if (p.platform || p.orientation || p.moving || p.kind !== 'landing' || p.frontY < feet + 0.9) continue;
     if (p.runWall && (feet < p.runWall.y || feet + STANDING_HEIGHT + WALL_PEAK > p.frontY)) continue;
     for (let axis = 0; axis < 2; axis++) {
       const nx = axis ? 0 : Math.sign(p.x - w.x),

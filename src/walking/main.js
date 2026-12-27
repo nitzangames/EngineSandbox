@@ -200,6 +200,7 @@ async function start() {
   if (lab) { surfaces.push(labDeck); parts.push(...labParts); scene.fog.density=.022; }
   const tops=parts.filter(supportsFeet).map(barTop);
   const shoeSurfaces=lot && !block?surfaces:[...surfaces,...tops];
+  const updateCrossing=ruins && passageArt.bindCrossing(shoeSurfaces);
   if (academy && !arena) shoeSurfaces.climbs = surfaces.climbs = climbFaces(parts);
   if(passages) shoeSurfaces.passages=surfaces.passages;
   if(surfaces.explorer) shoeSurfaces.explorer=surfaces.explorer;
@@ -265,6 +266,7 @@ async function start() {
   if (drill) { state.x = drill.x; state.z = drill.z; state.groundY = drill.y; }
   if (ruins) {
     const start=ruins.checkpoints[ruins.first];
+    state.x=start.x ?? 0;
     state.z=start.z;
     state.groundY=start.y;
   } else if (stage && stage!==passages.slot) state.z=stage.front+3.1;
@@ -427,7 +429,7 @@ async function start() {
   const hurdles = entry === 'vault' || entry === 'hurdle';
   if (passages || climbing || entry === 'gardens' || yard || ascent || corner || rooftop || momentum || hurdles)
     lesson.onpointerdown = () => { if (!momentum || runStage===FINISH || runStage===MISS) reset = true; };
-  if (state.adventureMoves && !climbing && !passages) {
+  if (state.adventureMoves && !climbing && (!passages || ruins)) {
     document.querySelectorAll('[data-adventure]').forEach(el => el.hidden = false);
     button('lower').onclick = () => { lower = true; };
     button('jump').title = 'Jump, vault or release a bar. Release movement and Jump to hang (Space)';
@@ -445,7 +447,7 @@ async function start() {
     button('jump').title=ruins ? 'Jump, release the rope or climb (Space)' : 'Grab a hold, then steer and press Space to climb';
     if(!ruins) canvas.setAttribute('aria-label','Climbing Studio. Walk to the orange grips. Space to grab. WASD to reach, hold Space to climb. C to drop. R to reset.');
   }
-  if (ruins) canvas.setAttribute('aria-label','Cliffside Ruins. W to enter passages. Shift and W to sprint. Space at each stripe and again to release the rope. WASD to reach, hold Space to climb. C to drop. R to restart.');
+  if (ruins) canvas.setAttribute('aria-label','Cliffside Ruins. W to enter passages. Shift and W to sprint. Space to jump and release the rope. W, D, W around the bend. F to lower, D and Space to leap, C to drop. Board and exit on green. A for the detour or sprint straight and jump at gold. Hold Space to climb. Beyond the summit, jump between the swings, ride the lift, leap right across the breaking ledges and kick left off the wall. R to restart.');
   const handled = /^(Key[WASDCQ]|Arrow(Up|Down|Left|Right)|(Shift|Alt)(Left|Right))$/;
   let jumpRequested = false, vaultRequested = false, crouchRequested = false;
   const crouch = createCrouchControl();
@@ -832,6 +834,7 @@ async function start() {
       Object.assign(state,spawn);
       if(ruins) {
         const start=resetRuins(ruins,fell ? ruins.checkpoint : ruins.first);
+        state.x=start.x ?? 0;
         state.z=start.z;
         state.groundY=start.y;
         elevation=viewPitch=.16;
@@ -1125,8 +1128,13 @@ async function start() {
     steeringYaw += wallSteering(previous,state)+(kit?.pan ?? 0);
     clock?.tick(previous, state);
     lower = false;
-    if (state.action === CLIMB || state.action === LOWER || state.action === HANG || previous.action === LEDGE_JUMP && state.action !== LEDGE_JUMP)
-      steeringYaw = state.yaw - Math.PI;
+    if (state.action === CLIMB || state.action === LOWER || state.action === HANG || previous.action === LEDGE_JUMP && state.action !== LEDGE_JUMP) {
+      // The twin ledges face back along the course. Their inspection
+      // turn belongs to the camera and must not reverse W after a drop.
+      const face=ruins && faceAt(surfaces,state.face);
+      const twins=ruins && (face===ruins.crossing.balcony || face===ruins.crossing.lip);
+      steeringYaw=twins && state.nz>0 ? 0 : state.yaw-Math.PI;
+    }
     crouch.afterStep(state);
     if(trace){
       trace.input.selected=kit?.selected ?? 0;
@@ -1164,7 +1172,9 @@ async function start() {
       if (lesson.textContent !== next) lesson.textContent = next;
     } else if(!flight && !lot && !doors && !coverPractice)lesson.hidden = true;
     vaultButton.hidden = !state.stepVaultReady || pad.active;
-    const actionLabel = state.action === HANG && (Math.abs(side) > .5 || forward < -.5) ? 'Jump' :
+    const lip=ruins && state.action===HANG && faceAt(surfaces,state.face);
+    const transfer=lip && (lip.gripOnly || state.nz>0 && lip===ruins.crossing.balcony);
+    const actionLabel = state.action === HANG && (transfer || Math.abs(side) > .5 || forward < -.5) ? 'Jump' :
       state.action === CLIMB || state.action === HANG || state.climbFace >= 0 || state.climbReady || catching ? 'Climb' :
       state.vaultReady || (pad.active && padStep && state.stepVaultReady) ? 'Vault' : 'Jump';
     if (jumpButton.textContent !== actionLabel) jumpButton.textContent = actionLabel;
@@ -1596,6 +1606,7 @@ async function start() {
         shoeSurfaces[n++]=p;
       shoeSurfaces.length=n;
     }
+    updateCrossing?.(accumulated/STEP);
     updateHolds?.(display);
     const canopy=flightView?.parachute.fill ?? 0;
     const diving=flight?.bailed || (armedDrop && !display.groundY && display.y>0);
@@ -1664,7 +1675,7 @@ async function start() {
     const bridgeView = entry==='bridge' && !inspecting && view==='follow' && !kit ?
       1-THREE.MathUtils.smoothstep(display.groundY+display.y, .25,4.25) : 0;
     if (view === 'follow' && !inspecting) followAngle += wallLook(display,distance) + .58*bridgeView;
-    const section=passages?.stages[display.passage-1];
+    const section=surfaces.passages?.[display.passage-1];
     if (passageArt && !inspecting) {
       if(view==='side')followAngle=Math.PI*.5;
       else if(!reducedMotion.matches)followAngle+=passageArt.angle(display);
@@ -1688,10 +1699,12 @@ async function start() {
       1-THREE.MathUtils.smoothstep(Math.hypot(display.x-hatch.x,display.z-hatch.z),1.7,3.8) : 0;
     const underHatch = reducedMotion.matches ? 0 :
       hatchView * (1-THREE.MathUtils.smoothstep(display.groundY+display.y,1.6,3.6));
-    const passagePitch=section && !reducedMotion.matches ? display.passageMix *
-      (section.type===DESCENT ? .37 : section.type===CRAWL || section.type===DUCK ? -.13 : 0) : 0;
+    const passagePitch=reducedMotion.matches ? 0 : section ? display.passageMix *
+      (section.type===DESCENT ? .37 : section.type===CRAWL || section.type===DUCK ? -.13 : 0) :
+      ruins && !inspecting && view==='follow' ? passageArt.pitch(display) : 0;
     const towerView=ruins && view==='follow' && !inspecting ?
-      1-THREE.MathUtils.smoothstep(display.z,ruins.court.back+6,ruins.court.front) : 0;
+      (1-THREE.MathUtils.smoothstep(display.z,ruins.court.back+6,ruins.court.front)) *
+      THREE.MathUtils.smoothstep(display.z,ruins.aqueduct.entry.front-2,ruins.aqueduct.entry.front+2) : 0;
     const pitch = inspecting ? orbitPitch : THREE.MathUtils.lerp(Math.max(-.045,elevation+lift+passagePitch-.11*towerView,launchView*.61)-.33*underHatch,carried?.pitch ?? focusPitch(elevation),sight);
     const dropView = armedDrop && !inspecting && view==='follow' && !display.groundY ?
       THREE.MathUtils.smoothstep(display.y,0,12)*THREE.MathUtils.smoothstep(display.fall,0,8) : 0;
@@ -1814,7 +1827,8 @@ async function start() {
     const phone=(lab || arena) && !inspecting ? 1-THREE.MathUtils.smoothstep(aspect,.45,.94) : 0;
     const aimDistance=Math.max(2.11,2.13/aspect);
     const aimFov=THREE.MathUtils.radToDeg(2*Math.atan(1.055/(aspect*aimDistance)));
-    const framing=distance+5*bridgeView+2.1*phone+.38*(carried?.brace??0)+1.65*launchView;
+    const crossingRoom=ruins && view==='follow' && !inspecting ? passageArt.frame(focus,display,aspect) : 0;
+    const framing=distance+5*bridgeView+2.1*phone+.38*(carried?.brace??0)+1.65*launchView+crossingRoom;
     const portraitWidth = 1 - THREE.MathUtils.smoothstep(innerWidth / innerHeight, .38, .84);
     const flightFov=48+18*portraitWidth;
     // Fit the banked wing and line fan in the horizontal field of view.
@@ -1934,7 +1948,10 @@ async function start() {
     }
   });
   Object.assign(window, { __walking: { render:renderer.info.render, sample: () => ({
-    ruins:ruins && {checkpoint:ruins.checkpoints[ruins.checkpoint].id,route:ruins.route,finished:ruins.finished},
+    ruins:ruins && {checkpoint:ruins.checkpoints[ruins.checkpoint].id,route:ruins.route,finished:ruins.finished,summit:ruins.summit,
+      rider:ruins.aqueduct.rider,decks:ruins.aqueduct.platforms.map(p=>[p.front,p.frontY]),cracks:Array.from(ruins.aqueduct.age),
+      riding:ruins.crossing.riding,docked:ruins.crossing.docked,open:ruins.crossing.open,
+      front:ruins.crossing.ferry.front,back:ruins.crossing.ferry.back,branch:ruins.crossing.branch},
     ...display, character: picker.runner.id, profile, runStage, world:worldView?.sample(),
     people:people && {x:Array.from(people.x),z:Array.from(people.z),panic:Array.from(people.panic),visits:Array.from(people.visits)},
     traffic:lot?.traffic && {tick:lot.traffic.tick,stops:Array.from(lot.traffic.stops),travel:Array.from(lot.d.travel)}, doors:doors && Array.from(doors.travel),doorDirection:doors && Array.from(doors.direction),

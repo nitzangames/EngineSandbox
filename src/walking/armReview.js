@@ -34,7 +34,7 @@ export function armReview(renderer, scene, actor, gear, floor, sky, entry) {
     inspect(wide,tall,width-wide,height-tall,w.yaw,.025,4.1,bridge || ruins);
     // Keep the bridge deck behind the hands on either route to the lip.
     const side=bridge && w.x<bridgeParts[0].x ? 1 : -1;
-    inspect(0,0,wide,tall,w.yaw+side*Math.PI/2,.045,4.1,ruins && !w.passage);
+    inspect(0,0,wide,tall,w.yaw+side*Math.PI/2,.045,4.1,ruins && (!w.passage || w.passageTravel!==0));
     inspect(wide,0,width-wide,tall,w.yaw+Math.PI,1.415,ruins ? 4.5 : 3.4,ruins);
     renderer.setScissorTest(false);
     renderer.setViewport(0,0,width,height);

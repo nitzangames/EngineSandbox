@@ -3,12 +3,15 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { stagePicker, passageCamera } from './passageView.js';
 import { climbingView } from './climbingView.js';
 import { smooth } from '../balance.js';
+import { crossingView, crossingAngle, crossingPitch } from './ruinsCrossingView.js';
+import { aqueductView } from './aqueductView.js';
+import { crossingSample } from './ruinsCrossing.js';
 
 const sandstone=0xd7a577, cream=0xffdfaa, ochre=0xb57454, shade=0x824941;
 const pine=0x146457, jade=0x037473, dark=0x163e47, gold=0xffae18, red=0xc44027;
 
 export function ruinsView(scene,grid,course) {
-  const {tower,path,parts,rope,beam,runway,bridge,court,crown}=course;
+  const {tower,path,parts,rope,beam,runway,bridge,crown,aqueduct}=course;
   const {y,slot,cliff,tunnel,low}=path;
   stagePicker(course.checkpoints,course.checkpoints[course.first]);
   const stone=color=>new THREE.MeshStandardMaterial({color,roughness:.92});
@@ -47,6 +50,7 @@ export function ruinsView(scene,grid,course) {
   }
   // Slabs and trims sit on the actual swept surface, including the grade.
   for(const p of course.surfaces) {
+    if(p.curve || p.moving || p.gripOnly || p.kind==='slab')continue;
     const length=p.front-p.back, mid=(p.front+p.back)/2, cy=(p.frontY+p.backY)/2;
     const pitch=Math.atan2(p.backY-p.frontY,length);
     // Stack the bands edge to edge. Even a small overlap leaves two
@@ -69,12 +73,12 @@ export function ruinsView(scene,grid,course) {
     const rows=Math.round(length/1.4);
     for(let j=1;j<rows;j++) {
       const f=j/rows;
-      block(pitch?cream:0xb68c68,0,p.frontY+f*(p.backY-p.frontY)+.002,p.front-f*length,
+      block(pitch?cream:0xb68c68,p.x,p.frontY+f*(p.backY-p.frontY)+.002,p.front-f*length,
         p.w-.3,.005,pitch?.042:.012,pitch);
     }
   }
   for(const p of parts) {
-    if(p===rope || tower.parts.includes(p))continue;
+    if(p===rope || p.curve || tower.parts.includes(p))continue;
     const paint=p===beam ? dark : p===cliff.wall ? ochre : p===tunnel.other || p===low.other ? jade : sandstone;
     if(p.cut) {
       const mesh=solid(new RoundedBoxGeometry(p.w,p.h,p.d,1,.032),stone(paint));
@@ -88,7 +92,9 @@ export function ruinsView(scene,grid,course) {
         outline.position.copy(mesh.position);
         scene.add(outline);
       }
-      cuts.push({mesh,p,outline,marks:[]});
+      const stage=course.surfaces.passages.find(s=>s.near===p || s.other===p);
+      const overhang=p===course.crossing.lintel || p===course.crossing.soffit;
+      cuts.push({mesh,p,outline,marks:[],stage,overhang});
     } else block(paint,p.x,p.y+p.h/2,p.z,p.w,p.h,p.d);
   }
   // A repeating sun and two chevrons mark the route through the ruins.
@@ -112,31 +118,51 @@ export function ruinsView(scene,grid,course) {
   for(const s of path.stages) arrows(s.front+1.38,y);
   for(const s of [slot,cliff]){
     const p=s.wall;
-    const face=p.x+p.w/2;
-    for(const z of [s.front-.12,s.back+.12])block(jade,face+.002,y+1.55,z,.01,3.1,.2);
-    for(const h of [.26,2.76])block(cream,face+.006,y+h,p.z,.018,.115,p.d-.04);
+    const face=p.x+p.w/2, height=p.y+p.h-y;
+    for(const z of [s.front-.12,s.back+.12])block(jade,face+.002,y+height/2,z,.01,height,.2);
+    for(const h of [.26,height-.36])block(cream,face+.006,y+h,p.z,.018,.115,p.d-.04);
     if(s===slot)for(let i=1;i<6;i++)block(ochre,face+.003,y+i*.51,p.z,.01,.015,p.d-.44);
     for(let i=0;i<4;i++) {
       const w=p.d/4;
-      block(i===1?ochre:sandstone,p.x,y+3.12+.23,s.front-w*(i+.5),p.w-.04,.46,w-.03);
+      block(i===1?ochre:sandstone,p.x,y+height+.23,s.front-w*(i+.5),p.w-.04,.46,w-.03);
     }
   }
-  for(const dir of [-1,1]) {
-    if(dir===1)bake();
-    const x=dir*1.44;
-    banner(x,y+2.95,slot.front+.023,.83,2.23,red);
-    block(jade,dir*.4,y+1.56,slot.front+.013,.15,3.12,.026);
-    block(gold,dir*.4,y+1.56,slot.front+.03,.043,3.12,.012);
-    block(shade,dir*2.39,y+1.54,slot.front+.013,.34,3.09,.03);
-    if(dir===1)bake(cuts.find(c=>c.p===slot.other).marks);
-    for(const s of [tunnel,low]) {
-      if(dir===1)bake();
-      const h=s.other.y-y;
-      block(dark,dir*1.12,y+h*.5,s.front+.01,.59,h,.024);
-      block(gold,dir*.84,y+h*.5,s.front+.03,.08,h,.025);
-      block(cream,dir*1.12,y+h*.5,s.front+.035,.2,.2,.02,0,0,Math.PI/4);
-      if(dir===1)bake(cuts.find(c=>c.p===s.near).marks);
+  // The gold frame follows the actual opening, including the lower
+  // edge of each lintel. Cut its markings away with their own panel.
+  for(const s of [slot,cliff,tunnel,low,course.crossing.bend]) {
+    const gallery=s===tunnel || s===low;
+    const floor=s.curve ? s.y : y;
+    for(const p of [s.wall,s.near ?? s.other]) {
+      if(p.cut)bake();
+      const dir=Math.sign(p.x), inner=s.curve && dir<0 ? s.x-.25 : p.x-dir*p.w/2;
+      const top=p.y+p.h, height=top-floor, front=s.front;
+      block(shade,p.x,top-.28,front+.01,p.w,.38,.026);
+      block(cream,p.x,top-.16,front+.026,p.w,.1,.018);
+      block(jade,inner+dir*.12,floor+height/2,front+.015,.24,height,.036);
+      const h=gallery ? s.other.y-floor+.1 : height;
+      block(gold,inner+dir*.04,floor+h*.5,front+.04,.08,h,.02);
+      banner(p.x,floor+Math.min(3.04,height-.6),front+.023,.84,2.14,gallery?jade:red);
+      if(p.cut)bake(cuts.find(c=>c.p===p).marks);
     }
+    if(gallery) {
+      bake();
+      const p=s.other;
+      block(gold,p.x,p.y+.05,s.front+.018,p.w,.1,.04);
+      block(cream,p.x,p.y+.49,s.front+.02,.32,.32,.04,0,0,Math.PI/4);
+      block(gold,p.x+p.w/2+.005,p.y+.05,p.z,.016,.1,p.d);
+      bake(cuts.find(c=>c.p===p).marks);
+    }
+  }
+  // Show the depth of the overhang from the balcony before the
+  // camera cuts through it to follow the lower crossing.
+  for(const p of [course.crossing.lintel,course.crossing.soffit]){
+    bake();
+    const x=p.x+p.w/2, end=p.z-p.d/2;
+    block(jade,x+.006,p.y+.12,p.z,.014,.24,p.d);
+    block(jade,p.x,p.y+.12,end-.006,p.w,.24,.014);
+    block(cream,x+.014,p.y+.05,p.z,.01,.06,p.d);
+    block(cream,p.x,p.y+.05,end-.014,p.w,.06,.01);
+    bake(cuts.find(c=>c.p===p).marks);
   }
   for(const p of [runway,bridge]){
     const h=p.backY;
@@ -178,27 +204,75 @@ export function ruinsView(scene,grid,course) {
   banner(-2.04,wall.y+6.86,front+.022,.66,2.26,jade);
   banner(1.67,wall.y+6.86,front+.022,.66,2.26,red);
   arrows(front+2.07,wall.y);
-  // Beacon beyond the far parapet, visible from both dismounts.
+  // An open threshold leads from either summit route to the swings.
+  const {entry,end,runway:kickLane}=aqueduct;
+  arrows(entry.front-1.25,entry.frontY);
+  for(const sign of [-1,1]){
+    const x=sign*3.34;
+    block(ochre,x,(entry.frontY+3)/2,entry.front-.55,.86,entry.frontY+3,.92);
+    block(cream,x,entry.frontY+3.1,entry.front-.55,1.16,.26,1.18);
+    banner(x,entry.frontY+2.9,entry.front-.064,.72,2.32,sign<0?red:jade);
+  }
+  const bindAqueduct=aqueductView(scene,aqueduct,block,banner,cube,solid);
   const summit=crown.y;
   for(const s of [-1,1]) {
-    block(ochre,1.84*s,(summit+3.34)/2,court.back-1.1,.76,summit+3.34,.83);
-    block(cream,1.84*s,summit+3.19,court.back-1.1,1,.3,1.05);
-    banner(1.84*s,summit+3,court.back-.66,.58,2.1,red);
+    block(ochre,end.x+1.84*s,(summit+3.34)/2,end.back-1.1,.76,summit+3.34,.83);
+    block(cream,end.x+1.84*s,summit+3.19,end.back-1.1,1,.3,1.05);
+    banner(end.x+1.84*s,summit+3,end.back-.66,.58,2.1,red);
   }
-  block(cream,0,summit+3.58,court.back-1.1,4.96,.48,1.1);
+  block(cream,end.x,summit+3.58,end.back-1.1,4.96,.48,1.1);
   const sun=solid(new THREE.TorusGeometry(.64,.09,6,24),stone(gold));
-  sun.position.set(0,summit+1.99,court.back-1.1);
+  sun.position.set(end.x,summit+1.99,end.back-1.1);
   const gem=solid(new THREE.OctahedronGeometry(.38),stone(gold));
   gem.position.copy(sun.position);
-  coast(block,column,spire,banner);
+  const crossingUpdate=crossingView(scene,course.crossing,block,solid,cube);
+  coast(block,column,spire,banner,end.back);
   bake();
 
   const panels=passageCamera(path,parts,cuts);
   return {
     cameraParts:panels.cameraParts,
+    bindCrossing(contacts) {
+      const sample=crossingSample(course.crossing,course.surfaces,contacts);
+      const updateAqueduct=bindAqueduct(contacts);
+      return alpha=>{
+        crossingUpdate(alpha,sample(alpha));
+        updateAqueduct(alpha);
+      };
+    },
+    pitch(w) {
+      const above=smooth(-2,3,entry.front-w.z);
+      return crossingPitch(w)+above*(.32-.17*smooth(0,1,w.hangBlend)-.36*smooth(-3,1,end.front-w.z));
+    },
+    frame(focus,w,aspect) {
+      // Keep the destination lip in view on a portrait phone. Follow
+      // the grip blend through takeoff, catch and release.
+      const {balcony,lip,fork}=course.crossing;
+      const narrow=1-smooth(.46,1.12,aspect);
+      if(w.z<entry.front){
+        const across=smooth(-4,-.5,kickLane.front-w.z)*(1-smooth(.3,2.2,kickLane.front-w.z));
+        // In portrait, lead by one handhold without backing the lens
+        // through the lift cables and counterweights behind this gap.
+        const wall=smooth(-1,2,kickLane.back-w.z)*(1-smooth(4,7,kickLane.back-w.z));
+        focus.x+=across*Math.min(1.19,(kickLane.x-w.x)*.32)-.92*narrow*wall;
+        return .62+1.49*narrow+across*(.65-.65*narrow);
+      }
+      const grip=narrow*w.hangBlend*(1-smooth(.65,1.2,Math.abs(w.z-balcony.back)));
+      const split=narrow*(1-smooth(2,7,Math.abs(w.z-fork.back)));
+      focus.x+=((balcony.x+lip.x+lip.w/2)/2-w.x)*grip;
+      return 4.1*grip+2.3*split;
+    },
     angle(w) {
+      if(w.z<entry.front){
+        // Look across a short gap during a catch so the departure lip
+        // cannot mask the feet while the decks close together.
+        if(w.z>aqueduct.launch.front-1 && Math.abs(w.vaultEndZ-w.vaultHandZ)>.5)
+          return -1.49*smooth(0,.95,w.hangBlend);
+        const along=smooth(.25,3,kickLane.front-w.z)*(1-smooth(10,14,kickLane.front-w.z));
+        return -.22*along;
+      }
       const crossing=smooth(0,5,runway.back+7-w.z)*(1-smooth(0,5,bridge.front-w.z));
-      return panels.angle(w)+.84*crossing+.36*smooth(1.1,4.5,w.z-slot.front);
+      return panels.angle(w)+.84*crossing+.36*smooth(1.1,4.5,w.z-slot.front)+crossingAngle(course.crossing,w);
     },
     update(w,focus,camera,dt,alpha) {
       panels.update(w,focus,camera,dt);
@@ -218,7 +292,7 @@ export function ruinsView(scene,grid,course) {
 
 // All scenery outside the playable ledges. Keep the near side open
 // for the camera and give the far skyline a broken aqueduct silhouette.
-function coast(block,column,spire,banner) {
+function coast(block,column,spire,banner,back) {
   block(0x299fa6,0,-.07,-32,400,.14,400);
   let seed=431;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -226,8 +300,8 @@ function coast(block,column,spire,banner) {
     block(shade,x,y+h*.15,z,.18,h*.3,.18);
     block(pine,x,y+h*.57,z,h*.28,h*.88,h*.28,0,0,.055,spire);
   }
-  for(let i=0;i<380;i++)block(0x77d6ca,(rand()-.5)*82,.014,rand()*128-104,rand()*2+.3,.014,.055+rand()*.11);
-  for(const side of [-1,1]) for(let i=-4;i<24;i++) {
+  for(let i=0;i<580;i++)block(0x77d6ca,(rand()-.5)*82,.014,rand()*(46-back)+back-22,rand()*2+.3,.014,.055+rand()*.11);
+  for(const side of [-1,1]) for(let i=-4;14-i*5.6>back-36;i++) {
     const z=14-i*5.6;
     const x=side*(12+rand()*9);
     const h=3+rand()*12+(side<0?5:0);
@@ -241,7 +315,7 @@ function coast(block,column,spire,banner) {
     }
     block(0x99615a,x*2,0,z,16,26+rand()*39,17,0,rand(),0,column);
   }
-  for(const side of [-1,1]) for(let i=0;i<12;i++) {
+  for(const side of [-1,1]) for(let i=0;5-i*8>back-12;i++) {
     const x=side*(8.6+rand()*2.9), z=5-i*8;
     const h= (i<5?11:6)+rand()*6;
     block(ochre,x,h/2,z,1.42,h,1.42);
@@ -253,7 +327,7 @@ function coast(block,column,spire,banner) {
   }
   for(let i=0;i<2;i++)for(let j=-8;j<=8;j++) {
     if(j===-3 || j===4) continue;
-    const x=i?18:j*5.1, z=i?-37+j*5.1:-101, top=i?17:19;
+    const x=i?18:j*5.1, z=i?-37+j*5.1:back-19, top=i?17:19;
     block(sandstone,x,top/2,z,1.5,top,1.5);
     block(cream,x,top-.2,z,2,.4,2);
     for(let k=0;k<3;k++) {

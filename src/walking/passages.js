@@ -1,6 +1,7 @@
 import { forwardGait, mixGaits, STRIDE, JOG_STRIDE, runStride } from './gait.js';
 import { angle, approach, clamp, smooth } from '../balance.js';
 import { groundAt } from './ground.js';
+import { enterBend, advanceBend } from './sidlePath.js';
 import { JUMP_END, VAULT_END } from './walkerData.js';
 
 // Each lane runs along Z. Front is the +Z edge. Sections reference
@@ -9,7 +10,7 @@ export const PASSAGE=9;
 export const SQUEEZE=1, SIDLE=2, CRAWL=3, DUCK=4, DESCENT=5;
 export const passageStart={name:'Passages',x:0,y:5.4,z:4.5,hint:'Move toward the gold arrows'};
 
-export function passageCourse({x=0,z=0,base=0}={}) {
+export function passageCourse({x=0,z=0,base=0,layout='studio'}={}) {
   const parts=[], surfaces=[], stages=[];
   const y=base+passageStart.y;
   function deck(front,back,w,height=y,end=height) {
@@ -29,17 +30,27 @@ export function passageCourse({x=0,z=0,base=0}={}) {
     return s;
   }
   const start=deck(7,-8,5.2);
+  // In the ruins the piers rise from the water and project beyond both
+  // deck edges. Only the practice drill has freestanding low obstacles.
+  const ruins=layout==='ruins', outer=start.w/2+1.4, crown=4.8;
+  function pier(dir,inner,front,back) {
+    return block(dir*(inner+outer)/2,0,front,back,outer-inner,y+crown,dir>0);
+  }
   const slot=stage(SQUEEZE,'squeeze','Squeeze',0,-3.8,1.48,.86,start,
-    block(-1.44,y,0,-3.8,2.24,3.12),block(1.44,y,0,-3.8,2.24,3.12,true));
+    ruins ? pier(-1,.32,0,-3.8) : block(-1.44,y,0,-3.8,2.24,3.12),
+    ruins ? pier(1,.32,0,-3.8) : block(1.44,y,0,-3.8,2.24,3.12,true));
   const shelf=deck(-8,-12.5,.56);
   const cliff=stage(SIDLE,'ledge','Cliff ledge',-8,-12.5,1.38,.80,shelf,
     block(-1.44,0,-8,-12.5,2.38,y+3.12));
+  // Close the run-up to the far lip while leaving the shelf exposed.
+  if(ruins) cliff.near=pier(1,.44,-8,-8.9);
   const middle=deck(-12.5,-32,5.2);
   function opening(type,id,label,front,back,height,lead) {
-    const wall=block(-1.12,y,front,back,.64,height);
-    const top=block(0,y+height,front,back,2.88,.38,true);
+    const wall=ruins ? pier(-1,.8,front,back) : block(-1.12,y,front,back,.64,height);
+    const top=ruins ? block(0,y+height,front,back,1.6,crown-height,true) :
+      block(0,y+height,front,back,2.88,.38,true);
     const s=stage(type,id,label,front,back,lead,1.02,middle,wall,top);
-    s.near=block(1.12,y,front,back,.64,height,true);
+    s.near=ruins ? pier(1,.8,front,back) : block(1.12,y,front,back,.64,height,true);
     return s;
   }
   const tunnel=opening(CRAWL,'crawl','Crawl',-17,-20.6,.96,1.86);
@@ -78,6 +89,7 @@ function begin(w,s,index,dir) {
 
 function leave(w) {
   w.passage=w.action=w.actionTime=w.passageMix=w.slide=w.slideRemaining=w.crouch=0;
+  w.passageSpeed=w.passageTravel=0;
   w.passageTurn=w.passageBrake=w.passageMotion=w.lookYaw=0;
   w.speed=Math.hypot(w.vx,w.vz);
 }
@@ -91,6 +103,12 @@ export function stepPassage(w,ix,iz,dt,pace,parts,surfaces) {
         w.slide || w.climbFace>=0 || Math.abs(iz)<.08) return false;
     for (let i=0;i<stages.length;i++) {
       const s=stages[i];
+      if(s.curve) {
+        if(!enterBend(w,s,iz))continue;
+        begin(w,s,i,w.z<=s.back ? -1 : 1);
+        w.passageSpeed=-w.vz;
+        break;
+      }
       if (Math.abs(w.x-s.x)>s.span || w.z>s.front+s.lead || w.z<s.back-s.lead) continue;
       if (Math.abs(w.groundY-groundAt(s.x,w.z,surfaces))>.08) continue;
       if ((w.z>s.front && iz>0) || (w.z<s.back && iz<0)) continue;
@@ -102,6 +120,10 @@ export function stepPassage(w,ix,iz,dt,pace,parts,surfaces) {
     if (w.action!==PASSAGE) return false;
   }
   const s=stages[w.passage-1], side=sideOn(s), slope=s.type===DESCENT;
+  if(s.curve) {
+    if(advanceBend(w,s,ix,iz,pace,dt,surfaces))leave(w);
+    return true;
+  }
   const crawl=s.type===CRAWL;
   const drive=clamp(-iz,-1,1);
   const onGrade=slope && w.z<=s.front;

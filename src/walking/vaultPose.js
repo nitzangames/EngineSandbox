@@ -969,8 +969,9 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       drop = sagLimit((.30 + .085 * bump + .006 * breath - .13 * moving) * dead);
       model.position.y -= drop;
     }
-    // The soles never pass through the floor below a low ledge.
-    const floor = dead ? groundAt(w.x, w.z, surfaces) : 0;
+    // The shoe surfaces also include overhead masonry. Only a floor
+    // beneath the hanging runner can shorten the dangling legs.
+    const floor = dead ? groundAt(w.x,w.z,surfaces,false,0,w.groundY+w.y) : 0;
     for (let i = 0; i < feet.length; i++) {
       const lead = i === 0, foot = feet[i];
       const lift = ease(t, lead ? 0.17 : 0.34, lead ? 0.49 : 0.64);

@@ -1608,11 +1608,14 @@ function createGroundedPose(model, mixer,
     if (slide > 0) model.position.y += state.y;
     if (vaultT < 1) {
       vault.pose(state, surfaces);
+      // The lip is the highest surface a climbing shoe can land on.
+      // Ignore roof tops even when a leading toe passes under them first.
+      const ceiling = state.vaultOnto === CLIMB_ONTO ? state.vaultTop : Infinity;
       for (let i = 0; i < legs.length; i++) {
         // A shoe braced on the vertical face is below the deck by design.
         // The top-surface solver must wait until it lifts away from the wall.
         if ((state.wallRise || state.vaultStyle === WALL_PULL) && state.vaultTime < VAULT_END * .34) continue;
-        const lowest = airSoles[i]?.(state.vaultOnto ? surfaces : undefined, 0, Infinity, state.vaultOnto ? 0.04 : 0) ?? 0;
+        const lowest = airSoles[i]?.(state.vaultOnto ? surfaces : undefined, 0, ceiling, state.vaultOnto ? 0.04 : 0) ?? 0;
         if (state.safety && !state.vaultOnto && !i && vaultT > .3 && vaultT < .73) {
           const contact = THREE.MathUtils.smootherstep(vaultT,.30,.425)*(1-THREE.MathUtils.smootherstep(vaultT,.61,.73));
           const foot = legs[i];

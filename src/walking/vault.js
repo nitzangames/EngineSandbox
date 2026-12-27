@@ -538,7 +538,7 @@ const boxTop={kind:'landing',x:0,w:0,front:0,back:0,frontY:0,backY:0,travelFront
 
 // Probe both axes for an exposed face. A seam between spans is a ledge
 // only if the visible top actually rises across it.
-export function checkLedge(w, dx, dz, course, surfaces, action, explicit, catching = false, gapCatch = false, sprint = false) {
+export function checkLedge(w, dx, dz, course, surfaces, action, explicit, catching = false, gapCatch = false, sprint = false, movingOnly = false) {
   const count = faceCount(surfaces);
   const candidates = count + (w.forwardMantle || w.combatMoves ? course.length : 0);
   if (!candidates) return 0;
@@ -560,7 +560,7 @@ export function checkLedge(w, dx, dz, course, surfaces, action, explicit, catchi
       boxTop.platform=part;
     }
     const p = i < count ? faceAt(surfaces,i) : boxTop;
-    if (p.runWall) continue;
+    if (p.runWall || (movingOnly && !p.moving)) continue;
     const alongX = axis === 0, c=p.orientation?.c??1, s=p.orientation?.s??0;
     // Test the approach and grip in deck space, then perform the gather,
     // clearance and planted-hand motion in world space.
@@ -599,11 +599,11 @@ export function checkLedge(w, dx, dz, course, surfaces, action, explicit, catchi
     const step = (tread && rise > .21 && rise < .43) || (p === boxTop && rise > 0 && rise <= .39);
     if (!step && (p.platform ? rise <= .39 || top - outside <= .39 : rise < .43 || top - outside < .40)) continue;
     const depth = alongX ? p.w : p.front - p.back;
-    const run = sprint && p.kind === 'landing' && depth >= RUN_STEP_DEPTH + RADIUS && high - low >= 2 * GRIP_MARGIN;
+    const run = sprint && !p.moving && !p.gripOnly && p.kind === 'landing' && depth >= RUN_STEP_DEPTH + RADIUS && high - low >= 2 * GRIP_MARGIN;
     const shortfall = rise - w.y;
-    // If the leading shoe will clear this lip on its own, keep the jump.
-    // Otherwise take the step before the sweep removes forward motion.
-    if (catching && shortfall < .24 &&
+    // A descending shoe below a moving rim cannot wait for the normal
+    // step allowance. The face could pass the hips before the catch.
+    if (catching && shortfall < (p.moving && gapCatch ? .01 : .24) &&
         (!run || shortfall <= Math.max(0, w.verticalVelocity) ** 2 / 19.62 || (!gapCatch && rise > MIN_CLIMB_RISE))) continue;
     if (w.traversalVersion >= 17 && catching && !gapCatch) {
       // A runner landing within standing reach of a broad top can
@@ -648,6 +648,9 @@ export function checkLedge(w, dx, dz, course, surfaces, action, explicit, catchi
         !clearLanding(w, nx, nz, length, course, surfaces, startY, w.x, w.z, p)) continue;
       if (action) {
         commitAscent(w, CLIMB_ONTO, nx, nz, length, crossing, x + nx * CLIMB_GRIP_INSET, z + nz * CLIMB_GRIP_INSET, input, surfaces);
+        // A transfer back to masonry must release the previous deck's
+        // carry and grip rules as soon as the new catch starts.
+        if (surfaces.movingGrips || p.moving || p.gripOnly) w.face = i < count ? i : -1;
         if (tread) w.vaultStyle = STAIR_MANTLE;
         if (p.platform) w.vaultTop = w.vaultEndY = top;
         if (shift) {

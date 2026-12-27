@@ -45,6 +45,9 @@ function clearFlight(w, endX, endY, endZ, duration, side,
 // Search in the frame of the current face. Side jumps stay facing the
 // wall. A back eject turns half a revolution onto an opposing face.
 export function beginLedgeJump(w, side, parts, surfaces) {
+  // The authored transfer arc needs two fixed endpoints. Moving lips
+  // use the airborne reach test against the current edge instead.
+  if (faceAt(surfaces,w.face)?.moving) return false;
   const alongX = !!w.nz, normal = alongX ? w.nz : w.nx;
   const dir = side * (alongX ? -w.nz : w.nx);
   const start = alongX ? w.x : w.z;
@@ -52,7 +55,7 @@ export function beginLedgeJump(w, side, parts, surfaces) {
   let best = Infinity;
   for (let i = 0; i < faceCount(surfaces); i++) {
     const p = faceAt(surfaces,i);
-    if (p.runWall || i === w.face || p.kind !== 'landing' || p.frontY < HANG_HEIGHT + .04) continue;
+    if (p.runWall || p.moving || i === w.face || p.kind !== 'landing' || p.frontY < HANG_HEIGHT + .04) continue;
     const rise = p.frontY - w.vaultTop;
     if (rise > .85 || rise < -1.1) continue;
     const half = (alongX ? p.w : p.front-p.back) / 2;

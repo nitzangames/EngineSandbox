@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { clamp, smooth } from '../balance.js';
 import { SQUEEZE, SIDLE, CRAWL, DUCK, DESCENT } from './passages.js';
 import { contactSamples } from './shoes.js';
+import { sidleFrame } from './sidlePath.js';
 
 const TAU=2*Math.PI;
 const phase=t=>t-Math.floor(t);
@@ -14,6 +15,7 @@ const pulse=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
 
 export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aim,tip,placeFoot,{place,pads}) {
   const point=new Vector3(), axis=new Vector3(), vertical=new Vector3(0,1,0);
+  const frame={x:0,z:0,yaw:0};
   const normal=new Vector3(), fingers=new Vector3(), forward=new Vector3();
   const q=new Quaternion(), parent=new Quaternion(), local=new Quaternion();
   const mesh=model.getObjectByName('studio-runner') ?? model.getObjectByName('humanoid');
@@ -79,13 +81,14 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     placeFoot(f,weight,w.yaw+knee);
   }
 
-  function ledgeHeight(i,w,peel) {
+  function ledgeHeight(i,w,peel,yaw=Math.PI/2) {
     // Walk the palm along the lower arc of the arm's reach. On a pause,
     // use the resting shoulder so breathing flexes the elbow without
     // dragging the palm up and down the wall.
     shoulders[i].getWorldPosition(axis);
     const rest=relaxed[i];
-    forward.set(w.x-.064,w.groundY+.849+rest.y,w.z-rest.x).lerp(axis,motion);
+    const c=Math.cos(yaw), n=Math.sin(yaw);
+    forward.set(w.x-.064*n+rest.x*c,w.groundY+.849+rest.y,w.z-.064*c-rest.x*n).lerp(axis,motion);
     const reach=vault.armReach[i]*(.966+.024*motion-.01*peel);
     const dx=point.x-forward.x, dz=point.z-forward.z;
     return forward.y-Math.sqrt(Math.max(.045,reach*reach-dx*dx-dz*dz));
@@ -95,17 +98,22 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     // Take a longer step at the faster passage pace. The stagger leaves
     // room for the trailing shoe when both feet are on the ground.
     const length=.69;
-    const cycle=(s.front-w.z)/length;
+    const travel=s.curve ? w.passageTravel : s.front-w.z;
+    const cycle=travel/length;
     const squeeze=s.type===SQUEEZE;
-    const plane=squeeze ? s.other.x-s.other.w/2 : s.wall.x+s.wall.w/2;
+    const plane=s.curve ? 0 : squeeze ? s.other.x-s.other.w/2 : s.wall.x+s.wall.w/2;
     const side=squeeze ? 1 : -1, dir=w.passageDir;
     const rock=Math.sin(TAU*cycle)*motion;
     const weight=squeeze ? .047*rock+.024*shift : .024*rock+.006*shift;
     const bob=.021*rock*rock+(squeeze ? .007 : .003)*breath-.019*(1-motion);
     pelvis.getWorldPosition(point);
     model.position.y+=(w.groundY+.868+bob-point.y)*m;
-    model.position.z+=(w.z-weight-point.z)*m;
-    if (!squeeze) model.position.x-=.044*m;
+    const yaw=s.curve ? sidleFrame(s,travel,frame).yaw : Math.PI/2;
+    const c=Math.cos(yaw), n=Math.sin(yaw);
+    const sway=((w.x-point.x)*c-(w.z-point.z)*n+weight)*m;
+    model.position.z-=sway*n;
+    model.position.x+=sway*c;
+    if (!squeeze) {model.position.x-=.044*n*m; model.position.z-=.044*c*m;}
     axis.set(0,0,-1);
     tip(spine,axis,(squeeze ? .025 : -.061)*m+.019*breath*m);
     tip(spine,axis.set(1,0,0),(-.075*rock+(squeeze ? .046 : .024)*shift)*m);
@@ -119,6 +127,11 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       const t=phase(cycle+i*.5), up=lift(t)*motion;
       const dz=sign*.245+offset(t)*length;
       point.set(w.x-.043+.024*up,w.groundY+ankleY[i]+.059*up,w.z-dz);
+      if(s.curve) {
+        sidleFrame(s,travel+dz,frame);
+        point.x=frame.x+(-.043+.024*up)*Math.sin(frame.yaw);
+        point.z=frame.z+(-.043+.024*up)*Math.cos(frame.yaw);
+      }
       f.ankle.getWorldPosition(f.target).lerp(point,m);
       placeFoot(f,m,w.yaw+sign*.45);
       shoe(i,w.yaw+sign*(.22+.1*up),.12*up,m);
@@ -126,12 +139,12 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       // Reach ahead with the higher hand in the slot. Along the open
       // ledge spread the arms low and let both palms trail on the wall.
       const high=squeeze && sign===dir;
-      const arm=phase((s.front-w.z)/.78+i*.5+.41);
+      const arm=phase(travel/.78+i*.5+.41);
       const peel=lift(arm)*motion;
-      const span=squeeze ? (high ? .437 : .317) : .456+.087*sign*dir;
+      const span=squeeze ? (high ? .437 : .317) : (s.curve ? .434 : .456)+.087*sign*dir;
       const center=w.z-sign*span;
       const z=center+(squeeze ? .039 : .019)*Math.cos(TAU*arm);
-      const edge=Math.min(s.front-center,center-s.back);
+      const edge=s.curve ? Math.min(travel+sign*span,s.length-travel-sign*span) : Math.min(s.front-center,center-s.back);
       const support=smooth(-.12,.40,edge);
       // The leading arm rises with the body turn, even on a fast entry.
       // Raise the trailing arm later. Drop each as its palm clears the end.
@@ -139,10 +152,18 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       const brace=squeeze ? smooth(-.69,-.08,high ? exit-span : edge) : support;
       const setback=pads[i]+.037*peel+(squeeze ? .058*(1-support) : .011);
       point.set(plane-side*setback,0,z);
-      point.y=squeeze ? w.groundY+(high ? 1.519 : 1.385)+.014*Math.sin((s.front-z)*2.12+sign)+.029*peel
-        : ledgeHeight(i,w,peel);
       normal.set(-side,0,0);
       fingers.set(0,squeeze ? 1 : -1,-sign*(squeeze ? .08 : .32));
+      if(s.curve) {
+        // Each hand samples its own contact, including when one is
+        // already around a corner and the other is on the straight.
+        sidleFrame(s,travel+w.z-z,frame);
+        normal.set(Math.sin(frame.yaw),0,Math.cos(frame.yaw));
+        point.set(frame.x,0,frame.z).addScaledVector(normal,setback-.25);
+        fingers.set(sign*.32*normal.z,-1,-sign*.32*normal.x);
+      }
+      point.y=squeeze ? w.groundY+(high ? 1.519 : 1.385)+.014*Math.sin((s.front-z)*2.12+sign)+.029*peel
+        : ledgeHeight(i,w,peel,yaw);
       if(squeeze){
         // Fold in front of the chest as the shoulders turn into the gap.
         const turn=w.yaw-Math.PI/2;

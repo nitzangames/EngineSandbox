@@ -3,7 +3,7 @@ import { CLIMB, atFirstGrip, stepExplorer } from './explorer.js';
 import { walkerFields, vaultFields } from './walkerData.js';
 export { STEP, createWalker } from './walkerData.js';
 import { approachingWallInJump, MAX_WALL_RISE, WALL_OFFSET, balancingAfterJump, clearPath, stepTraversal, keepGrip, land, runningRoll, floorInfo, GRIP_TIME, LOWER, LEDGE_JUMP, SWING, SOFT, PRECISION, ROLL, ROLL_DRAG, SHOULDER, HARD, DEEP, STUMBLE } from './traversal.js';
-import { clearDeckFace, flatGround, groundAt, isBeam, jumpSupportAhead, padContact, parapetAhead, sweepGround, uphillTakeoff } from './ground.js';
+import { clearDeckFace, faceAt, flatGround, groundAt, isBeam, jumpSupportAhead, padContact, parapetAhead, sweepGround, uphillTakeoff } from './ground.js';
 import { CROUCH_HEIGHT, HEAD_RADIUS, RADIUS, STANDING_HEIGHT, allowedTravel, barSupport, bodyHeight, crouchBlend, insidePart, roomToStand } from './course.js';
 import { VAULT_END, VAULT_TOUCHDOWN, MIN_CLIMB_RISE, CLIMB_ONTO, CLIMB_OVER, climbDuration, climbPhase, vaultDuration, HAND_VAULT, RUNNING_PLANT, STEP_VAULT, STAIR_MANTLE, WALL_PULL, advanceVault, SPRINT_HURDLE, WINDOW_VAULT, checkWindowVault, startSprintHurdle, canCarryOntoDeck, checkVault, checkClimb, checkLedge } from './vault.js';
 import { anticipateLanding, beginFlight, steerJump, sprintEdge, pushFromDeck, overheadReach, HIGH_JUMP_RISE, JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_FLIGHT, LANDING_LOOKAHEAD, REBOUND_CONTACT, REBOUND_LOAD, LANDING_BUFFER, RECEIVING_STEP, FROM_LANDING, FROM_STRIDE, COMBAT_LOAD, COMBAT_FLIGHT, EDGE_FLIGHT, EDGE_GRACE, ROLL_BUFFER, SLIDE_LOAD } from './jump.js';
@@ -138,6 +138,7 @@ export function interpolateWalker(previous, current, alpha, display) {
   display.touchSurface = current.touchSurface;
   display.action = current.action;
   display.passage = current.passage;
+  if(previous.passage!==current.passage)display.passageTravel=current.passageTravel;
   display.passageDir = current.passageDir;
   display.holdId = current.holdId;
   display.nextHold = current.nextHold;
@@ -480,7 +481,8 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
     // Decide exactly once, as the hands take weight. A held jump never
     // generates another takeoff and can be released during the pull-up.
     if (w.traversalVersion >= 16 && approachingGrip && w.vaultTime >= GRIP_TIME &&
-        ((!jumpHeld && !target) || lower) && (w.vaultGapCatch || w.vaultTop - w.vaultStartY >= 1.54)) {
+        ((!jumpHeld && !target) || lower || faceAt(surfaces,w.face)?.gripOnly) &&
+        (w.vaultGapCatch || w.vaultTop - w.vaultStartY >= 1.54)) {
       keepGrip(w, surfaces, lower);
       if (w.action) return;
     }
@@ -641,21 +643,24 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   // Keep the departure lock and the ordinary reach and clearance tests.
   const offCorner = !!w.wallTurn && w.turnAngle > 0 && w.wallKick > 0 && w.verticalVelocity < 0;
   const overGap = airborne && w.jumpTime > JUMP_LOAD && w.jumpTime < JUMP_LAND && w.jumpOriginY > w.groundY + 0.21;
+  // On a diagonal kick the runner can reach a moving lip while the
+  // departure wall is still locked out. Never re-grab the wall itself.
+  const toDeck = overGap && !offCorner && w.wallKick>0 && w.verticalVelocity<0 && !!surfaces.movingGrips;
   // The release lock prevents regrabbing the same bar. A different bar
   // already had priority in stepTraversal. Free the hands for a deck
   // only on the descending part of a swing across a gap.
   const carryOntoDeck = canCarryOntoDeck(w);
   const swingLanding = !!w.barFlight && carryOntoDeck && overGap && w.verticalVelocity < 0;
   const freeHands = !w.gripLock || swingLanding;
-  const reaching = (!w.wallKick || offCorner) && freeHands && !w.slideJump && !crouchHeld && w.jumpTime > 0 && w.jumpTime < JUMP_LAND &&
-    approach > 0.35 * headingLength && approach >= (offCorner ? .58 : .75) * w.speed * headingLength;
+  const reaching = (!w.wallKick || offCorner || toDeck) && freeHands && !w.slideJump && !crouchHeld && w.jumpTime > 0 && w.jumpTime < JUMP_LAND &&
+    approach > 0.35 * headingLength && approach >= (offCorner || toDeck ? .58 : .75) * w.speed * headingLength;
   // A near miss can stop forward speed at the face before the hands descend
   // to the lip. Continued input into that face still asks for the grip.
   // A glancing hit cancels just the inward component. The remaining
   // tangent can be fast, even while the stick still points into the lip.
   const glancing = carryOntoDeck && (overGap || (w.forwardMantle && airborne)) &&
     w.airSpeed < 0 && !w.slideJump && approach >= 0;
-  const pushingFace = freeHands && (!w.wallKick || offCorner) && intent > 0.1 &&
+  const pushingFace = freeHands && (!w.wallKick || offCorner || toDeck) && intent > 0.1 &&
     (w.speed < 0.35 || glancing || (offCorner && Math.abs(approach) < .1)) && !crouchHeld;
   const gapCatch = overGap && (reaching || pushingFace) && w.verticalVelocity < 0 && w.verticalVelocity > -6.8;
   const catching = !w.launchPad && reaching && !overGap && (airborne || w.jumpTime <= JUMP_LOAD) && w.verticalVelocity > -1.8;
@@ -681,7 +686,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   const climb = !rail && (probe || lateBar) && checkClimb(w, dx, dz, course, commit, surfaces, !probe);
   const runningPlant = carryOntoDeck && pace === 'run' && intent >= .65 && !lower && !crouchHeld && !w.wallKick;
   const ascent = (canTakeOff || ledgeCatch) && !rail && !climb
-    ? checkLedge(w, dx, dz, course, surfaces, commit, canTakeOff && vaultPressed, ledgeCatch, gapCatch, runningPlant) : 0;
+    ? checkLedge(w, dx, dz, course, surfaces, commit, canTakeOff && vaultPressed, ledgeCatch, gapCatch, runningPlant, toDeck) : 0;
   w.climbReady = Number(canTakeOff && ((windowVault && w.speed < .1) || climb || ascent === CLIMB_ONTO) && !action);
   w.vaultReady = Number(canTakeOff && !w.climbReady && (rail || ascent === HAND_VAULT) && !commit);
   w.stepVaultReady = Number(canTakeOff && ascent === STEP_VAULT && !action);
@@ -703,7 +708,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
     if (rail || climb || ascent === CLIMB_ONTO || ascent === HAND_VAULT || (ascent === STEP_VAULT && w.vaultTime < VAULT_END)) {
       w.launchPad = 0;
       if (w.vaultOnto === HAND_VAULT && !w.movingClimb && w.speed > 2.65) w.vaultExitSpeed = w.speed * .87;
-      if (offCorner) w.wallKick = 0;
+      if (offCorner || toDeck) w.wallKick = 0;
       if (swingLanding) w.barFlight = w.barReach = w.gripLock = w.fall = 0;
       w.vaultGapCatch = Number(gapCatch);
       w.impact = w.jumpBuffer = 0;
@@ -726,7 +731,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
         : Math.round(w.phase + VAULT_TOUCHDOWN * travel / stride - contact) + contact;
       w.vaultPhaseRate = (next - w.phase) / (VAULT_TOUCHDOWN * VAULT_END);
       if (carryOntoDeck && (w.vaultOnto === CLIMB_ONTO || w.movingClimb) && !w.vaultFromWall &&
-          !offCorner && !w.wallKick && !lower && !crouchHeld) {
+          !offCorner && !toDeck && !w.wallKick && !lower && !crouchHeld && !faceAt(surfaces,w.face)?.gripOnly) {
         const target = mantlePace(w,inputX,inputZ,pace);
         if (target || w.movingClimb) {
           w.movingClimb = 1;
@@ -802,6 +807,16 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
       w.jumpTime = JUMP_LOAD + airDt * JUMP_FLIGHT / w.airDuration;
     }
     w.verticalVelocity = w.gravity * (w.airDuration || JUMP_FLIGHT) / 2;
+    // The stride is relative to the deck until toe-off. Capture the
+    // resulting world velocity before establishing the steering axis.
+    if(w.supportVZ || w.supportVY) {
+      w.vz+=w.supportVZ;
+      w.speed=Math.hypot(w.vx,w.vz);
+      w.verticalVelocity+=w.supportVY;
+      w.airDuration=2*w.verticalVelocity/w.gravity;
+      w.jumpTime=JUMP_LOAD+airDt*JUMP_FLIGHT/w.airDuration;
+      w.supportVZ=w.supportVY=0;
+    }
     if (facingYaw !== undefined || w.highJump) beginFlight(w);
   }
   if (w.stepJumpTop > 0 && flying) {

@@ -109,9 +109,12 @@ export function groundAt(x, z, surfaces, smooth = false, margin = 0, deckCeiling
     }
     // A toe can land just over the lip, provided it approaches from above.
     // Keep the exact riser positions for the stair gait.
-    const endMargin = p.kind === 'landing' ? margin : 0;
+    const endMargin = p.kind === 'landing' && !p.moving ? margin : 0;
     const sideMargin = Math.min(margin, p.sideSupport ?? margin);
     if (Math.abs(x - p.x) > p.w / 2 + sideMargin || z < p.back - endMargin || z > p.front + endMargin) continue;
+    // A suspended deck can swing into a falling runner's footprint.
+    // Only a crossing from above can land on its top.
+    if (p.oneWay && p.frontY > deckCeiling) continue;
     if (p.kind === 'landing' && p.frontY > deckCeiling) {
       if (p.frontY - deckCeiling > .21 || Math.abs(x - p.x) > p.w / 2 || z < p.back || z > p.front ||
           !joinsGrade(x, p, z - p.back < p.front - z, surfaces)) continue;

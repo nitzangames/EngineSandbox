@@ -160,16 +160,21 @@ export function passageCamera(course,parts,cuts) {
       return mix;
     },
     update(w,focus,camera,dt) {
-      for (const {mesh,p,outline,marks} of cuts) {
+      for (const {mesh,p,outline,marks,stage,overhang} of cuts) {
         const roof=p.y>y;
         const outside=Math.abs(w.z-p.z)-p.d/2;
-        const near=1-smooth(.2,2.6,outside);
+        // Keep the ruins facade solid when a jump or an off-centre
+        // approach stops against it. Only cut into the active opening.
+        const near=stage ? (course.surfaces.passages[w.passage-1]===stage ? 1-smooth(.1,1.1,outside) : 0) :
+          1-smooth(.2,2.6,outside);
         const side=roof ? smooth(p.y,p.y+.35,camera.y) : smooth(x+.1,x+.58,camera.x);
         // On the way out the eye may still be behind the panel. Keep a
         // clear sightline until both ends of the boom have passed it.
         const blocked=partHit(p,focus.x,focus.y,focus.z,camera.x-focus.x,
           camera.y-focus.y,camera.z-focus.z,.23,.12)<1;
-        const target=blocked ? 1 : near*side;
+        // Keep the overhang visible from the approach, then reveal
+        // the destination grip as the runner settles into the hang.
+        const target=blocked ? 1 : near*(overhang ? w.hangBlend : side);
         const range=outline ? .85 : .97;
         const prior=(1-mesh.material.opacity)/range;
         const fade=THREE.MathUtils.damp(prior,target,target>prior ? 35 : 11,dt);

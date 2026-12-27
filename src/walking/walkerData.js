@@ -113,6 +113,7 @@ const traversalState = {
 
 const jumpState = {
   gravity: 9.81,
+  supportVZ: 0, supportVY: 0,
   // One-based index into the static pad recipe, from compression to landing.
   launchPad: 0,
   combatMoves: 0, airDuration: 0, edgeLeap: 0, highJump: 0, rollTap: 0, rollPrep: 0,
@@ -132,6 +133,7 @@ export function createWalker(yaw = 0.63, options) {
     adventureMoves: Number(options?.profile === 'adventure' || options?.profile === 'explorer'),
     explorerMoves: Number(options?.profile === 'explorer'),
     passage: 0, passageMix: 0, passageDir: 0, passageMotion: 0, passageTurn: 0, passageBrake: 0,
+    passageTravel: 0, passageSpeed: 0,
     holdId: -1, nextHold: -1, aimHold: -1, transfer: 0, leadHand: 0,
     longReach: 0, reachX: 0, reachY: 0, reachHand: 0,
     autoHurdle: Number(options?.autoHurdle ?? false), cameraSprint: 0, followingSprint: 0, cornerStride: 0,
