@@ -10,14 +10,14 @@ Engine Sandbox is a third-person character controller playground built with Java
 
 | Controller | Where you start | First move |
 | --- | --- | --- |
-| [Adventure](https://nitzan.games/engine-sandbox/walking?start=canyon&play=1&character=hana) | Skyline Run | Hold **W**, tap **Space** on wall 1, then hold **Space** on wall 2 through the climb onto the roof. |
+| [Adventure](https://nitzan.games/engine-sandbox/walking?start=canyon&play=1&character=hana) | Skyline Run | Sprint with **Shift + W** and tap **Space** at the first gold stripe to speed vault. |
 | [Shooter](https://nitzan.games/engine-sandbox/walking?start=drop&character=bram) | Harbour Drop | Press **Space** to drop. Land in front of the rail, sprint with **Shift + W** and tap **Space** at the stripe. |
 | [Explorer](https://nitzan.games/engine-sandbox/walking?start=ruins&play=1) | Sunspire Ruins | Hold **W** to squeeze through the Sun gate. Follow the gold arrows to the first ledge. |
 | [Cover](https://nitzan.games/engine-sandbox/walking?start=squad&play=1&character=mira) | Market Square | Tap **E** to take cover, hold the right mouse button to peek and left-click to fire. |
 
 Each course leads from the first move to the finish. Follow the gold markings and the on-screen cue. Use the checkpoint selector to repeat a section, or choose **Moves** for a single drill. **Moves → Full course** takes you back to the start with your current character. Checkmarks track the moves you perform with each controller in this tab. Use **½ speed** to study the animation.
 
-In Shooter and Cover, three computer-controlled rivals move and fire back. Try [climbing a container](https://nitzan.games/engine-sandbox/walking?start=drop&line=climb&character=bram), [sliding under the shutter](https://nitzan.games/engine-sandbox/walking?start=drop&line=slide&character=bram) or [dashing between cover positions](https://nitzan.games/engine-sandbox/walking?start=cover&play=1&line=dash&character=mira). The cover practice range uses targets so you can rehearse at your own pace.
+Shooter starts with a firefight. In Cover, three defenders hold separate crates and peek to fire. Watch their overhead health bars and use the gaps between bursts to advance. Try [climbing a container](https://nitzan.games/engine-sandbox/walking?start=drop&line=climb&character=bram), [sliding under the shutter](https://nitzan.games/engine-sandbox/walking?start=drop&line=slide&character=bram) or [dashing between cover positions](https://nitzan.games/engine-sandbox/walking?start=cover&play=1&line=dash&character=mira). The cover practice range uses targets so you can rehearse at your own pace.
 
 **WASD** moves relative to the camera. Drag to look around. **Shift** sprints, **Space** jumps or climbs, and **C** crouches or slides. On a gamepad, use the left stick to move, the right stick to look and **A / ×** to jump. Touchscreens get an on-screen stick and action buttons.
 

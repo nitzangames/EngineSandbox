@@ -24,11 +24,18 @@ export function routeHint(r,w,k,match,move,pad,tap,learned){
   const sprint=run+' + '+forward,atGold=sprint+'   ·   '+jump+' at the gold stripe';
   if(r.finished)return 'Replay the course or pick a move to practice.';
   if(r.summit){
-    if(id==='canyon')return w.groundY>4?'Sprint straight ahead to the first rail':undefined; // The wall's numbered cue is shared with the studio.
-    if(move==='Ledge jump')return 'Hold '+jump+' to pull up at the finish';
+    if(id==='canyon'){
+      if(Math.abs(w.groundY-r.summit.frontY)<.01)return 'Run through the finish';
+      const panel=r.decks[w.face]?.panel;
+      if(w.action===WALL && panel===0)return 'Wall 1 / 3   ·   Tap '+jump;
+      if(w.action===WALL && panel===1)return 'Wall 2 / 3   ·   Hold '+jump;
+      if(w.action===HANG || (w.action===WALL && panel===2))return 'Hold '+jump+' to pull up at the finish';
+      return 'Hold '+forward+'   ·   Tap '+jump+' on wall 1   ·   Hold on wall 2';
+    }
+    if(move==='Ledge jump')return 'Hold '+jump+' to climb onto the runway';
     if(w.action===HANG){
-      if(r.decks[w.face]!==r.ledge && r.decks[w.face]!==r.summit)return jump+' to pull up';
-      if(r.decks[w.face]===r.summit)return jump+' to pull up and finish';
+      if(r.decks[w.face]!==r.ledge && r.decks[w.face]!==r.runway)return jump+' to pull up';
+      if(r.decks[w.face]===r.runway)return jump+' to pull up onto the runway';
       if(!learned('Lower to ledge'))return jump+' to pull up   ·   '+lower+' to lower at the edge';
       return 'Shimmy '+left+'   ·   Hold '+left+' + '+jump+' to leap and climb';
     }
@@ -60,11 +67,11 @@ export function routeHint(r,w,k,match,move,pad,tap,learned){
     case 'window':case 'gap':return atGold;
     case 'cargo':return 'Hold '+forward+' + '+jump+' at the container to mantle';
     case 'roll':case 'shoulder':return sprint+' off the edge'+(r.range?'   ·   Hold '+jump+' as you fall':' to roll on landing');
-    case 'stairs':return w.groundY>1?'Follow the steps up to the ladder':'At the arrow, hold '+right+' + '+jump+' onto the steps';
+    case 'stairs':return w.groundY>1?'Follow the steps up to the ladder':'Go right to walk up   ·   Or '+right+' + '+jump+' from the side';
     case 'ladder':case 'wall':return 'Face the '+id+'   ·   Hold '+forward+' + '+jump+' to climb';
     case 'dive':
-      if(w.groundY>1)return sprint+' off the tower to draw your weapon';
-      return w.y>0?'Draw in free fall   ·   '+aim+' to aim':sprint+' through the finish';
+      if(w.groundY>1)return forward+' + '+jump+' at the stripe   ·   Land on the pad';
+      return w.y>0?'Draw in free fall   ·   Land on the gold pad':sprint+' through the finish';
     case 'low':
       if(k.cover.active<0)return cover+' to take cover at the first crate';
       if(!learned('Peek') || move==='Peek')return aim+' to peek   ·   Release before blind firing';

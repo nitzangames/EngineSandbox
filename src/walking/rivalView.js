@@ -240,6 +240,26 @@ function eliminationBeam(scene){
   },{reset:()=>{group.visible=false;}});
 }
 
+// Align the fill to the left of the billboard, including in orbit view.
+function overhead(scene,own=false){
+  const cameraRight=new T.Vector3();
+  const base=new T.Sprite(new T.SpriteMaterial({color:0x102441,depthWrite:false,toneMapped:false}));
+  const fill=new T.Sprite(new T.SpriteMaterial({depthWrite:false,toneMapped:false}));
+  base.renderOrder=5;fill.renderOrder=6;
+  fill.center.x=0;
+  scene.add(base,fill);
+  return (camera,w,y,value,visible)=>{
+    base.visible=fill.visible=visible && value>0;
+    if(!base.visible)return;
+    base.position.set(w.x,y,w.z);
+    const width=Math.min(1.48,base.position.distanceTo(camera.position)*.078);
+    base.scale.set(width,width*.133,1);
+    fill.position.copy(base.position).addScaledVector(cameraRight.setFromMatrixColumn(camera.matrix,0),-width*.477);
+    fill.scale.set(width*.954*value/100,width*.085,1);
+    fill.material.color.setHex(value<=25?0xff5445:own?0x51efb1:0xffbe45);
+  };
+}
+
 function opponent(scene,actor,match,i,items,beam){
   const team='actors' in match;
   const space=team?match.space:yardSpace;
@@ -262,6 +282,7 @@ function opponent(scene,actor,match,i,items,beam){
       c.fillStyle='#fff';c.fill();c.strokeStyle='#102441';c.lineWidth=7;c.stroke();
     })}));
   scene.add(mark);
+  const bar=overhead(scene);
   function show(alpha,dt,camera,player){
     interpolateWalker(previous,w,alpha,pose);
     interpolateCarry(carry,gun.previous,gun.carry,alpha);
@@ -275,10 +296,14 @@ function opponent(scene,actor,match,i,items,beam){
     const clear=obstruction(p.x,p.y,p.z,pose.x-p.x,y-p.y,pose.z-p.z,1,duelParts,duelDecks)>=.999;
     const behind=(pose.x-player.x)*camera.matrix.elements[8]+(pose.z-player.z)*camera.matrix.elements[10]>0;
     actor.model.visible=prop.visible=(!beam || !reaction.fall) && (!behind || clear);
-    mark.visible=!match.result && clear && (!team || match.health[i]>0);
+    const hp=team?match.health[i]:match.enemyHP;
+    const visible=clear || (!!match.arena?.cover &&
+      obstruction(p.x,p.y,p.z,pose.x-p.x,y+.8-p.y,pose.z-p.z,1,duelParts,duelDecks)>=.999);
+    mark.visible=!match.result && visible && hp>0;
     mark.position.set(pose.x,y+.54,pose.z);
     const width=Math.min(.46,dist*.022)*(1+.36*warning);
     mark.scale.set(width,width*.75,1);
+    bar(camera,pose,y+.65+width*.48,hp,mark.visible);
     mark.material.color.setHex(warning>.12?0xff5126:team?color:0x47fff3);
   }
   return {show,reset:()=>{actor.releaseContacts();finish.reset();}};
@@ -286,6 +311,7 @@ function opponent(scene,actor,match,i,items,beam){
 
 export function createRivalView(scene,actors,match,items,retry,roam=false,beam=false) {
   const team='actors' in match;
+  const ownBar=overhead(scene,true);
   const opponents=actors.map((actor,i)=>opponent(scene,actor,match,i,items,beam));
   const finishPlayer=beam?eliminationBeam(scene):droppedItem(items,team?match.space:yardSpace);
   const panel=document.createElement('div');
@@ -322,6 +348,7 @@ export function createRivalView(scene,actors,match,items,retry,roam=false,beam=f
     const fall=match.playerHit;
     finishPlayer(player,carried,T.MathUtils.lerp(fall.previous.fall,fall.current.fall,alpha));
     health(0,match.hp);
+    ownBar(camera,player,focusHeight(player)+.51,match.hp,!match.result && (!!match.arena?.cover || match.live && (!roam || !!match.arena)));
     injury.style.opacity=match.result?'0':String(match.hurt*2.8);
     panel.hidden=roam && (!match.live || match.result>0 || document.body.classList.contains('driving'));
     invite.hidden=roam || match.live;

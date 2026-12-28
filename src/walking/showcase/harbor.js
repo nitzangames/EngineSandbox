@@ -10,13 +10,13 @@ export function obstacle(group,deck,i,cover,label) {
   const a=batch(group),{box,round}=a;
   const {x,w,front,back,frontY:h,finish}=deck,z=(front+back)/2,d=front-back;
   const cargo=finish==='cargo' || (cover && h>1.6);
-  const tint=cargo?[0x168394,0xd55131,0x305ba5][i%3]:0xb66a36;
-  box(iron,x,h/2,z,w-.12,h-.06,d-.12);
+  const tint=deck.defender?0xb44030:cargo?[0x168394,0xd55131,0x305ba5][i%3]:0xb66a36;
+  box(iron,x,h/2-.03,z,w-.12,h-.11,d-.12);
   box(tint,x,h/2,z,w-.07,h-.17,d-.07);
   for(const s of [-1,1]){
     const u=x+s*(w/2-.052),v=z+s*(d/2-.052);
-    box(iron,u,h*.5,z,w*.001+.094,h-.015,d-.02);
-    box(iron,x,h*.5,v,w-.015,h-.025,.1);
+    box(iron,u,h*.5,z,w*.001+.094,h-.17,d-.02);
+    box(iron,x,h*.5,v,w-.015,h-.17,.1);
     for(let j=0;j<2;j++){
       const wide=j===0?w:d,count=Math.ceil(wide/(cargo?.33:.24));
       const place=(col,off,high,depth,width,height,thick,roll=0)=>{
@@ -37,13 +37,13 @@ export function obstacle(group,deck,i,cover,label) {
         place(0xdda264,0,h/2,.066,len,.114,.052,Math.atan2(h-.34,wide-.31));
       }
       for(const k of [-1,1])place(cargo?ivory:0xf0b475,k*(wide/2-.072),h/2,.03,.105,h-.16,.068);
-      place(gold,0,h-.065,.015,wide-.03,.098,.065);
+      place(deck.defender?0xf14c34:gold,0,h-.065,.015,wide-.03,.098,.065);
       place(iron,0,.08,.023,wide,.145,.06);
     }
   }
   box(cargo?0x426475:0xda9552,x,h-.04,z,w,.08,d);
-  for(let k=0;k<8;k++)box(cargo?0x2b4a5d:0xa36a35,x,h+.002,z+(k-3.5)*d/8,w-.16,.004,.016);
-  for(const s of [-1,1])box(gold,x,h+.005,z+s*(d/2-.064),w-.08,.006,.115);
+  for(let k=0;k<8;k++)box(cargo?0x2b4a5d:0xa36a35,x,h+.003,z+(k-3.5)*(d-.24)/8,w-.16,.006,.016);
+  for(const s of [-1,1])box(deck.defender?0xf14c34:gold,x,h+.005,z+s*(d/2-.064),w-.08,.01,.115);
   if(cargo || label){
     label ??= cover?'PORT  /  0'+(i+1):i===0?'↑  CLIMB':'QUAY  /  0'+(i+1);
     sign(group,label,x,h*.6,front+.11,Math.min(2.6,w*.78),.4);

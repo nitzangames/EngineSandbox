@@ -97,6 +97,13 @@ export function land(w, fall, speed, surfaces, parts,
   // impact speed to that jump so a missed roof also works after a wall kick.
   let kind = 0;
   const forward = w.vx * Math.sin(w.yaw) + w.vz * Math.cos(w.yaw);
+  // The cushioned landing zone absorbs the drop and carries a running
+  // arrival into the existing shoulder roll. Misses keep their full impact.
+  const pad=surfaces.landingPad;
+  if(pad && w.groundY===pad.frontY && w.z<=pad.front && w.z>=pad.back && Math.abs(w.x-pad.x)<=pad.w/2){
+    fall=Math.min(fall,6);
+    rollRequested=true;
+  }
   const hard = fall > 8.15;
   const rollDeck=surfaces.rollDeck;
   const timed=rollDeck && w.z<=rollDeck.front && w.z>=rollDeck.back && w.groundY===rollDeck.frontY;

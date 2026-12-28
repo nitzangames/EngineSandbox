@@ -4,14 +4,16 @@ import { wallCenter, wallGap, wallHeight, wallLine } from './layout.js';
 
 // Keep both walls in shot during a transfer. Fade back to player tracking
 // when steering out of the channel or following the outside scaffold.
-export function frameWalls(focus, x, lip, yaw, aspect) {
-  const offset = x + wallCenter - focus.x;
-  const s = -focus.z - lip;
+export function frameWalls(focus, x, lip, yaw, aspect, lane) {
+  const offset = lane ? wallCenter + focus.z - lane.z : x + wallCenter - focus.x;
+  const s = (lane ? lane.x - focus.x : -focus.z) - lip;
   const weight = THREE.MathUtils.smoothstep(s, -10, -5)
     * (1 - THREE.MathUtils.smoothstep(s, wallGap + 1, wallGap + 5))
     * (1 - THREE.MathUtils.smoothstep(Math.abs(offset), 1.5, 2.35))
-    * THREE.MathUtils.smoothstep(Math.cos(yaw), .85, .998);
-  focus.x += offset * .8 * weight * Math.min(1, aspect / 1.15);
+    * THREE.MathUtils.smoothstep(Math.cos(yaw - (lane?.yaw ?? 0)), .85, .998);
+  const shift = offset * .8 * weight * Math.min(1, aspect / 1.15);
+  if (lane) focus.z -= shift;
+  else focus.x += shift;
   return weight;
 }
 

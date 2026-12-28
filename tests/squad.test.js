@@ -2,7 +2,7 @@ import { PATROL, FLANK, SEARCH, PEEK, COVER } from '../src/walking/squadData.js'
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWalker,STEP} from '../src/walking/controller.js';
-import {createEquipment,equipmentInput,stepEquipment,targets,PISTOL,MACHINE_GUN,SHOTGUN,LAUNCHER,UZI} from '../src/walking/equipment.js';
+import {advanceRocket,createEquipment,equipmentInput,stepEquipment,targets,PISTOL,MACHINE_GUN,SHOTGUN,LAUNCHER,UZI} from '../src/walking/equipment.js';
 import {createSquad,stepSquad} from '../src/walking/squad.js';
 import {duelDecks,duelParts,rivalSpawn,yardX as X} from '../src/walking/rivalYard.js';
 import {CLIMB_ONTO,VAULT_END} from '../src/walking/vault.js';
@@ -150,4 +150,25 @@ test('pellets split across bodies and a wall shields only the occluded runner fr
   assert.equal(damage[0],100);
   assert.ok(damage[1]>0 && damage[1]<100);
   assert.equal(damage[2],0);
+});
+
+test('rocket splash reaches five metres and only the low crate hit can transmit damage',()=>{
+  const {k,s}=round();
+  const blast=(decks=[])=>{
+    s.damage.fill(0);
+    Object.assign(k,{fromX:X,fromY:1,fromZ:10,toX:X,toY:1,toZ:0,rocket:STEP});
+    advanceRocket(k,STEP,[],decks);
+    return [...s.damage];
+  };
+  for(const [i,z] of [-.5,-4,-5.25].entries())Object.assign(s.actors[i],{x:X,z});
+  const [near,far,beyond]=blast();
+  assert.equal(near,100);
+  assert.ok(far>=23 && far<=26);
+  assert.equal(beyond,0);
+  const crate={kind:'landing',w:3,x:X,front:-.055,back:-1.4,frontY:1.34,backY:1.34};
+  s.actors[0].z=-2;
+  const [blocked]=blast([crate]);
+  assert.ok(blocked>35 && blocked<50);
+  assert.equal(blast([{...crate,frontY:2,backY:2}])[0],0);
+  assert.equal(blast([crate,{...crate,front:-2.4,back:-3.4}])[1],0);
 });

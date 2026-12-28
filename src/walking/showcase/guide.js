@@ -82,7 +82,7 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry,route}){
     }else{
       if(lastCover>=0 && move==='Mantle' && kit?.cover)move='Climb out';
       if(move!=='Parachute glide' || drop?.started)record(move);
-      if(entry==='rival' && match?.live)record('Duel');
+      if(match?.live && (entry==='rival' || entry==='squad' && kit.shots))record('Duel');
       if(kit && lastSide!==kit.side && !kit.cover?.turn && move!=='Turn corner')record('Switch shoulder');
     }
     lastCover=kit?.cover?.active;
@@ -115,6 +115,7 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry,route}){
     if(target && !air){
       const fire=pad?'RT':tap?'Fire':'Left click',aim=pad?'LT':tap?'Aim':'Right click';
       if(target==='Aim')next=aim+' to aim at a rival';
+      if(target==='Duel')next=aim+' to peek   ·   '+fire+' when a rival peeks';
       if(target==='Fire')next=aim+' to aim  ·  '+fire+' to shoot';
       if(target==='Reload')next=fire+' to shoot  ·  '+(pad?'X / □':tap?'Tap ammo':'R')+' to reload';
       if(target==='Crouch')next=low+' while standing or walking';

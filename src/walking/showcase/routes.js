@@ -1,8 +1,9 @@
 // Course distances increase along -Z. A checkpoint stores a safe approach,
 // never a pose in the middle of an action. Only the fixed step advances it.
 import {deck,crossbar,climbParts,canyonBase,canyonWalls,yardHeight as H,yardX as X,
-  yardParts,yardSurfaces,turnX,turnBase,turnWall,turnExit,turnLips,turnStart} from '../../parkour/layout.js';
+  yardParts,wallLip,turnX,turnBase,turnWall,turnExit,turnLips,turnStart} from '../../parkour/layout.js';
 import {climbFaces} from '../course.js';
+import {coverGap,lowCoverHeight} from '../cover.js';
 import {yardX,coverArena,perimeter} from '../rivalYard.js';
 import {quay,resetDrop} from './quay.js';
 import {VAULT_END} from '../walkerData.js';
@@ -12,7 +13,7 @@ function stage(id,name,x,s,y=0){
   return {id,name,x,z:-s,y};
 }
 function skyline(){
-  const decks=[yardSurfaces[0],...canyonWalls,deck(X,4.25,15.65,57,H),
+  const decks=[deck(X,4.25,15.65,57,H),
     {...deck(X,.23,57,64,H),sideSupport:.032},deck(X,4,64,71,H),
     deck(X,4,75.5,84,H),deck(X,.64,87.03,87.9,H),deck(X,4,88.58,97,H),
     deck(X,2.4,99.45,101.6,H),deck(X,4,103.55,112,H)];
@@ -24,23 +25,34 @@ function skyline(){
   const bend=147;
   const translate=p=>deck(p.x-turnX+X,p.w,bend-p.front,bend-p.back,p.frontY-turnBase+low);
   // Allow room to lower onto the front lip even after a late wall kick.
-  const ledge=translate(turnLips[0]),summit=translate(turnLips[1]);
+  const ledge=translate(turnLips[0]),runway=translate(turnLips[1]);
   ledge.back=-bend-5.94;
   // A pull-up finishes one braking step in from the painted edge.
   ledge.lowerReach=1.32;
   const corner=translate(turnWall),exit=translate(turnExit);
-  decks.push(translate(turnStart),corner,exit,ledge,summit);
+  // The ledge transfer leaves the runner facing west. Rotate the practice
+  // channel into that heading and extend the catch deck up to its lip.
+  const lane={x:X-13,z:-bend-1.54,y:runway.frontY,yaw:Math.PI/2};
+  const edge=runway.x+runway.w/2;
+  runway.w=edge-lane.x+wallLip;runway.x=edge-runway.w/2;
+  const panels=canyonWalls.map((p,panel)=>{
+    const s=p.x-X-lane.z;
+    return {...deck(lane.x+(p.front+p.back)/2,p.front-p.back,s-p.w/2,s+p.w/2,
+      lane.y+p.frontY-canyonBase),panel};
+  });
+  const summit=deck(lane.x-19.65,8,-lane.z-2,-lane.z+2,lane.y+H-canyonBase);
+  decks.push(translate(turnStart),corner,exit,ledge,runway,...panels,summit);
   const stages=[
-    stage('canyon','Wall kicks',X,-2,canyonBase),
     stage('speed','Speed vault',X,18,H),stage('kong','Kong vault',X,29,H),
     stage('lazy','Lazy vault',X,37,H),stage('slide','Slide',X,45,H),
     stage('balance','Balance beam',X,54,H),stage('swing','Swing',X,64.9,H),
     stage('precision','Precision jump',X,77,H),stage('rebound','Linked jumps',X,90,H),
     stage('rise','Wall climb',X,105,H),stage('roll','Landing roll',X,115,high),
     stage('shoulder','Shoulder roll',X,126,mid),stage('corner','Inside corner',X,139,low),
-    {...stage('ledge','Lower and shimmy',ledge.x+ledge.w/2-.62,bend+4.32,ledge.frontY),yaw:Math.PI/2}
+    {...stage('ledge','Lower and shimmy',ledge.x+ledge.w/2-.62,bend+4.32,ledge.frontY),yaw:Math.PI/2},
+    {...stage('canyon','Wall run',lane.x+2,-lane.z,lane.y),yaw:lane.yaw}
   ];
-  return {decks,parts,stages,summit,ledge,corner,exit,x:X,end:bend+7.25};
+  return {decks,parts,stages,summit,runway,lane,ledge,corner,exit,x:X,finish:18.4,end:bend+7.25};
 }
 const box=(kind,x,s,w,d,h,y=0)=>({kind,x,z:-s,w,d,h,y});
 function arena(decks,parts,obstacles,spawns,cover){
@@ -51,13 +63,14 @@ function arena(decks,parts,obstacles,spawns,cover){
 function harbour(){
   const x=yardX,upper=x+3.1;
   const decks=[{...deck(x,4,24,31,1.94),finish:'cargo'},
-    {...deck(x,4,33.35,42,2.17),finish:'cargo'}];
-  // A side entry onto the actual treads, followed by a straight climb
-  // along the upper pier. The stair mantle gathers onto an individual step.
-  for(let i=0;i<8;i++){
-    const h=1.26+i*.18;
-    decks.push({...deck(upper,3.2,50+i*.42,50+(i+1)*.42,h),kind:'tread',
-      travelFront:h-.09,travelBack:h+.09});
+    {...deck(x,4,33.35,39,2.17),finish:'cargo'}];
+  // The foot of the staircase meets the apron. Its exposed left side
+  // also offers a faster mantle directly onto a higher tread.
+  const stairStart=47.48;
+  for(let i=0;i<14;i++){
+    const h=(i+1)*.18;
+    decks.push({...deck(upper,3.2,stairStart+i*.42,stairStart+(i+1)*.42,h),kind:'tread',
+      travelFront:i?h-.09:0,travelBack:Math.min(2.52,h+.09)});
   }
   decks.push(deck(upper,3.2,53.36,60,2.52));
   const sill=box('wall',x,15,2.7,.52,.86);
@@ -83,26 +96,37 @@ function harbour(){
   sides.push(box('quay',x-1.76,52.76,6.46,1.11,3.12));
   const divingBoard=box('walkway',upper,75,3.8,6,.24,top-.24);
   const parts=[...obstacles,...sides,ladder,box('walkway',upper,64.42,3.2,7.16,.24,bridge-.24),
-    wall,divingBoard];
+    wall,divingBoard,{...box('wall',upper,77.84,3.8,.2,.31,top),takeoff:true},
+    box('quay',upper,102,11,.5,1.27)];
+  for(const side of [-1,1])parts.push(box('guard',upper+side*1.84,73.3,.12,9.1,1,top));
+  decks.landingPad=deck(upper,10,78,97,0);
   decks.climbs=climbFaces(parts);
   const stages=[
     stage('drop','Drop in',x,-14.6),stage('vault','Speed vault',x,-14.6),
     stage('fire','Fire lane',x,-6),stage('slide','Low shutter',x,0),
     stage('window','Window vault',x,9),stage('cargo','Container climb',x,18),
     stage('gap','Gap jump',x,25.5,1.94),stage('roll','Landing roll',x,35,2.17),
-    stage('stairs','Stair mantle',x,46),stage('ladder','Ladder',upper,54,2.52),
-    stage('wall','High wall',upper,62,bridge),stage('dive','Free fall',upper,73,top)
+    stage('stairs','Stairs',x,43),stage('ladder','Ladder',upper,54,2.52),
+    stage('wall','High wall',upper,62,bridge),stage('dive','Jump to the pad',upper,69.2,top)
   ];
   const range=arena(decks,parts,obstacles,[[0,-2.5],[3.4,-4],[-3,-1]],false);
   range.exitZ=-17;
-  return {x,upper,stages,decks,parts,range,end:98,finish:93,top,diveZ:divingBoard.z-divingBoard.d/2};
+  return {x,upper,stages,decks,parts,range,end:103,finish:98,top,diveZ:divingBoard.z-divingBoard.d/2};
 }
-function market(){
-  const x=yardX,decks=coverArena.decks.slice(0,3),parts=[...perimeter];
+export function market(){
+  // A tucked head stays below the rim. A standing shoulder can sight
+  // down onto the facing crates without hitting the near edge first.
+  const x=yardX,parts=[...perimeter];
+  const decks=coverArena.decks.slice(0,3).map(p=>p.frontY>lowCoverHeight ? p : deck(p.x,p.w,-p.front,-p.back,1.24));
   const stages=[stage('low','Take cover',x,-7.6),stage('corner','High cover',x+3.1,-.38),
     stage('out','Climb out',x+.5,6.4),stage('duel','Last stand',x+.5,10.5)];
-  const range=arena(decks,parts,[],[[.5,-4.2],[-3.9,-11],[3.4,-14]],true);
-  return {stages,decks,parts,x,range,finish:13.3,end:15.5};
+  // The player's three linked faces are a separate lane from the defenders.
+  const posts=[[-3.9,11.3],[5.1,11.8],[-5.85,2.4]].map(([dx,s])=>
+    ({...deck(x+dx,2.85,s-.7,s+.7,1.34),defender:true}));
+  const spawns=posts.map(p=>[p.x-x,p.back-coverGap]);
+  const range=arena([...decks,...posts],parts,[],spawns,true);
+  range.playerBlocks=decks.length;
+  return {stages,decks:range.decks,parts,x,range,finish:13.3,end:15.5};
 }
 
 export function createRoute(entry,params){
@@ -147,17 +171,18 @@ export function stepRoute(r,w,match,k,drop,swapped=false){
     r.inCover=k.cover.active>=0;
   }
   if(k && w.crouch>.5 && !w.slideRemaining)r.seen|=r.bits.get('Crouch') ?? 0;
-  if(r.ledge && r.decks[w.face]===r.ledge && w.action)r.index=r.stages.length-1;
+  if(r.ledge && r.decks[w.face]===r.ledge && w.action)r.index=r.stages.length-2;
   if(w.action || w.vaultTime<VAULT_END || w.y>.02)return;
   const s=-w.z;
   if(r.summit){
     if(w.groundY<1){r.fell=true;return;}
-    r.finished ||= Math.abs(w.groundY-r.summit.frontY)<.01 && w.x<X-4;
-    if(w.x<X-4 && Math.abs(w.groundY-r.ledge.frontY)<.01)r.index=r.stages.length-1;
+    r.finished ||= Math.abs(w.groundY-r.summit.frontY)<.01 && w.x<r.lane.x-r.finish;
+    if(w.x<X-4 && Math.abs(w.groundY-r.runway.frontY)<.01)r.index=r.stages.length-1;
+    if(w.x<X-4 && Math.abs(w.groundY-r.ledge.frontY)<.01)r.index=r.stages.length-2;
   }else{
     if(!r.range.cover){
       const offPier=Math.abs(w.x-r.x)>9.45 || s < -17.9 || s>r.end;
-      const missedCargo=s>24 && s<42 && w.groundY<1;
+      const missedCargo=s>24 && s< -r.decks[1].back && w.groundY<1;
       const missedClimb=s>54 && w.z>r.diveZ+.1 && w.groundY<1;
       if(offPier || missedCargo || missedClimb){r.fell=true;return;}
     }

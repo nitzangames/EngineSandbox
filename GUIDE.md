@@ -94,23 +94,27 @@ Open the [local picker](http://127.0.0.1:5190/engine-sandbox/). Each controller 
 
 #### [Skyline Run](http://127.0.0.1:5190/walking/?start=canyon&play=1&character=hana)
 
-1. Hold **W**, tap **Space** on wall 1, then hold **Space** on wall 2 until you climb onto the roof.
-2. Sprint with **Shift + W**. Tap **Space** on the stripes for speed, Kong and lazy vaults. Tap **C** at the fourth stripe to slide. Centre yourself on the balance beam.
-3. Jump at the next stripe to catch the bar. Tap **Space** again on the upswing. Land on the small precision block, jump off it, then link the next jumps by tapping **Space** just before landing.
-4. Keep moving into the wall to climb. Sprint off the two drops for the landing and shoulder rolls.
-5. Hold **W** around the corner, hold **Space** on gold and release **W** at the ledge. After pulling up, press **F** by the gold edge to lower. Shimmy left with **A**, then hold **A + Space** to leap and climb to the finish.
+1. Sprint with **Shift + W**. Tap **Space** on the stripes for speed, Kong and lazy vaults. Tap **C** at the fourth stripe to slide. Centre yourself on the balance beam.
+2. Jump at the next stripe to catch the bar. Tap **Space** again on the upswing. Land on the small precision block, jump off it, then link the next jumps by tapping **Space** just before landing.
+3. Keep moving into the wall to climb. Sprint off the two drops for the landing and shoulder rolls.
+4. Hold **W** around the corner, hold **Space** on gold and release **W** at the ledge. After pulling up, press **F** by the gold edge to lower. Shimmy left with **A**, then hold **A + Space** to leap onto the runway.
+5. Release **Space**. Hold **W**, tap **Space** on wall 1, then hold **Space** on wall 2 through the last wall and pull-up. Run through the finish.
 
 #### [Harbour Drop](http://127.0.0.1:5190/walking/?start=drop&character=bram)
 
 1. Tap **Space** to glide or hold it to dive. Steer with **A / D**. Vault the rail and face three armed rivals. Hold right click to aim, move sideways to strafe, left-click to shoot, reload with **R** and crouch with **C**.
 2. Sprint and press **C** at the shutter. Jump through the window and climb the first container. Jump the gap, sprint off the second container and hold **Space** during the fall to roll.
-3. At the right arrow, turn onto the steps with **D + Space**. Face the ladder and hold **W + Space** to climb. Cross the walkway, climb the high wall the same way and sprint off the tower. Your weapon comes out during the fall. Cross the chequered line.
+3. Turn right after the roll and walk up the stairs from the front. To practise the stair mantle, stay left of the steps until the side arrow, then hold **D + Space**.
+4. Hold **W + Space** to climb the ladder. Cross the walkway and climb the high wall the same way. Release **Space** at the top.
+5. Follow the rails to the gold stripe. Press **W + Space** to jump onto the marked pad below. Your weapon comes out during the fall. Keep moving through the landing roll and cross the chequered line.
 
 #### [Sunspire Ruins](http://127.0.0.1:5190/walking/?start=ruins&play=1)
 
 Begin with the narrow passage. Follow the gold arrows or use **Start at** to go to a checkpoint. A full downward stick motion drops you from a ledge. Use **Space** to climb up. Try [Waterwheel](http://127.0.0.1:5190/walking/?start=ruins&stage=wheel&play=1) to catch a moving grip.
 
 #### [Market Square](http://127.0.0.1:5190/walking/?start=squad&play=1&character=mira)
+
+Three defenders peek and fire from the red crates. The bars above their heads show remaining health. Fire when they rise, or use **4** for the rocket launcher. Rockets damage rivals within 5 m. A direct hit on a low crate deals reduced splash damage behind it. Tall walls stop the blast.
 
 1. Tap **E** to tuck behind the first crate. Hold right click to peek. Release aim and left-click to blind-fire. Shuffle with **A / D**.
 2. Hold **E** to dash to the tall container. Press **V** to switch shoulders. Shuffle to the right end and press **W** to round the corner.

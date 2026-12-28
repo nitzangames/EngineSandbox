@@ -7,7 +7,7 @@ import {createWalker,stepWalker,STEP} from '../src/walking/controller.js';
 import {createEquipment} from '../src/walking/equipment.js';
 import {moveInCover} from '../src/walking/cover.js';
 import {createSquad,stepSquad} from '../src/walking/squad.js';
-import {WALL,HANG,SWING} from '../src/walking/traversal.js';
+import {WALL,HANG,SWING,HARD,SHOULDER} from '../src/walking/traversal.js';
 import {wallSteering,TURN_END} from '../src/walking/wallTurn.js';
 
 const home='https://nitzan.games/engine-sandbox/walking?checkpoint=corner&character=hana';
@@ -54,7 +54,7 @@ test('every checkpoint supports a stationary runner without falling, drifting or
 
 // A single uninterrupted input stream. Each jump or change of direction
 // depends on the current approach, without placing the runner on a target.
-test('Skyline Run connects all twenty Adventure moves including the final lower and transfer',()=>{
+test('Skyline Run connects all twenty Adventure moves ending with three wall runs',()=>{
   const {route:r,w}=setup('adventure'),last={...w};
   const jumps=[25.45,33.45,41.45,69.85,82.85,87,95.85,99.2];
   let yaw=0,kicks=0,slide=false,released=false,corner=false,lowered=false,leap=false;
@@ -64,19 +64,20 @@ test('Skyline Run connects all twenty Adventure moves including the final lower 
     const s=-w.z;
     let jump=s>=jumps[0],lower=false,side=0;
     if(jump)jumps.shift();
-    if(w.action===WALL && w.actionTime>.26 && kicks<2){jump=true;kicks++;}
+    const finale=r.stages[r.index].id==='canyon';
+    if(finale && w.action===WALL && w.actionTime>.26 && kicks<2){jump=true;kicks++;}
     if(!released && w.action===SWING && w.swingAngle>.38)jump=released=true;
     if(!corner && w.action===WALL && w.turnTravel>=TURN_END+1.75)jump=corner=true;
     if(corner && w.groundY===r.ledge.frontY && w.vaultTime>=.96 && w.speed<.1 && !lowered)
       lower=lowered=true;
-    if(w.action===HANG && lowered){
+    if(w.action===HANG && lowered && !finale){
       side=-1;
       if(w.actionTime>.43 && !leap)jump=leap=true;
     }
-    const forward=Number(!corner || w.action===WALL || w.wallKick && w.x>r.ledge.x+r.ledge.w/2+.6);
+    const forward=Number(finale || !corner || w.action===WALL || w.wallKick && w.x>r.ledge.x+r.ledge.w/2+.6);
     const crouch=s>=49 && !slide;
     slide ||= crouch;
-    const held=kicks===2 && s<18 || corner && !lowered || leap;
+    const held=finale ? kicks===2 : corner && !lowered || leap;
     Object.assign(last,w);
     stepWalker(w,side*Math.cos(yaw)-forward*Math.sin(yaw),-side*Math.sin(yaw)-forward*Math.cos(yaw),
       STEP,'run',jump,yaw+Math.PI,crouch,r.parts,r.decks,false,lower,held,'adventure');
@@ -92,7 +93,7 @@ test('Skyline Run connects all twenty Adventure moves including the final lower 
 
 test('the Harbour Drop landing feeds the rail, shutter, window, cargo, stairs and both climbs',()=>{
   const {route:r,w,k,drop}=setup('shooter');
-  const jumps=[-10,13.8,29.85],visited=new Set();
+  const jumps=[-10,13.8,29.85,76.4],visited=new Set();
   let slid=false;
   for(let t=0;t<2200 && !r.finished;t++){
     visited.add(r.index);
@@ -107,7 +108,7 @@ test('the Harbour Drop landing feeds the rail, shutter, window, cargo, stairs an
       const slide=s>=3.9 && !slid;
       slid ||= slide;
       stepWalker(w,turn?1:0,turn?0:-1,STEP,'run',jump,Math.PI,slide,r.parts,r.decks,
-        false,false,climb || s>=43 && s<46,'sprint');
+        false,false,climb || s>=40 && s<43,'sprint');
     }
     stepRoute(r,w,null,k,drop);
     assert.ok(!r.fell,r.stages[r.index].id);
@@ -178,4 +179,65 @@ test('the market dash still targets the third crate after rounding the second on
   play(170);
   assert.equal(c.faces[c.active].block,2);
   assert.equal(r.stages[r.index].id,'out');
+});
+
+test('the harbour staircase can also be walked and sprinted up from the front',()=>{
+  for(const pace of ['walk','run']){
+    const {route:r,w,k,drop}=setup('shooter','stairs');
+    for(let t=0;t<720 && -w.z<54;t++){
+      const side=w.x<r.upper-.28 && w.z>-47;
+      stepWalker(w,side?1:0,side?0:-1,STEP,pace,false,Math.PI,false,r.parts,r.decks,false,false,false,'sprint');
+      stepRoute(r,w,null,k,drop);
+      assert.ok(!r.fell && !w.action && !w.y && w.vaultTime>=.96);
+    }
+    assert.equal(w.groundY,2.52,pace);
+    assert.equal(r.stages[r.index].id,'ladder');
+  }
+});
+
+test('the tower stops a held sprint and a deliberate jump lands in a roll on the pad',()=>{
+  const {route:r,w,k,drop}=setup('shooter','dive');
+  let roll=false;
+  for(let t=0;t<570 && !r.finished;t++){
+    stepWalker(w,0,-1,STEP,'run',t===180,Math.PI,false,r.parts,r.decks,false,false,false,'sprint');
+    stepRoute(r,w,null,k,drop);
+    if(t===179)assert.ok(w.groundY===r.top && w.z>r.diveZ && w.z<r.diveZ+1 && !w.y);
+    if(w.impact===SHOULDER)roll=true;
+    assert.ok(!r.fell && w.impact!==HARD);
+  }
+  assert.ok(roll && r.finished);
+});
+
+test('all three defenders tuck, peek and fire from distinct cover without rushing',()=>{
+  const {route:r,w,k}=setup('cover');
+  const s=createSquad(w,k,undefined,false,r.range);
+  const faces=[...s.face];
+  const blocks=s.guns.map((g,i)=>g.cover.faces[faces[i]].block);
+  assert.equal(new Set(blocks).size,3);
+  assert.ok(blocks.every(b=>r.decks[b].defender));
+  // Wait in low cover, then step out into all three firing lanes.
+  for(let t=0;t<480;t++){
+    moveInCover(k.cover,w,k,r.parts,r.decks,0,0,0,false,!t,false,false,false,false);
+    stepSquad(s,w,k,true);
+  }
+  assert.equal(s.hp,100);
+  w.x=r.x;w.z=0;w.crouch=0;k.cover.reset();
+  const tucked=new Set(),peeking=new Set();
+  for(let t=0;t<900;t++){
+    stepSquad(s,w,k,true);
+    assert.equal(s.flanker,-1);
+    for(const [i,gun] of s.guns.entries()){
+      const a=s.actors[i];
+      assert.equal(gun.cover.active,faces[i]);
+      assert.ok(Math.hypot(a.x-s.start[i].x,a.z-s.start[i].z)<.12);
+      if(gun.cover.ready)peeking.add(i);
+      if(gun.shots && a.crouch>.9)tucked.add(i);
+    }
+  }
+  assert.equal(peeking.size,3);
+  assert.equal(tucked.size,3);
+  assert.ok(s.hp<100);
+  s.reset();
+  assert.deepEqual([...s.face],faces);
+  assert.ok(s.guns.every(g=>!g.shots && g.cover.active>=0));
 });

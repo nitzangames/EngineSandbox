@@ -90,7 +90,8 @@ async function start() {
   const showcase=featured ? await import('./showcase/index.js') : null;
   const route=showcase?.createRoute(entry,params);
   const coverPractice=entry==='cover';
-  const range = route?.range ?? (drop ? quay : coverPractice ? coverArena : entry==='rival' || entry==='squad' ? duelArena : undefined);
+  const practiceMarket=featured && entry==='squad' && !route ? showcase.market() : undefined;
+  const range = route?.range ?? practiceMarket?.range ?? (drop ? quay : coverPractice ? coverArena : entry==='rival' || entry==='squad' ? duelArena : undefined);
   if (/\/walking\/?$/.test(location.pathname)) document.getElementById('controllers').textContent = '← Controllers';
   if (entry === 'walls') document.getElementById('rooftops').search = '?walls=1&seed=1';
   const picker = installRunnerPicker(params);
@@ -303,11 +304,11 @@ async function start() {
     state.x=quaySpawn.x+2.72;state.z=.22;
   }
   const duel=entry==='rival' && kit ? createDuel(state,kit) : undefined;
-  const squad=team && kit ? createSquad(state,kit,block,roam,route?.range ?? (drop?quay:undefined)) : undefined;
+  const squad=team && kit ? createSquad(state,kit,block,roam,range===duelArena ? undefined : range) : undefined;
   if(squad)squad.outfits=outfits;
   if(route)showcase.startRoute(route,state,drop,kit);
   else if(drop)resetDrop(drop,state,kit);
-  else if(featured && entry==='squad'){state.x=quaySpawn.x-3.85;state.z=6.68;}
+  else if(practiceMarket){state.x=practiceMarket.x;state.z=practiceMarket.stages[0].z;}
   if(duel)duel.outfits=outfits;
   const people=populated && block?createPedestrians(block,squad?.plan):undefined;
   const walkers=people && pedestrianView(scene,people,cast.slice(1+opponents));
@@ -1181,7 +1182,8 @@ async function start() {
     const swapSide=controls?.swapping() && kit.side;
     const priorShots=kit?.shots;
     const diving = atDive(state) && !state.groundY && state.y > 0;
-    const drawLimit = diving ? descentDraw(state.y,0) : undefined;
+    const onBoard=route?.diveZ!==undefined && Math.abs(state.groundY-route.top)<.01;
+    const drawLimit = diving ? descentDraw(state.y,0) : onBoard && !aiming ? 0 : undefined;
     controls?.step(angle,elevation,operating || flight?.parachute.fill>0,drawLimit);
     if(people && kit?.shots!==priorShots)startle(people,state.x,state.z);
     if(match && kit) {
@@ -1808,13 +1810,19 @@ async function start() {
     const pitch = inspecting ? orbitPitch : THREE.MathUtils.lerp(Math.max(-.045,elevation+lift+passagePitch-.11*towerView,launchView*.61)-.33*underHatch,carried?.pitch ?? focusPitch(elevation),sight);
     const dropView = atDive(display) && !inspecting && view==='follow' && !display.groundY ?
       THREE.MathUtils.smoothstep(display.y,0,12)*THREE.MathUtils.smoothstep(display.fall,0,8) : 0;
+    // Reveal the target before takeoff and carry that view into free fall.
+    const board=route?.diveZ!==undefined && view==='follow' && !inspecting ?
+      THREE.MathUtils.smoothstep(-display.z,70,76)*
+      THREE.MathUtils.smoothstep(display.groundY+display.y,12,route.top)*(1-sight) : 0;
     const targetPitch=descent>0 ? Math.max(pitch,descent) : pitch;
-    viewPitch += (targetPitch-.25*bridgeView+.48*dropView*(1-sight)-viewPitch)*THREE.MathUtils.lerp(cameraBlend,1,sight);
+    const lookDown=THREE.MathUtils.lerp(.48*dropView*(1-sight),Math.max(0,1.15-pitch),board);
+    viewPitch += (targetPitch-.25*bridgeView+lookDown-viewPitch)*THREE.MathUtils.lerp(cameraBlend,1,sight);
     const jumpCarry = display.vaultTime < 0.24 && display.vaultJumpTime > 0
       ? jumpHeight(display.vaultJumpTime + display.vaultTime) * (1 - THREE.MathUtils.smoothstep(display.vaultTime, 0, 0.24))
       : jumpHeight(display.jumpTime);
     const lower = (STANDING_HEIGHT - bodyHeight(display.crouch)) * 0.54 + 0.11 * crouchBlend(display.slide);
     focus.set(display.x, 0.93 + display.groundY + display.y - Math.min(display.y, jumpCarry) * 0.48 - lower, display.z);
+    focus.z-=board*1.68;
     if(descent>0)focus.z-=.85*THREE.MathUtils.smoothstep(descent,.25,1);
     focus.y+=1.9*bridgeView;
     if(section?.type===CRAWL)focus.y-=.14*display.passageMix;
@@ -1851,9 +1859,10 @@ async function start() {
       focus.z -= Math.sin(viewAngle) * shoulder + Math.cos(viewAngle) * .87;
     }
     if ((entry === 'walls' || yard) && view === 'follow' && !inspecting) {
-      const weight = frameWalls(focus, spawn.x, wallLip, viewAngle, camera.aspect);
-      const height = display.groundY + display.y - spawn.groundY;
-      const center = spawn.groundY + .93 + height - .68 * THREE.MathUtils.clamp(height, 0, 1.05) - lower;
+      const weight = frameWalls(focus, spawn.x, wallLip, viewAngle, camera.aspect, route?.lane);
+      const base=route?.lane?.y ?? spawn.groundY;
+      const height = display.groundY + display.y - base;
+      const center = base + .93 + height - .68 * THREE.MathUtils.clamp(height, 0, 1.05) - lower;
       focus.y += (center - focus.y) * weight;
     }
     eye.set(Math.sin(viewAngle) * Math.cos(viewPitch), Math.sin(viewPitch), Math.cos(viewAngle) * Math.cos(viewPitch));
@@ -1930,7 +1939,7 @@ async function start() {
     const aimDistance=Math.max(2.11,2.13/aspect);
     const aimFov=THREE.MathUtils.radToDeg(2*Math.atan(1.055/(aspect*aimDistance)));
     const crossingRoom=ruins && view==='follow' && !inspecting ? passageArt.frame(focus,display,aspect) : 0;
-    const framing=distance+5*bridgeView+2.1*phone+.38*(carried?.brace??0)+1.65*launchView+crossingRoom;
+    const framing=distance+board*1.7+5*bridgeView+2.1*phone+.38*(carried?.brace??0)+1.65*launchView+crossingRoom;
     const portraitWidth = 1 - THREE.MathUtils.smoothstep(innerWidth / innerHeight, .38, .84);
     const flightFov=48+18*portraitWidth;
     // Fit the banked wing and line fan in the horizontal field of view.

@@ -1,6 +1,7 @@
 import { recordHit } from './impacts.js';
 import { approach as damp, smooth } from '../balance.js';
 import { crouchBlend, partHit, RADIUS } from './course.js';
+import { lowCoverHeight } from './cover.js';
 import { surfaceHit } from './ground.js';
 import { ROLL, SHOULDER, SOFT } from './traversal.js';
 import { VAULT_END } from './vault.js';
@@ -201,6 +202,22 @@ function tag(k,points,slot=0) {
   k.damage+=points;
 }
 
+const blastRadius=5;
+// Only the low crate actually struck can transmit a partial blast. A
+// second crate, a high wall, or the ground still stops it completely.
+function blastExposure(k,x,y,z,dx,dy,dz,parts,surfaces){
+  for(const p of parts)if(partHit(p,x,y,z,dx,dy,dz)<.999)return 0;
+  let exposure=1;
+  for(const p of surfaces){
+    const t=surfaceHit(p,x,y,z,dx,dy,dz);
+    if(t>=.999)continue;
+    if(exposure<1 || p.kind!=='landing' || p.frontY>lowCoverHeight ||
+      surfaceHit(p,k.toX,k.toY,k.toZ,dx,dy,dz)>.0001)return 0;
+    exposure=.55;
+  }
+  return exposure;
+}
+
 export function advanceRocket(k,dt,parts,surfaces) {
   k.blast=Math.max(0,k.blast-dt);
   if(!k.rocket) return;
@@ -211,18 +228,19 @@ export function advanceRocket(k,dt,parts,surfaces) {
   if(k.fleet)rocketCars(k.fleet,k.toX,k.toY,k.toZ);
   const roster=k.enemies;
   const count=roster ? roster.actors.length : k.opponent ? 1 : 0;
+  // Start just outside the struck surface, on the incoming side.
+  const x=k.toX+.002*(k.fromX-k.toX),y=k.toY+.002*(k.fromY-k.toY),z=k.toZ+.002*(k.fromZ-k.toZ);
   for(let i=0;i<count;i++){
     if(roster && !roster.health[i])continue;
     const other=roster ? roster.actors[i] : k.opponent;
-    // Move the query start just off the impact face on the incoming side.
-    const x=k.toX+.002*(k.fromX-k.toX),y=k.toY+.002*(k.fromY-k.toY),z=k.toZ+.002*(k.fromZ-k.toZ);
-    const dx=other.x-x,dy=focusHeight(other)-.52-y,dz=other.z-z, distance=Math.hypot(dx,dy,dz);
-    if(distance<3.25 && obstruction(x,y,z,dx,dy,dz,1,parts,surfaces)>=.999)
-      tag(k,Math.min(100,Math.ceil((3.25-distance)*48)),i);
+    const dx=other.x-x,dy=focusHeight(other)-.52-y,dz=other.z-z,distance=Math.hypot(dx,dy,dz);
+    if(distance>=blastRadius)continue;
+    const exposure=blastExposure(k,x,y,z,dx,dy,dz,parts,surfaces);
+    if(exposure)tag(k,Math.ceil(exposure*Math.min(100,(blastRadius-distance)*25)),i);
   }
   for(let i=0;i<k.x.length;i++) {
     const x=k.x[i]-k.toX,y=k.targets[i].y-k.toY,z=k.targets[i].z-k.toZ;
-    if(x*x+y*y+z*z<3.25**2 &&
+    if(x*x+y*y+z*z<blastRadius**2 &&
       obstruction(k.toX,k.toY,k.toZ,x,y,z,1,parts,surfaces)>=.999) scoreHit(k,i);
   }
 }

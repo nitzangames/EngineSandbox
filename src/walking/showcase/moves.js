@@ -16,7 +16,7 @@ export const moves={
   cover:[
     ['Take cover','squad'],['Peek','squad'],['Blind fire','squad'],['Shuffle','squad'],
     ['Cover dash','cover','dash'],['Turn corner','cover','corner'],['Climb out','cover','vault'],
-    ['Switch shoulder','cover'],['Duel','rival']
+    ['Switch shoulder','cover'],['Duel','squad']
   ],
   adventure:[
     ['Speed vault','playground'],['Kong vault','playground','kong'],['Lazy vault','playground','lazy'],
@@ -64,7 +64,8 @@ export function movement(w,k,carry,drop,entry,ruins,route) {
   if(w.impact===PRECISION)return 'Precision landing';
   if(w.slideRemaining>0 || w.slide>.3)return 'Slide';
   if(w.y>.06) {
-    if((entry==='armed-drop' || route?.diveZ!==undefined && w.z<route.diveZ) && carry?.draw>.1)return 'Draw in free fall';
+    if(entry==='armed-drop' || route?.diveZ!==undefined && w.z<route.diveZ)
+      return carry?.draw>.1 ? 'Draw in free fall' : 'Free fall';
     if(w.wallKick>0)return 'Wall kick';
     if(w.rebound)return 'Rebound';
     if(w.edgeLeap || w.jumpOriginY>w.groundY+.21 && w.jumpTime<JUMP_LAND)return 'Gap jump';

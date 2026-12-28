@@ -178,7 +178,7 @@ export function createShotEffects(root,k,rocket,surfaces){
       hazePool.add(p,.41+age*1.28,haze,.63*(1-age/.48));
     }
     if(!k.blast)return;
-    const u=clamp((t-k.flight)/.53,0,1),radius=.31+1.25*(1-(1-u)**4);
+    const u=clamp((t-k.flight)/.53,0,1),radius=.31+2.15*(1-(1-u)**4);
     flare.add(end,4.7,core,(1-u)**6);
     for(let j=0;j<17;j++){
       const a=j*2.4;

@@ -2,8 +2,7 @@
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { drills, yardHeight } from '../src/parkour/layout.js';
-import { WALL } from '../src/walking/traversal.js';
+import { yardHeight } from '../src/parkour/layout.js';
 
 const home = process.env.CONTROLLERS_URL || 'http://127.0.0.1:5190/engine-sandbox/';
 const output = 'artifacts/controllers';
@@ -41,25 +40,19 @@ try {
     await page.locator('#move-guide').waitFor();
     assert.ok(await page.locator('#moves option').count()>8);
     if(profile==='adventure'){
-      assert.equal(start.z,drills.canyon.z);
-      assert.equal(start.groundY,drills.canyon.y);
+      assert.equal(start.route.stage,'speed');
+      assert.equal(start.groundY,yardHeight);
+      await page.keyboard.down('Shift');
       await page.keyboard.down('w');
-      for(const side of [1,-1]){
-        await page.waitForFunction(([action,side])=>{
-          const w=window.__walking.sample();
-          return w.action===action && w.nx===side && w.actionTime>.22;
-        },[WALL,side]);
-        if(side===1)await page.keyboard.press('Space');
-        else await page.keyboard.down('Space');
-      }
-      await page.waitForFunction(()=>{const w=window.__walking.sample();return w.vaultFromWall && w.vaultTime>.25;});
-      await page.keyboard.up('Space');
-      await page.waitForFunction(y=>Math.abs(window.__walking.sample().groundY-y)<.01,yardHeight);
+      await page.waitForFunction(()=>window.__walking.sample().z<=-25.3);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(()=>[...document.querySelectorAll('#moves option')].some(o=>o.textContent.includes('✓  Speed vault')));
       await page.keyboard.up('w');
-      await page.screenshot({path:output+'/roof.jpg'});
+      await page.keyboard.up('Shift');
+      await page.screenshot({path:output+'/vault.jpg'});
       await page.keyboard.press('r');
-      await page.waitForFunction(z=>window.__walking.sample().z===z,drills.canyon.z);
-      console.log('PASS canyon entrance, two wall kicks, rooftop climb and restart');
+      await page.waitForFunction(z=>window.__walking.sample().z===z,start.z);
+      console.log('PASS speed vault and course restart');
     }
     if(profile==='shooter'){
       assert.ok(start.drop.air && start.y>20 && !start.drop.started);

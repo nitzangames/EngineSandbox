@@ -28,7 +28,7 @@ export function createSquad(player,kit,block,roam=false,arena){
   const roster={actors,health:new Uint8Array(count),damage:new Uint16Array(count)};
   kit.enemies=roster;
   if(!arena || arena.cover){
-    kit.cover=createCover(obstacles,coverDecks,block?.cover.length);
+    kit.cover=createCover(obstacles,coverDecks,arena?.playerBlocks ?? block?.cover.length);
     if(arena?.cover)kit.cover.sequence=true;
   }
   const guns=squadRoles.map(()=>{
@@ -55,6 +55,13 @@ export function createSquad(player,kit,block,roam=false,arena){
       s.health[i]=100;s.side[i]=i===0?1:-1;s.face[i]=-1;
       s.strafe[i]=1.28+i*.3;s.patrol[i]=(i+1)%patrolX.length;
       s.intent[i]=PATROL;
+      if(arena?.cover){
+        const w=actors[i];
+        w.crouch=1;
+        moveInCover(k.cover,w,k,space.parts,space.surfaces,Math.PI,0,0,false,true,false,false,false,false);
+        s.face[i]=k.cover.active;s.tuck[i]=.35+.71*i;s.intent[i]=COVER;
+        Object.assign(previous[i],w);
+      }
     }
   }
   reset();
@@ -291,6 +298,26 @@ function useCover(s,i,dist){
   return moving;
 }
 
+// Market defenders use the same crouch, sight line and weapon clearance as
+// the player. A missed sighting ends the peek, never the reservation.
+function defend(s,i){
+  const w=s.actors[i],k=s.guns[i],c=k.cover;
+  const reload=!s.peek[i] && k.ammo[k.selected]<squadRoles[i].burst;
+  s.inputs[i].reload=reload && !k.reload;
+  if(!reload && !k.reload && !s.rest[i] && !s.stagger[i]){
+    s.tuck[i]=tick(s.tuck[i]);
+    if(!s.tuck[i] && !s.peek[i])s.peek[i]=2.45+.21*i;
+  }
+  if(s.peek[i] && s.shooter!==i){
+    s.peek[i]=tick(s.peek[i]);
+    if(!s.peek[i])s.tuck[i]=1.2+.14*i;
+  }
+  const aim=!!s.peek[i];
+  s.intent[i]=aim?PEEK:reload || k.reload?RELOAD:COVER;
+  const yaw=aim && s.memory[i] ? Math.atan2(w.x-s.lastX[i],w.z-s.lastZ[i]) : Math.PI;
+  moveInCover(c,w,k,s.space.parts,s.space.surfaces,yaw,0,0,aim,c.active<0,false,false,false,false);
+}
+
 function move(s,i,nearMiss){
   const {patrolX,patrolZ}=s;
   const w=s.actors[i],k=s.guns[i],role=squadRoles[i];
@@ -303,6 +330,7 @@ function move(s,i,nearMiss){
     if(i===s.leader)s.signal=0;
     if(s.peek[i]){s.peek[i]=0;s.tuck[i]=.85;s.reserve[i]=4.5;}
   }
+  if(s.arena?.cover)return defend(s,i);
   if(k.busy && !needsHands(w))s.commit[i]=.38;
   if(s.face[i]===-1 && !elevated && s.memory[i] && !s.danger[i] && dist>3.8 &&
      w.groundY<.1 && !needsHands(w) && (nearMiss || low || (s.block && i===0 && s.sees[i]) || (i===0 && s.time>2 && s.rest[i]>1.25))){
@@ -448,7 +476,7 @@ export function stepSquad(s,player,kit,begin,away=false){
   if(s.arena?.exitZ!==undefined && player.z<s.arena.exitZ && s.hp)s.escaped=true;
   if(!s.remaining || s.escaped){s.result=1;return;}
   sense(s,player,shot,away);
-  coordinate(s);
+  if(!s.arena?.cover)coordinate(s);
   for(let i=0;i<count;i++)if(s.health[i]){
     s.inputs[i].reload=false;
     move(s,i,!!s.damage[i] || (shot && underFire(kit,player,s.actors[i])));

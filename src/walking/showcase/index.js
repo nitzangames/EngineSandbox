@@ -1,4 +1,4 @@
-export {createRoute,startRoute,stepRoute} from './routes.js';
+export {createRoute,startRoute,stepRoute,market} from './routes.js';
 import {routeView} from './routeView.js';
 import * as T from 'three';
 import { createParachute } from '../../art/parachute.js';
