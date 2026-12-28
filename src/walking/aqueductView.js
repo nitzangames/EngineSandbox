@@ -55,8 +55,9 @@ export function aqueductView(scene,q,block,banner,cube,solid) {
   block(ink,side-.034,h+.49,runway.back-2.54,.042,.31,9.4);
   block(mint,side-.06,h+.5,runway.back-2.54,.018,.094,9.4);
   block(teal,side-.06,h+1.22,kick,.04,2.5,2.08);
+  // The arms meet at the smaller Z end, toward the moving catch.
   for(const z of [kick+.55,kick,kick-.55])for(const d of [-1,1])
-    block(gold,side-.09,h+1.32+d*.19,z,.052,.54,.148,-d*.8);
+    block(gold,side-.09,h+1.32+d*.19,z,.052,.54,.148,d*.8);
   for(let i=0;i<3;i++)block(light,side-.06,h+.5,runway.back+i*.71,.02,.19,.36);
   for(const p of q.stones){
     block(ink,p.x,h-.32,cliff.front+.01,p.w+.16,.94,.07);
