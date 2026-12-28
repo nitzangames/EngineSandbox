@@ -9,7 +9,7 @@ import { runnerFile } from '../src/walking/runner.js';
 import { bridgeParts, climbParts, drills, momentumDeck, momentumGate, momentumMarks, practiceParts, practiceSurfaces, yardRails, yardHeight } from '../src/parkour/layout.js';
 import { HANG, WALL, UP, SWING, ROLL, SHOULDER, PRECISION, SOFT, STUMBLE } from '../src/walking/traversal.js';
 import { groundAt, jumpDecks, jumpLineInset, jumpHurdle, tallPlatform, stairCourse, studioGround, studioRamp } from '../src/walking/ground.js';
-import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, SPRINT_HURDLE, STEP_VAULT, VAULT_END } from '../src/walking/vault.js';
+import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, LAZY_VAULT, SPRINT_HURDLE, STEP_VAULT, VAULT_END } from '../src/walking/vault.js';
 import { barTop, insidePart, supportsFeet, beam, climbFaces, courseParts, vaultRail, bodyHeight } from '../src/walking/course.js';
 import { WALL_STEP } from '../src/walking/highClimb.js';
 import { contactSamples } from '../src/walking/shoes.js';
@@ -1926,10 +1926,11 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
   for (const [actor,name,names] of [[hero,'studio-runner',['hand_L','hand_R']],[guest,'humanoid',['LeftHand','RightHand']]]) {
     const mesh=actor.model.getObjectByName(name);
     const hands=names.map(n=>actor.model.getObjectByName(n));
-    const point=new Vector3(), soles=[], palms=[[],[]];
+    const point=new Vector3(), soles=[], legs=[], palms=[[],[]];
     for (let id=0; id<mesh.geometry.attributes.position.count; id++) {
       if (mesh.localToWorld(mesh.getVertexPosition(id,point)).y<.165) soles.push(id);
       const joint=mesh.skeleton.bones[mesh.geometry.attributes.skinIndex.getX(id)];
+      if (actor.feet.some(f => joint===f.hip || joint===f.knee)) legs.push(id);
       for (let i=0;i<2;i++) if (hands[i]===joint) palms[i].push(id);
     }
     // Reverse the shuffle, checking both the loaded wrist and the skin
@@ -1983,7 +1984,10 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
       }
       assert.ok(samples>=20 && w.groundY===yardHeight);
     }
-    for (const [i,rail] of yardRails.entries()) for (const distance of [1.03,1.48,2.55]) {
+    for (const [i,rail] of yardRails.entries()) for (const distance of i+1===LAZY_VAULT ? [.54,1.03,1.48,2.55] : [1.03,1.48,2.55]) {
+      const knees=actor.feet.map(()=>new Vector3()), ankles=actor.feet.map(()=>new Vector3());
+      const hip=new Vector3(), shin=new Vector3(), root=new Vector3();
+      let haveStride=false;
       const w=Object.assign(createWalker(Math.PI,{profile:'adventure'}),{x:rail.x,z:rail.z+7,groundY:yardHeight});
       const top=rail.y+rail.h;
       const contact=[new Vector3(),new Vector3()];
@@ -2004,6 +2008,31 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
           clearance=Math.min(clearance,point.y-top);
           feet++;
         }
+        if (w.vaultStyle===LAZY_VAULT) {
+          // A late plant can drive a knee into the bar before either sole crosses it.
+          for (const id of legs) {
+            mesh.getVertexPosition(id,point).applyMatrix4(mesh.matrixWorld);
+            if (Math.abs(point.z-rail.z)<rail.d/2) clearance=Math.min(clearance,point.y-top);
+          }
+          root.set(w.x,w.groundY,w.z);
+          for (const [j,foot] of actor.feet.entries()) {
+            foot.knee.getWorldPosition(point).sub(root);
+            if (haveStride) assert.ok(knees[j].distanceTo(point)<.15, name+' knee snapped at '+phase);
+            knees[j].copy(point);
+            foot.ankle.getWorldPosition(point).sub(root);
+            if (haveStride) assert.ok(ankles[j].distanceTo(point)<.15, name+' heel snapped at '+phase);
+            ankles[j].copy(point);
+          }
+          if (phase>.30 && phase<.84) {
+            const thigh=actor.feet[0].hip.getWorldPosition(hip).sub(root).sub(knees[0]);
+            const bend=thigh.angleTo(shin.subVectors(ankles[0],knees[0]))*180/Math.PI;
+            assert.ok(bend<165, name+' locked lead knee at '+phase);
+            if (phase>.44 && phase<.6) assert.ok(bend>110, name+' tucked both legs at '+phase);
+            assert.ok(knees[0].distanceTo(knees[1])>.16, name+' knees collided at '+phase);
+            assert.ok(ankles[0].distanceTo(ankles[1])>.25, name+' heels crossed at '+phase);
+          }
+          haveStride=true;
+        }
         if (i===1 ? phase<.27 || phase>.366 : phase<.36 || phase>.575) continue;
         for (let j=i===1?0:1;j<2;j++) {
           hands[j].getWorldPosition(point);
@@ -2020,7 +2049,7 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
       }
       assert.ok(samples>=4 && feet>0 && w.z<rail.z-.9 && w.vaultTime===VAULT_END);
     }
-    t.diagnostic(name+' minimum shoe gap '+clearance.toFixed(3)+' m, peak palm gap '+palmError.toFixed(3)+' m');
+    t.diagnostic(name+' minimum leg clearance '+clearance.toFixed(3)+' m, peak palm gap '+palmError.toFixed(3)+' m');
     assert.ok(clearance>.015 && palmError<.021);
   }
 });
