@@ -21,7 +21,8 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry,route}){
     location.href=moveLink(location.href,profile,movesMenu.value==='course'?null:movesMenu.selectedIndex-firstMove);
   };
   const target=catalogTarget(moves[profile],params.get('move'));
-  const storageKey='studio.moves.'+profile;
+  const previousKey='studio.moves.'+profile;
+  const storageKey=profile==='adventure' ? previousKey+'.2' : previousKey;
   const catalog=moves[profile];
   let checked=0,done=0;
   const refresh=()=>{
@@ -34,7 +35,15 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry,route}){
     movesMenu.options[0].textContent='Moves  '+done+' / '+catalog.length;
     movesMenu.selectedIndex=0;
   };
-  try{ checked=Number(sessionStorage.getItem(storageKey))|0; }catch{}
+  try{
+    const stored=sessionStorage.getItem(storageKey);
+    if(stored===null && profile==='adventure'){
+      // Remove the former third checkbox without losing later moves in this tab.
+      const old=Number(sessionStorage.getItem(previousKey))|0;
+      checked=(old & 3) | ((old >>> 1) & ~3);
+      sessionStorage.setItem(storageKey,checked);
+    }else checked=Number(stored)|0;
+  }catch{}
   refresh();
   let flash=0,earned='',lastSide=kit?.side,lastCover=-1;
   const moveIds=new Map(catalog.map(([key],i)=>[key,i]));

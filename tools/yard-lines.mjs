@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { WALL, SWING } from '../src/walking/traversal.js';
-import { CLIMB_ONTO, SPEED_VAULT, KONG_VAULT, LAZY_VAULT, VAULT_END } from '../src/walking/vault.js';
+import { CLIMB_ONTO, SPEED_VAULT, KONG_VAULT, VAULT_END } from '../src/walking/vault.js';
 import { practiceParts, practiceSurfaces, drills, yardHeight, yardX, yardExit, yardRails, yardLip, yardGaps, canyonWalls } from '../src/parkour/layout.js';
 
 import { createYardRun, advanceYardRun } from '../src/parkour/yardRun.js';
@@ -56,7 +56,7 @@ export function yardLine(seed) {
     if (w.vaultTime < oldVault) {
       if (w.vaultOnto===CLIMB_ONTO) { assert.ok(w.vaultGapCatch); grabs++; }
       else {
-        assert.equal(w.vaultStyle,[SPEED_VAULT,KONG_VAULT,LAZY_VAULT][vaults++],'Unexpected vault');
+        assert.equal(w.vaultStyle,[SPEED_VAULT,KONG_VAULT][vaults++],'Unexpected vault');
       }
     }
     if (w.action===SWING && oldAction!==SWING) poles++;
@@ -70,7 +70,7 @@ export function yardLine(seed) {
       assert.equal(w.groundY,yardHeight);
       assert.ok(w.speed>4,'No running exit');
       if (canyon) assert.deepEqual([walls,kicks,grabs],[3,2,1]);
-      if (!lane) assert.equal(vaults,3);
+      if (!lane) assert.equal(vaults,yardRails.length);
       if (lane<0) assert.deepEqual([balanced,poles,released],[true,3,3]);
       if (lane>0) assert.deepEqual([slid,landingCount],[true,2]);
       assert.deepEqual([trial.finished,trial.first,trial.second],[true,lane+1,lane+1]);

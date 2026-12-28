@@ -1,17 +1,17 @@
 import { SWING } from '../walking/traversal.js';
-import { KONG_VAULT, LAZY_VAULT, VAULT_END } from '../walking/vault.js';
+import { KONG_VAULT, VAULT_END } from '../walking/vault.js';
 import { yardX, yardFinish, yardLane, yardLip, yardHeight, yardGaps, yardPlaza, yardRails, swingLine } from './layout.js';
 
 // A run starts at the edge of the common plaza. Crossing over in the
 // middle is legal. The outer return path never counts towards a record.
 export const yardStart = -yardPlaza.back;
 export function createYardRun() {
-  return { ticks:0, first:-1, second:-1, bars:0, kong:false, gap:false, invalid:false, finished:false };
+  return { ticks:0, first:-1, second:-1, bars:0, gap:false, invalid:false, finished:false };
 }
 export function resetYardRun(r) {
   r.ticks=r.bars=0;
   r.first=r.second=-1;
-  r.kong=r.gap=r.invalid=r.finished=false;
+  r.gap=r.invalid=r.finished=false;
 }
 
 export function advanceYardRun(r, prev, w) {
@@ -37,10 +37,8 @@ export function advanceYardRun(r, prev, w) {
     if (Math.abs(-w.poleZ-next)<.01) r.bars++;
     if (r.bars===swingLine.count) r.second=0;
   }
-  if (!lane && w.vaultTime<VAULT_END && !w.vaultOnto) {
-    if (w.vaultStyle===KONG_VAULT && w.vaultHandZ===yardRails[1].z) r.kong=true;
-    if (r.kong && w.vaultStyle===LAZY_VAULT && w.vaultHandZ===yardRails[2].z) r.second=1;
-  }
+  if (!lane && w.vaultTime<VAULT_END && !w.vaultOnto &&
+      w.vaultStyle===KONG_VAULT && w.vaultHandZ===yardRails[1].z) r.second=1;
   if (lane===1 && !w.y && w.groundY===yardHeight && prev.y) {
     if (s>yardGaps[0] && s<yardGaps[1]) r.gap=true;
     if (s>yardGaps[1] && r.gap) r.second=2;

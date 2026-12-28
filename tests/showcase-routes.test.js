@@ -54,9 +54,12 @@ test('every checkpoint supports a stationary runner without falling, drifting or
 
 // A single uninterrupted input stream. Each jump or change of direction
 // depends on the current approach, without placing the runner on a target.
-test('Skyline Run connects all twenty Adventure moves ending with three wall runs',()=>{
+test('Skyline Run connects all Adventure moves ending with three wall runs',()=>{
   const {route:r,w}=setup('adventure'),last={...w};
-  const jumps=[25.45,33.45,41.45,69.85,82.85,87,95.85,99.2];
+  assert.deepEqual(r.stages.slice(0,3).map(s=>s.id),['speed','kong','slide']);
+  assert.deepEqual(moves.adventure.slice(0,3).map(([name])=>name),['Speed vault','Kong vault','Slide']);
+  assert.equal(r.parts.filter(p=>p.kind==='rail').length,2);
+  const jumps=[25.45,33.45,69.85,82.85,87,95.85,99.2];
   let yaw=0,kicks=0,slide=false,released=false,corner=false,lowered=false,leap=false;
   const stages=new Set();
   for(let i=0;i<2900 && !r.finished;i++){

@@ -21,7 +21,7 @@ import { vaultRail } from './course.js';
 import { JUMP_LAND, REBOUND_CONTACT } from './jump.js';
 import { WALL_STEP } from './highClimb.js';
 import { buildYard } from './yard.js';
-import { CLIMB_ONTO, VAULT_END, KONG_VAULT, LAZY_VAULT, SPEED_VAULT } from './vault.js';
+import { CLIMB_ONTO, VAULT_END, KONG_VAULT, SPEED_VAULT } from './vault.js';
 import { buildGardens } from './gardens.js';
 
 export const impactLabels = [
@@ -43,7 +43,7 @@ function gardenStep(w) {
   return gardenDecks.length - 1;
 }
 
-const yardLineNames = ['Speed vault','Kong vault','Lazy vault'];
+const yardLineNames = ['Speed vault','Kong vault'];
 export function linkCue(w, entry) {
   if ((entry==='traversal' || entry==='vertical') && w.combatMoves && !w.action && !w.y && w.vaultTime===VAULT_END) {
     const dz = w.z - (w.groundY ? scrambleDeck.back : scrambleDeck.front);
@@ -247,7 +247,6 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
       if (w.vaultFromWall) return 'Choose a lane on the roof';
       if (w.vaultTime < VAULT_END && !w.vaultOnto) {
         if (w.vaultStyle === KONG_VAULT) return 'Kong vault';
-        if (w.vaultStyle === LAZY_VAULT) return 'Lazy vault';
         if (w.vaultStyle === SPEED_VAULT) return 'Speed vault';
         return 'Rail vault';
       }

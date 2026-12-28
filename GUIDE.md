@@ -94,7 +94,7 @@ Open the [local picker](http://127.0.0.1:5190/engine-sandbox/). Each controller 
 
 #### [Skyline Run](http://127.0.0.1:5190/walking/?start=canyon&play=1&character=hana)
 
-1. Sprint with **Shift + W**. Tap **Space** on the stripes for speed, Kong and lazy vaults. Tap **C** at the fourth stripe to slide. Centre yourself on the balance beam.
+1. Sprint with **Shift + W**. Tap **Space** at the first two stripes for the speed and Kong vaults. Tap **C** at the third stripe to slide. Centre yourself on the balance beam.
 2. Jump at the next stripe to catch the bar. Tap **Space** again on the upswing. Land on the small precision block, jump off it, then link the next jumps by tapping **Space** just before landing.
 3. Keep moving into the wall to climb. Sprint off the two drops for the landing and shoulder rolls.
 4. Hold **W** around the corner, hold **Space** on gold and release **W** at the ledge. After pulling up, press **F** by the gold edge to lower. Shimmy left with **A**, then hold **A + Space** to leap onto the runway.
@@ -485,7 +485,7 @@ Try [The Canyon](http://127.0.0.1:5190/?start=canyon) for one continuous run fro
 | Lane | First half | Second half |
 | --- | --- | --- |
 | Left | Align with the narrow beam. Hold Shift to move faster. | Jump at the gold stripe. Pump each swing with W and S, then release with Space on the upswing. |
-| Centre | Sprint and tap Space at the stripe for a speed vault. | Approach the wide block straight at speed for a two-hand Kong, then vault the low rail legs first. |
+| Centre | Sprint and tap Space at the stripe for a speed vault. | Approach the wide block straight at speed for a two-hand Kong, then sprint through the finish. |
 | Right | Tap C while sprinting to slide beneath the gate. | Jump at each stripe and land on the middle deck before the second jump. |
 
 To record the canyon, vaults, beam, swings and jumps with a fixed render clock, run `node tools/yard-video.mjs` with the dev server, Chrome and FFmpeg available. `node tools/yard-touch.mjs` checks the mobile controls, both wall kicks, the vaults, the timer and a touch restart.

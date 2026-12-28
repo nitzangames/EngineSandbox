@@ -6,7 +6,7 @@ import { JUMP_END, JUMP_LAND, JUMP_LOAD } from '../src/walking/jump.js';
 import { wallSteering, TURN_END, WALL_OFFSET } from '../src/walking/wallTurn.js';
 import { createYardRun, advanceYardRun } from '../src/parkour/yardRun.js';
 import { yardLine } from '../tools/yard-lines.mjs';
-import { VAULT_END, checkVault, CLIMB_ONTO, HAND_VAULT, KONG_VAULT, SPEED_VAULT, LAZY_VAULT } from '../src/walking/vault.js';
+import { VAULT_END, checkVault, CLIMB_ONTO, HAND_VAULT, KONG_VAULT, SPEED_VAULT } from '../src/walking/vault.js';
 import {
   SOFT,
   DEEP,
@@ -1601,7 +1601,7 @@ test('width, approach, overhead room and the exit govern vault selection from ei
     }
     assert.equal(w.vaultTime,VAULT_END);
     assert.ok(probe());
-    assert.equal(w.vaultStyle,[SPEED_VAULT,KONG_VAULT,LAZY_VAULT][i]);
+    assert.equal(w.vaultStyle,[SPEED_VAULT,KONG_VAULT][i]);
     w.traversalVersion=13;
     assert.equal(probe(),i!==1);
     if (i!==1) assert.equal(w.vaultStyle,0);
@@ -1613,6 +1613,17 @@ test('width, approach, overhead room and the exit govern vault selection from ei
       w.speed=1.32;
       assert.equal(probe(),false);
     }
+  }
+});
+
+test('a low narrow rail uses the normal rail vaults from either direction', () => {
+  const rail={...yardRails[0], y:yardHeight+.50, d:.22};
+  for (const side of [-1,1]) for (const speed of [2.5,RUN_SPEED]) {
+    const w=start('playground');
+    w.z=rail.z-side*.99; w.yaw=side>0 ? 0 : Math.PI;
+    w.speed=speed; w.vz=side*speed;
+    assert.ok(checkVault(w,0,side,[rail],true,practiceSurfaces));
+    assert.equal(w.vaultStyle,speed===RUN_SPEED ? SPEED_VAULT : 0);
   }
 });
 

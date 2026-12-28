@@ -168,7 +168,7 @@ export function buildYard(grid) {
     box(paint,x,yardHeight+.002,-s,width,.003,.18);
     box(ink,x,yardHeight+.002,-s+.19,width,.003,.042);
   };
-  for (const [i,r] of yardRails.entries()) line(r.x,-r.z-[1.27,1.44,1.3][i],3.44);
+  for (const [i,r] of yardRails.entries()) line(r.x,-r.z-[1.27,1.44][i],3.44);
   for (const s of yardGaps) line(yardX+yardLane,s-.82,3.03);
   line(yardX-yardLane,yardLip-.82,3.12);
   line(yardX+yardLane,25.3,3.44);

@@ -1,7 +1,7 @@
 // Course distances increase along -Z. A checkpoint stores a safe approach,
 // never a pose in the middle of an action. Only the fixed step advances it.
 import {deck,crossbar,climbParts,canyonBase,canyonWalls,yardHeight as H,yardX as X,
-  yardParts,wallLip,turnX,turnBase,turnWall,turnExit,turnLips,turnStart} from '../../parkour/layout.js';
+  yardVaultParts,wallLip,turnX,turnBase,turnWall,turnExit,turnLips,turnStart} from '../../parkour/layout.js';
 import {climbFaces} from '../course.js';
 import {coverGap,lowCoverHeight} from '../cover.js';
 import {yardX,coverArena,perimeter} from '../rivalYard.js';
@@ -17,7 +17,7 @@ function skyline(){
     {...deck(X,.23,57,64,H),sideSupport:.032},deck(X,4,64,71,H),
     deck(X,4,75.5,84,H),deck(X,.64,87.03,87.9,H),deck(X,4,88.58,97,H),
     deck(X,2.4,99.45,101.6,H),deck(X,4,103.55,112,H)];
-  const parts=yardParts.filter(p=>p.x>=X-2 && p.x<=X+2 && p.z>=-43 && p.kind!=='bar');
+  const parts=yardVaultParts.slice();
   crossbar(parts,X,51,H,'bar',4);
   crossbar(parts,X,72.68,H,'pole',4);
   const high=H+2.85,mid=high-1.85,low=mid-2.7;
@@ -44,7 +44,7 @@ function skyline(){
   decks.push(translate(turnStart),corner,exit,ledge,runway,...panels,summit);
   const stages=[
     stage('speed','Speed vault',X,18,H),stage('kong','Kong vault',X,29,H),
-    stage('lazy','Lazy vault',X,37,H),stage('slide','Slide',X,45,H),
+    stage('slide','Slide',X,38,H),
     stage('balance','Balance beam',X,54,H),stage('swing','Swing',X,64.9,H),
     stage('precision','Precision jump',X,77,H),stage('rebound','Linked jumps',X,90,H),
     stage('rise','Wall climb',X,105,H),stage('roll','Landing roll',X,115,high),

@@ -175,8 +175,7 @@ for (let i=-3; i<=3; i++) {
 yardSurfaces.push(...canyonRim);
 export const yardRails = [
   { kind: 'rail', x: yardX, z: -27, y: yardHeight+.60, h: .16, w: 3.8, d: .16 },
-  { kind: 'rail', x: yardX, z: -35, y: yardHeight, h: .78, w: 3.8, d: .54 },
-  { kind: 'rail', x: yardX, z: -43, y: yardHeight+.50, h: .16, w: 3.8, d: .22 }
+  { kind: 'rail', x: yardX, z: -35, y: yardHeight, h: .78, w: 3.8, d: .54 }
 ];
 export const yardFinish = yardExit + 2;
 export const yardGantry = {kind:'bar', x:yardX, z:-yardFinish, y:yardHeight+3.3, w:16.8, h:.58, d:.28};
@@ -188,13 +187,14 @@ for (let i=0; i<22; i++) {
   const s=i<16 ? 4.6+7.43*Math.floor(i/2)+1.65*Math.sin(i*1.19) : 61+2.28*Math.cos(i*1.76);
   yardPalms.push({ kind:'post',x:yardX+x,y:0,z:-s,w:.37,d:.37,h:6.84+2.25*Math.sin(i*4.13) });
 }
-export const yardParts = [...yardRails, yardGantry, ...yardPalms];
-for (const dx of [-8.25,-3,3,8.25]) yardParts.push({kind:'post', x:yardX+dx, z:yardGantry.z,
-  y:yardHeight, w:.24, h:yardGantry.y-yardHeight, d:yardGantry.d});
+export const yardVaultParts = [...yardRails];
 for (const rail of yardRails) if (rail.y > yardHeight) for (const sign of [-1, 1]) {
-  yardParts.push({ kind: 'post', x: rail.x + sign*(rail.w/2-.1), z: rail.z, y: yardHeight,
+  yardVaultParts.push({ kind: 'post', x: rail.x + sign*(rail.w/2-.1), z: rail.z, y: yardHeight,
     h: rail.y - yardHeight, w: .18, d: rail.d });
 }
+export const yardParts = [...yardVaultParts, yardGantry, ...yardPalms];
+for (const dx of [-8.25,-3,3,8.25]) yardParts.push({kind:'post', x:yardX+dx, z:yardGantry.z,
+  y:yardHeight, w:.24, h:yardGantry.y-yardHeight, d:yardGantry.d});
 crossbar(yardParts, east, 27, yardHeight, 'bar', 4);
 addSwings(yardParts, west, yardLip, yardHeight);
 // A two-sided ladder and a solid wall share a narrow walkable link.

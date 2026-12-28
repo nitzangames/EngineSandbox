@@ -4,7 +4,7 @@ import { rayBox } from '../rayBox.js';
 import { JUMP_END, JUMP_FLIGHT, JUMP_LAND, JUMP_LOAD, JUMP_GRIP_HEIGHT } from './jump.js';
 import { VAULT_END } from './walkerData.js';
 export { VAULT_END } from './walkerData.js';
-export const SPEED_VAULT = 1, KONG_VAULT = 2, LAZY_VAULT = 3, SPRINT_HURDLE = 4, WINDOW_VAULT = 5, STAIR_MANTLE = 6, WALL_PULL = 7;
+export const SPEED_VAULT = 1, KONG_VAULT = 2, SPRINT_HURDLE = 4, WINDOW_VAULT = 5, STAIR_MANTLE = 6, WALL_PULL = 7;
 export const RUNNING_PLANT = .46;
 const RUN_STEP_DEPTH = 1.06, RUN_STEP_RISE = .48;
 function clearsOnFoot(w) {
@@ -19,7 +19,6 @@ export function vaultDuration(w) {
   if (w.vaultOnto) return MANTLE_DURATION;
   if (w.vaultStyle === SPEED_VAULT) return .74;
   if (w.vaultStyle === KONG_VAULT) return .75;
-  if (w.vaultStyle === LAZY_VAULT) return .83;
   return VAULT_END;
 }
 export const MANTLE_DURATION = 1.12;
@@ -222,8 +221,7 @@ export function checkVault(w, dx, dz, course, start, surfaces) {
     const modern = w.traversalVersion >= 14;
     const kong = rail.d > .26;
     if (kong && (!modern || normal < .94 || (rail.cargo ? rail.d > 1.1 : rail.d > .64 || w.speed < 2.1))) continue;
-    const lazy = modern && !kong && height < .71 && w.speed > 1.4;
-    const fast = modern && !kong && !lazy && normal >= .94 && w.speed > 3.7;
+    const fast = modern && !kong && normal >= .94 && w.speed > 3.7;
     if (w.y > 0 && top - (w.groundY + w.y) < 0.22) continue;
     const toRail = (rail.z - w.z) / dz;
     const toFace = (rail.z - w.z) * side - rail.d / 2;
@@ -232,7 +230,7 @@ export function checkVault(w, dx, dz, course, start, surfaces) {
     // Plant beside the body and slightly before its centre crosses the rail.
     // Test the actual palm and body against the usable span.
     const handX = kong ? crossX : palmX(crossX, dx, dz);
-    const margin = kong ? .46 : lazy ? .72 : RADIUS;
+    const margin = kong ? .46 : RADIUS;
     if (Math.abs(crossX - rail.x) > rail.w / 2 - margin) continue;
     if (Math.abs(handX - rail.x) > rail.w / 2 - 0.10) continue;
     const beyond = (rail.d / 2 + 0.84 + 0.10 * Math.max(0, w.speed - 1.32)) / normal;
@@ -249,7 +247,7 @@ export function checkVault(w, dx, dz, course, start, surfaces) {
     if (Math.abs(groundAt(w.x+dx*travel,w.z+dz*travel,surfaces,true) - w.groundY) > .12) continue;
     if (blocked || !clearGroundPath(w.x, w.z, dx, dz, travel, w.groundY + 0.02, surfaces)) continue;
     if (!start) return true;
-    w.vaultStyle = kong ? KONG_VAULT : lazy ? LAZY_VAULT : fast ? SPEED_VAULT : 0;
+    w.vaultStyle = kong ? KONG_VAULT : fast ? SPEED_VAULT : 0;
     w.safety = Number(w.speed < 2.05 && w.y === 0 && normal > .90 && rail.d >= .23);
     w.vaultJumpTime = 0; w.vaultOnto = 0;
     w.vaultCrossDistance = toRail;

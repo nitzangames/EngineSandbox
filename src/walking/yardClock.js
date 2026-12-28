@@ -1,16 +1,18 @@
 import { advanceYardRun, createYardRun, resetYardRun } from '../parkour/yardRun.js';
 import { STEP } from './controller.js';
 
-const first = ['Beam', 'Speed', 'Slide'], second = ['Swings', 'Vaults', 'Jumps'];
+const first = ['Beam', 'Speed', 'Slide'], second = ['Swings', 'Kong', 'Jumps'];
 const time = (ticks) => (ticks * STEP).toFixed(2) + ' s';
 
 export function yardClock(version) {
   const run = createYardRun();
   const button = document.querySelector('#yard-time');
   const prefix = 'yard.' + version + '.';
+  // Only runs ending in the centre lane have a different set of obstacles.
+  const recordKey = slot => prefix + (slot%3===1 ? 'kong.' : '') + slot;
   const records = new Uint32Array(9);
   try {
-    for (let i=0; i<records.length; i++) records[i] = Number(localStorage.getItem(prefix+i)) || 0;
+    for (let i=0; i<records.length; i++) records[i] = Number(localStorage.getItem(recordKey(i))) || 0;
   } catch { /* Private storage is optional. */ }
   let enabled = new URLSearchParams(location.search).get('trial') === '1';
   let best = false;
@@ -47,7 +49,7 @@ export function yardClock(version) {
       best=!records[slot] || run.ticks<records[slot];
       if (best) {
         records[slot]=run.ticks;
-        try { localStorage.setItem(prefix+slot,String(run.ticks)); } catch { /* Keep the session record. */ }
+        try { localStorage.setItem(recordKey(slot),String(run.ticks)); } catch { /* Keep the session record. */ }
       }
     }
     if (enabled) show();
