@@ -90,12 +90,33 @@ For a separate visibility check, run `node tools/view-distance.mjs --range`. The
 
 ## Play the four courses
 
-Open the [local picker](http://127.0.0.1:5190/engine-sandbox/). The bottom corner shows the move the runner is performing and a cue for the next input. Use **Moves** to select a particular action or check what you have tried in this tab. Each choice keeps your character and puts you near a usable obstacle. Try **½ speed** to see how a runner plants a hand or prepares to land.
+Open the [local picker](http://127.0.0.1:5190/engine-sandbox/). Each controller has one continuous route. Follow the gold markings. The guide names your current move and suggests the next input for your device. Use the checkpoint menu to repeat a section. **Moves** opens individual drills with the same character and tracks your checkmarks in this tab. Choose **Moves → Full course** to return to the entrance.
 
-- [Skyline Run](http://127.0.0.1:5190/walking/?start=canyon&play=1&character=hana) starts before the first canyon wall. Hold **W**, tap **Space** on wall 1, then press it again on wall 2 and keep it held to climb onto the roof. Use **Moves → Speed vault** to go straight to the rooftop lanes. Choose **Full course** to return to the canyon. Take the central lane for speed, Kong and lazy vaults in sequence. Use **Shift + W** and tap **Space** at each stripe. Take the left lane for the beam and swings or the right lane for the slide and running jumps.
-- [Harbour Drop](http://127.0.0.1:5190/walking/?start=drop&character=bram) starts under an open canopy. Tap **Space** to glide or hold it to dive. Steer with **A / D** or the left stick. A straight drop lines up with the central vault. On the left, climb the container and jump across to the next one. On the right, sprint and tap **C** just before the shutter. Aim with the right mouse button, fire with the left and reload with **R**. Three rivals start fighting when you touch down. The ground starts in **Moves** let you skip the descent. Press **Backspace** to try again.
-- [Sunspire Ruins](http://127.0.0.1:5190/walking/?start=ruins&play=1) begins with a narrow passage. Follow the gold arrows or use **Start at** to go to a checkpoint. A full downward stick motion drops you from a ledge. Use **Space** to climb up. Try [Waterwheel](http://127.0.0.1:5190/walking/?start=ruins&stage=wheel&play=1) to catch a moving grip.
-- [Market Square](http://127.0.0.1:5190/walking/?start=squad&play=1&character=mira) starts beside a crate with three rivals ahead. Tap **E** to tuck in, hold aim to peek or fire from cover with aim released. Select **Cover dash** in Moves for a target range where you can tap **E**, wait for the mint marker and hold **E** to dash. Pick **Duel** for a single opponent.
+#### [Skyline Run](http://127.0.0.1:5190/walking/?start=canyon&play=1&character=hana)
+
+1. Hold **W**, tap **Space** on wall 1, then hold **Space** on wall 2 until you climb onto the roof.
+2. Sprint with **Shift + W**. Tap **Space** on the stripes for speed, Kong and lazy vaults. Tap **C** at the fourth stripe to slide. Centre yourself on the balance beam.
+3. Jump at the next stripe to catch the bar. Tap **Space** again on the upswing. Land on the small precision block, jump off it, then link the next jumps by tapping **Space** just before landing.
+4. Keep moving into the wall to climb. Sprint off the two drops for the landing and shoulder rolls.
+5. Hold **W** around the corner, hold **Space** on gold and release **W** at the ledge. After pulling up, press **F** by the gold edge to lower. Shimmy left with **A**, then hold **A + Space** to leap and climb to the finish.
+
+#### [Harbour Drop](http://127.0.0.1:5190/walking/?start=drop&character=bram)
+
+1. Tap **Space** to glide or hold it to dive. Steer with **A / D**. Vault the rail and face three armed rivals. Hold right click to aim, move sideways to strafe, left-click to shoot, reload with **R** and crouch with **C**.
+2. Sprint and press **C** at the shutter. Jump through the window and climb the first container. Jump the gap, sprint off the second container and hold **Space** during the fall to roll.
+3. At the right arrow, turn onto the steps with **D + Space**. Face the ladder and hold **W + Space** to climb. Cross the walkway, climb the high wall the same way and sprint off the tower. Your weapon comes out during the fall. Cross the chequered line.
+
+#### [Sunspire Ruins](http://127.0.0.1:5190/walking/?start=ruins&play=1)
+
+Begin with the narrow passage. Follow the gold arrows or use **Start at** to go to a checkpoint. A full downward stick motion drops you from a ledge. Use **Space** to climb up. Try [Waterwheel](http://127.0.0.1:5190/walking/?start=ruins&stage=wheel&play=1) to catch a moving grip.
+
+#### [Market Square](http://127.0.0.1:5190/walking/?start=squad&play=1&character=mira)
+
+1. Tap **E** to tuck behind the first crate. Hold right click to peek. Release aim and left-click to blind-fire. Shuffle with **A / D**.
+2. Hold **E** to dash to the tall container. Press **V** to switch shoulders. Shuffle to the right end and press **W** to round the corner.
+3. Hold **E** again to dash to the last crate. Hold **Space** to climb out, defeat any remaining rivals and cross the finish line. You can clear the rivals earlier and continue through the route.
+
+Press **R** in Adventure and Explorer or **Backspace** in Shooter and Cover to restart from the selected starting point. A missed crossing returns you to the latest safe checkpoint. Use **½ speed** to study an animation.
 
 The [Walking Studio](http://127.0.0.1:5190/) drill menu also includes the standalone practice floor, Free roam, car and flight tests.
 

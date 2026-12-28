@@ -75,6 +75,10 @@ const margin=RADIUS+.055;
 function findDestination(c,w,yaw) {
   const source=c.faces[c.active], block=c.bounds[source.block];
   const depth=source.nz ? block.d : block.w;
+  // The market lesson keeps the next numbered crate selected as the
+  // shoulder camera rounds a corner. Still run the normal clearance tests.
+  const next=c.sequence && c.bounds[source.block+1];
+  if(next)yaw=Math.atan2(w.x-next.x,w.z-next.z);
   const sx=Math.sin(yaw),sz=Math.cos(yaw);
   const prior=c.target;
   c.target=-1;
@@ -82,6 +86,7 @@ function findDestination(c,w,yaw) {
   for(let i=0;i<c.faces.length;i++){
     const f=c.faces[i];
     const front=f.nx*sx+f.nz*sz;
+    if(c.sequence && (f.block!==source.block+1 || f.nz!==1))continue;
     if(f.block===source.block || front<.34 || (w.x-f.x)*f.nx+(w.z-f.z)*f.nz<gap)continue;
     for(let j=-1;j<=1;j++){
       const u=j*(f.half-inset);

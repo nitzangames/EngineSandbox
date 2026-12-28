@@ -40,7 +40,7 @@ export const moves={
 const styles=['Vault','Speed vault','Kong vault','Lazy vault','Hurdle','Window vault','Step vault','Wall climb'];
 const passages=['','Squeeze through','Cliff sidle','Crawl','Duck','Downhill slide'];
 const grips=['Swing','Rope climb','Hand traverse','Waterwheel'];
-export function movement(w,k,carry,drop,entry,ruins) {
+export function movement(w,k,carry,drop,entry,ruins,route) {
   if(drop?.bailed)return 'Parachute glide';
   if(w.passage)return passages[ruins?.surfaces.passages[w.passage-1]?.type??w.passage]||'Traverse';
   if(w.tideGrip)return grips[w.tideGrip];
@@ -48,6 +48,7 @@ export function movement(w,k,carry,drop,entry,ruins) {
   if(w.action===HANG)return Math.abs(w.vx)+Math.abs(w.vz)>.08 || Math.abs(w.shimmy)>.05?'Shimmy':'Hang';
   if(w.action===LEDGE_JUMP)return 'Ledge jump';
   if(w.action===SWING)return w.zipSpeed?'Zip line':'Swing';
+  if(w.action===UP && entry==='drop')return w.climbFace===0?'Ladder':'High wall';
   if(w.action===UP)return entry==='ladder'?'Ladder':entry==='high-wall'?'High wall':'Wall climb';
   if(w.action===LOWER)return 'Lower to ledge';
   if(w.action===WALL)return w.wallTurn?'Inside corner':'Wall run';
@@ -59,11 +60,11 @@ export function movement(w,k,carry,drop,entry,ruins) {
     return styles[w.vaultStyle]||'Vault';
   }
   if(w.impact===ROLL)return 'Landing roll';
-  if(w.impact===SHOULDER)return 'Shoulder roll';
+  if(w.impact===SHOULDER)return w.combatMoves?'Landing roll':'Shoulder roll';
   if(w.impact===PRECISION)return 'Precision landing';
   if(w.slideRemaining>0 || w.slide>.3)return 'Slide';
   if(w.y>.06) {
-    if(entry==='armed-drop' && carry?.draw>.1)return 'Draw in free fall';
+    if((entry==='armed-drop' || route?.diveZ!==undefined && w.z<route.diveZ) && carry?.draw>.1)return 'Draw in free fall';
     if(w.wallKick>0)return 'Wall kick';
     if(w.rebound)return 'Rebound';
     if(w.edgeLeap || w.jumpOriginY>w.groundY+.21 && w.jumpTime<JUMP_LAND)return 'Gap jump';
@@ -92,7 +93,7 @@ export function movement(w,k,carry,drop,entry,ruins) {
 export const moveId=name=>name.toLowerCase().replaceAll(' ','-');
 
 export function moveLink(href,profile,index) {
-  const [label,start,line]=index===null ? [null,'canyon'] : moves[profile][index];
+  const [label,start,line]=index===null ? [null,{adventure:'canyon',shooter:'drop',cover:'squad',explorer:'ruins'}[profile]] : moves[profile][index];
   const url=new URL(href),ch=url.searchParams.get('character');
   url.search='';
   const p=url.searchParams;

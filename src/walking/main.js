@@ -88,8 +88,9 @@ async function start() {
   const featured=!!drop || (params.has('play') && (yard || ['ruins','squad','cover','rival','footwork','roll','rebound',
     'armed-drop','ladder','high-wall','heights','wall','corner','walls','hang','lower','ledges','precision','ascent','shoulder'].includes(entry)));
   const showcase=featured ? await import('./showcase/index.js') : null;
+  const route=showcase?.createRoute(entry,params);
   const coverPractice=entry==='cover';
-  const range = drop ? quay : coverPractice ? coverArena : entry==='rival' || entry==='squad' ? duelArena : undefined;
+  const range = route?.range ?? (drop ? quay : coverPractice ? coverArena : entry==='rival' || entry==='squad' ? duelArena : undefined);
   if (/\/walking\/?$/.test(location.pathname)) document.getElementById('controllers').textContent = '← Controllers';
   if (entry === 'walls') document.getElementById('rooftops').search = '?walls=1&seed=1';
   const picker = installRunnerPicker(params);
@@ -150,11 +151,11 @@ async function start() {
   const team = !!drop || entry === 'squad' || entry==='market' || roam;
   const arena = team || !!range;
   const beamFinish = range===duelArena && params.get('elimination') === 'beam';
-  const surfaces = passages ? passages.surfaces : climbing ? climbing.surfaces : block ? block.surfaces : flight ? [] : doors ? [] : lot ? lot.surfaces : range ? [...range.decks] : [...studioGround,...practiceSurfaces];
-  const parts = ruins ? ruins.parts : passages ? passages.parts : climbing ? climbing.parts : flight ? flight.parts : block ? block.parts : shops && doors ? [...shops.flatMap(shopParts),...doors.panels] :
+  const surfaces = route ? route.decks : passages ? passages.surfaces : climbing ? climbing.surfaces : block ? block.surfaces : flight ? [] : doors ? [] : lot ? lot.surfaces : range ? [...range.decks] : [...studioGround,...practiceSurfaces];
+  const parts = route ? route.parts : ruins ? ruins.parts : passages ? passages.parts : climbing ? climbing.parts : flight ? flight.parts : block ? block.parts : shops && doors ? [...shops.flatMap(shopParts),...doors.panels] :
     lot ? lot.course.parts : range ? [...range.parts] : [...courseParts,...practiceParts];
   const duelCamera = range && createDuelCamera(range.solids);
-  const academy = passages || climbing || flight || lot || doors || range ? undefined : buildAcademy(grid,profile);
+  const academy = route || passages || climbing || flight || lot || doors || range ? undefined : buildAcademy(grid,profile);
   const course = academy && createCourse(grid);
   if(academy && course)scene.add(academy.group,course.group);
   scene.add(floor, new THREE.HemisphereLight(0xd5eaff, 0x9cb6dd, 1.64));
@@ -208,6 +209,7 @@ async function start() {
   const follow = createFollow();
   const lab = entry === 'equipment';
   const armedDrop = entry === 'armed-drop';
+  const atDive = w => armedDrop || (route?.diveZ!==undefined && w.z<route.diveZ);
   if (armedDrop) scene.fog.density=.012;
   const packed = armedDrop || populated || motorPark || arena || momentum || trampolines || entry==='traversal' || !lab && !racing && params.get('gear') === '1';
   const kit = lab || packed ? createEquipment(lab, packed, unified, range?.targets) : undefined;
@@ -218,6 +220,7 @@ async function start() {
   const shoeSurfaces=lot && !block?surfaces:[...surfaces,...tops];
   const updateCrossing=ruins && passageArt.bindCrossing(shoeSurfaces);
   if (academy && !arena) shoeSurfaces.climbs = surfaces.climbs = climbFaces(parts);
+  if(route && surfaces.climbs) shoeSurfaces.climbs=surfaces.climbs;
   if(passages) shoeSurfaces.passages=surfaces.passages;
   if(surfaces.explorer) shoeSurfaces.explorer=surfaces.explorer;
   if(block)Object.assign(shoeSurfaces,{faces:block.surfaces.faces});
@@ -229,6 +232,7 @@ async function start() {
   lesson.hidden = !drill;
   const sideEntry = entry === 'platform' || entry === 'step';
   let steeringYaw = sideEntry ? -Math.PI / 2 : entry === 'ramp' ? Math.PI : 0;
+  if(route)steeringYaw=route.stages[route.first].yaw ?? 0;
   if(entry==='traffic' || trampolines || climbStart==='blocks')steeringYaw=Math.PI;
   if(balcony || climbStart==='stairs')steeringYaw=Math.PI/2;
   if(sideWindow)steeringYaw=wallSide*Math.PI/2;
@@ -259,7 +263,7 @@ async function start() {
   if (trampolines) { elevation=.53; distance=5.65; }
   const state = createWalker(steeringYaw + Math.PI, { profile, autoHurdle: !!ruins || !arena && params.get('autoHurdle') === '1' });
   if (yard && params.get('v') === '22') state.traversalVersion = 22;
-  const clock = yard ? yardClock(state.traversalVersion) : undefined;
+  const clock = yard && !route ? yardClock(state.traversalVersion) : undefined;
   if (entry === 'slide') { state.x = gate.x; state.z = gate.z + 7; }
   if (entry === 'climb') { state.x = gate.x; state.z = gate.z + 3.2; }
   if (entry === 'tall-platform') { state.x = tallPlatform.x; state.z = tallPlatform.front + 4.6; }
@@ -299,16 +303,17 @@ async function start() {
     state.x=quaySpawn.x+2.72;state.z=.22;
   }
   const duel=entry==='rival' && kit ? createDuel(state,kit) : undefined;
-  const squad=team && kit ? createSquad(state,kit,block,roam,drop?quay:undefined) : undefined;
+  const squad=team && kit ? createSquad(state,kit,block,roam,route?.range ?? (drop?quay:undefined)) : undefined;
   if(squad)squad.outfits=outfits;
-  if(drop)resetDrop(drop,state,kit);
-  if(featured && entry==='squad'){state.x=quaySpawn.x-3.85;state.z=6.68;}
+  if(route)showcase.startRoute(route,state,drop,kit);
+  else if(drop)resetDrop(drop,state,kit);
+  else if(featured && entry==='squad'){state.x=quaySpawn.x-3.85;state.z=6.68;}
   if(duel)duel.outfits=outfits;
   const people=populated && block?createPedestrians(block,squad?.plan):undefined;
   const walkers=people && pedestrianView(scene,people,cast.slice(1+opponents));
   const match=duel ?? squad;
   const reaction=match || lot || flight ? createReaction() : undefined;
-  const duelView=match && createRivalView(scene,rivals,match,gearView.items,()=>{reset=true;},roam,beamFinish);
+  const duelView=match && createRivalView(scene,rivals,match,gearView.items,()=>{reset=true;},roam || !!route,beamFinish);
   state.combatMoves = Number(!!kit || !!block);
   if(lot)state.bodyClearance=.3;
   if(doors){
@@ -358,7 +363,7 @@ async function start() {
   state.cameraSprint = 1;
   state.forwardMantle = 1;
   const stageView=featured ? showcase.buildStage({scene,sky,floor,sun,renderer,grid,entry,yard,range,actor,drop,
-    profile,match,kit,ruins,passageArt,origin:state.x,retry:()=>{reset=true;},opacity:duelCamera?.opacity,params}) : null;
+    profile,match,kit,ruins,passageArt,route,origin:state.x,retry:()=>{reset=true;},opacity:duelCamera?.opacity,params}) : null;
   const spawn = { ...state }, spawnAngle = steeringYaw;
   const trial=ruins && (await import('./ruinsClock.js')).ruinsClock(scene,ruins,spawn,ghost,tops);
   const previous = { ...state }, display = { ...state };
@@ -846,7 +851,7 @@ async function start() {
       return;
     }
     state.autoHurdle = spawn.autoHurdle;
-    const fell=ruins?.fell;
+    const fell=ruins?.fell || route?.fell;
     if (reset || fell) {
       if(recorder?.trace?.pending)void recorder.save('landing');
       pad.consume(); pad.stopSprint();
@@ -874,7 +879,9 @@ async function start() {
         elevation=viewPitch=.21;distance=5.8;
       }
       Object.assign(state,spawn);
-      if(drop){resetDrop(drop,state,kit);stageView.launch=false;}
+      if(drop)stageView.launch=false;
+      if(route)showcase.startRoute(route,state,drop,kit,fell ? route.index : route.first);
+      else if(drop)resetDrop(drop,state,kit);
       if(ruins) {
         const start=resetRuins(ruins,fell && !racing ? ruins.checkpoint : ruins.first);
         trial.reset?.();
@@ -886,12 +893,12 @@ async function start() {
       Object.assign(previous,state);
       actor.releaseContacts(); npc?.releaseContacts();
       follow.reset();duelCamera?.reset();
-      steeringYaw = spawnAngle;
-      viewAngle = view === 'orbit' ? orbitYaw : spawnAngle;
+      steeringYaw = route ? route.stages[route.index].yaw ?? 0 : spawnAngle;
+      viewAngle = view === 'orbit' ? orbitYaw : steeringYaw;
       boom = aerobatics?15:distance;
       return;
     }
-    if(match?.result && !(roam && match.result>0)) {
+    if(match?.result && !((roam || route) && match.result>0)) {
       Object.assign(previous,state);
       if(squad)stepSquad(squad,state,kit,false);
       else stepDuel(duel,state,kit,false);
@@ -1089,6 +1096,7 @@ async function start() {
         stageView.launch=false;
       }
       descend(drop,state,side,forward,keys.has('Space') || !!(held & Pad.jump) || jumpPointer!==-1);
+      if(route)showcase.stepRoute(route,state,match,kit,drop);
       if(!drop.bailed){
         follow.reset();
         steeringYaw=viewAngle=0;
@@ -1096,6 +1104,12 @@ async function start() {
       }
       crouchRequested=jumpRequested=vaultRequested=lower=downTap=false;
       return;
+    }
+    // Let a held sprint settle beyond the finish stripe. A new input
+    // can explore the landing or return for another look at the ledge.
+    if(route?.finished && route.brake){
+      if(Math.hypot(side,forward)<.1)route.brake=false;
+      side=forward=0;
     }
     if(controls?.turnRequested() && !forward && cover && cover.corner>=0)forward=1;
     // Project free movement onto the last displayed camera axes, including
@@ -1164,8 +1178,9 @@ async function start() {
         if(racing)trial.tick();
       }
     }
+    const swapSide=controls?.swapping() && kit.side;
     const priorShots=kit?.shots;
-    const diving = armedDrop && !state.groundY && state.y > 0;
+    const diving = atDive(state) && !state.groundY && state.y > 0;
     const drawLimit = diving ? descentDraw(state.y,0) : undefined;
     controls?.step(angle,elevation,operating || flight?.parachute.fill>0,drawLimit);
     if(people && kit?.shots!==priorShots)startle(people,state.x,state.z);
@@ -1176,7 +1191,7 @@ async function start() {
         const market=block?.market;
         const alert=roam && market ? (Math.abs(state.x-market.x)<market.w/2 &&
           Math.abs(state.z-market.z)<market.d/2+.4 || kit.shots!==priorShots) : begin;
-        stepSquad(squad,state,kit,alert,roam && squad.result>0);
+        stepSquad(squad,state,kit,alert,!!(roam || route) && squad.result>0);
         // Damage columns are consumed once, even on the tick before
         // boarding, when the next player equipment step may be skipped.
         if(lot){
@@ -1196,6 +1211,7 @@ async function start() {
       if(hp!==match.hp)controls.hurt();
     }
     steeringYaw += wallSteering(previous,state)+(kit?.pan ?? 0);
+    if(route)showcase.stepRoute(route,state,match,kit,drop,swapSide && swapSide!==kit.side);
     clock?.tick(previous, state);
     lower = false;
     if (state.action === CLIMB || state.action === LOWER || state.action === HANG || previous.action === LEDGE_JUMP && state.action !== LEDGE_JUMP) {
@@ -1682,11 +1698,11 @@ async function start() {
     updateHolds?.(display);
     if(drop)stageView.wing.sample(drop,drop.bailed?accumulated/STEP:1);
     const canopy=flightView?.parachute.fill ?? stageView?.wing?.fill ?? 0;
-    const diving=drop?.bailed || flight?.bailed || (armedDrop && !display.groundY && display.y>0);
+    const diving=drop?.bailed || flight?.bailed || (atDive(display) && !display.groundY && display.y>0);
     const fallSpread=diving ? THREE.MathUtils.smoothstep(display.y,DIVE_END,36) : 0;
     // Finish slinging the weapon as the runner leaves the practice deck.
     // An aircraft exit starts with the weapon already out of sight.
-    const handsOccupied=canopy>0 || (diving && display.y>DIVE_END && (!armedDrop || !carried.draw));
+    const handsOccupied=canopy>0 || (diving && display.y>DIVE_END && (!atDive(display) || !carried.draw));
     const poseCarry=driving() || handsOccupied || flight?.dead || lot?.down || (lot && !lot.health) ? undefined : carried;
     if(gearView)gearView.root.visible=!!poseCarry;
     actor.pose(display, simulationDt, shoeSurfaces, poseCarry,reaction);
@@ -1790,7 +1806,7 @@ async function start() {
       (1-THREE.MathUtils.smoothstep(display.z,ruins.court.back+6,ruins.court.front)) *
       THREE.MathUtils.smoothstep(display.z,ruins.aqueduct.entry.front-2,ruins.aqueduct.entry.front+2) : 0;
     const pitch = inspecting ? orbitPitch : THREE.MathUtils.lerp(Math.max(-.045,elevation+lift+passagePitch-.11*towerView,launchView*.61)-.33*underHatch,carried?.pitch ?? focusPitch(elevation),sight);
-    const dropView = armedDrop && !inspecting && view==='follow' && !display.groundY ?
+    const dropView = atDive(display) && !inspecting && view==='follow' && !display.groundY ?
       THREE.MathUtils.smoothstep(display.y,0,12)*THREE.MathUtils.smoothstep(display.fall,0,8) : 0;
     const targetPitch=descent>0 ? Math.max(pitch,descent) : pitch;
     viewPitch += (targetPitch-.25*bridgeView+.48*dropView*(1-sight)-viewPitch)*THREE.MathUtils.lerp(cameraBlend,1,sight);
@@ -1996,7 +2012,7 @@ async function start() {
     }
     duelCamera?.project(camera);
     if(cover && controls){
-      const hints=!inspecting && view==='follow' && !comparison && !match?.result;
+      const hints=!inspecting && view==='follow' && !comparison && (!match?.result || route && match.result>0);
       if(hints && cover.corner>=0 && !cover.turn && !cover.hold && !kit?.blindTime){
         const from=cover.faces[cover.active],to=cover.faces[cover.corner];
         camera.updateMatrixWorld();
@@ -2045,6 +2061,7 @@ async function start() {
       rider:ruins.aqueduct.rider,decks:ruins.aqueduct.platforms.map(p=>[p.front,p.frontY]),cracks:Array.from(ruins.aqueduct.age),
       riding:ruins.crossing.riding,docked:ruins.crossing.docked,open:ruins.crossing.open,
       front:ruins.crossing.ferry.front,back:ruins.crossing.ferry.back,branch:ruins.crossing.branch},
+    route:route && {stage:route.stages[route.index].id,index:route.index,finished:route.finished,seen:route.seen},
     ...display, drop:drop && {air:drop.bailed,started:drop.started}, character: picker.runner.id, profile, runStage, world:worldView?.sample(),
     people:people && {x:Array.from(people.x),z:Array.from(people.z),panic:Array.from(people.panic),visits:Array.from(people.visits)},
     traffic:lot?.traffic && {tick:lot.traffic.tick,stops:Array.from(lot.traffic.stops),travel:Array.from(lot.d.travel)}, doors:doors && Array.from(doors.travel),doorDirection:doors && Array.from(doors.direction),

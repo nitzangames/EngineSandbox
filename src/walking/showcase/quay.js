@@ -71,7 +71,8 @@ export function descend(d,w,side,forward,fast) {
   const progress=w.y/altitude;
   w.z=quaySpawn.z+19*progress;
   d.velocity+=(side*6.6-d.velocity)*.12;
-  w.x=Math.max(x-12,Math.min(x+12,w.x+d.velocity*STEP));
+  const limit=d.limit ?? 12;
+  w.x=Math.max(x-limit,Math.min(x+limit,w.x+d.velocity*STEP));
   w.yaw=Math.PI-.07*d.velocity;
   c.bank+=(side-c.bank)*.09;
   c.fill=Math.min(1,w.y/2.2);

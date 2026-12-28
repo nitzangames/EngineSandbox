@@ -1,3 +1,5 @@
+export {createRoute,startRoute,stepRoute} from './routes.js';
+import {routeView} from './routeView.js';
 import * as T from 'three';
 import { createParachute } from '../../art/parachute.js';
 import { yardX } from '../rivalYard.js';
@@ -7,10 +9,10 @@ import { guide } from './guide.js';
 import { decorate,practice } from './trails.js';
 
 export function buildStage(options){
-  const {scene,sky,floor,sun,renderer,drop,range,opacity,actor,ruins,entry,yard}=options;
+  const {scene,sky,floor,sun,renderer,drop,range,opacity,actor,ruins,entry,yard,route}=options;
   const trail=yard || !!ruins;
   const center=range?yardX:ruins?0:options.origin;
-  const spans=ruins?-ruins.tide.exit.back:range?0:54;
+  const spans=route?route.end:ruins?-ruins.tide.exit.back:range?0:54;
   const weather=atmosphere(scene,center,spans,ruins?0:-3.5,!drop && !ruins);
   floor.visible=false;sky.visible=false;
   if(!range && !trail)practice(scene,center,entry);
@@ -26,14 +28,15 @@ export function buildStage(options){
     if(o.isHemisphereLight){o.color.setHex(0xfff7f2);o.groundColor.setHex(0xffc8b2);o.intensity=1.22;}
     if(o.isDirectionalLight && o!==sun){o.color.setHex(0x86b4ff);o.intensity=1.02;}
   });
-  const draw=range?harbor(scene,range,opacity,!drop):trail?decorate(options):undefined;
+  const draw=route?routeView(options):range?harbor(scene,range,opacity,!drop):trail?decorate(options):undefined;
   const ui=guide(options);
   const wing=drop && createParachute(scene,actor.model);
   return {
     wing,
     get launch(){return ui.launch;},set launch(value){ui.launch=value;},
     update(w,carry,camera,dt,pad,touch){
-      const x=range?center:w.x,y=range?1:w.groundY,z=range?0:w.z;
+      const fixed=range && !route;
+      const x=fixed?center:w.x,y=fixed?1:w.groundY,z=fixed?0:w.z;
       sun.target.position.set(x,y,z);
       sun.position.set(x-22,y+31,z+14);
       weather(camera,dt);

@@ -48,3 +48,9 @@
   .showcase.equipped:not(.in-sky) #move-guide div{display:block}
   .showcase.equipped:not(.in-sky) #move-guide:has(button[hidden]){bottom:calc(var(--pad) + 196px)}
 }
+#route-stage{display:block;pointer-events:auto;cursor:pointer;color:#ffda70;background:#162e46;border:1px solid #ffffff29;border-radius:4px;font:700 13px Arial,sans-serif;margin:0 0 8px;padding:5px 8px;width:100%;min-width:174px}
+#move-guide:has(#route-stage) small{font-size:10px;letter-spacing:1px}
+@media(max-width:810px),(pointer:coarse){
+  #route-stage{min-width:0;margin-bottom:4px;font-size:11px;padding:4px}
+  #move-guide:has(#route-stage) small{display:none}
+}

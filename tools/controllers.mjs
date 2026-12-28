@@ -11,6 +11,7 @@ await mkdir(output, {recursive:true});
 const browser = await chromium.launch({channel:'chrome'});
 try {
   const page = await browser.newPage({viewport:{width:1366, height:820}});
+  await page.addInitScript(()=>Object.defineProperty(navigator,'getGamepads',{value:()=>[]}));
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('response', response => {
@@ -51,9 +52,9 @@ try {
         if(side===1)await page.keyboard.press('Space');
         else await page.keyboard.down('Space');
       }
-      await page.waitForFunction(()=>window.__walking.sample().vaultFromWall);
+      await page.waitForFunction(()=>{const w=window.__walking.sample();return w.vaultFromWall && w.vaultTime>.25;});
       await page.keyboard.up('Space');
-      await page.waitForFunction(y=>window.__walking.sample().groundY===y,yardHeight);
+      await page.waitForFunction(y=>Math.abs(window.__walking.sample().groundY-y)<.01,yardHeight);
       await page.keyboard.up('w');
       await page.screenshot({path:output+'/roof.jpg'});
       await page.keyboard.press('r');
@@ -67,7 +68,7 @@ try {
       await page.keyboard.down('Space');
       await page.waitForFunction(()=>!window.__walking.sample().drop.air);
       await page.keyboard.up('Space');
-      await page.waitForFunction(()=>document.querySelector('#moves option:nth-child(2)').textContent.includes('✓'));
+      await page.waitForFunction(()=>[...document.querySelectorAll('#moves option')].some(o=>o.textContent.includes('✓  Parachute glide')));
       await page.screenshot({path:output+'/touchdown.jpg'});
       await page.mouse.move(700,410);
       await page.mouse.down({button:'right'});
@@ -79,7 +80,7 @@ try {
       await page.waitForURL(url=>url.searchParams.get('line')==='slide');
       await page.waitForFunction(()=>window.__walking?.sample()?.drop && !window.__walking.sample().drop.air);
       assert.equal(await page.evaluate(()=>window.__walking.sample().character),start.character);
-      assert.match(await page.locator('#moves option').nth(1).innerText(),/✓/);
+      assert.match(await page.locator('#moves option').filter({hasText:'Parachute glide'}).innerText(),/✓/);
       await page.keyboard.down('Shift');
       await page.keyboard.down('w');
       await page.waitForFunction(()=>window.__walking.sample().z<10.52);

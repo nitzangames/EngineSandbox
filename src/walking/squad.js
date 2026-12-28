@@ -27,7 +27,10 @@ export function createSquad(player,kit,block,roam=false,arena){
   const start=actors.map(w=>({...w})),previous=actors.map(w=>({...w}));
   const roster={actors,health:new Uint8Array(count),damage:new Uint16Array(count)};
   kit.enemies=roster;
-  if(!arena)kit.cover=createCover(obstacles,coverDecks,block?.cover.length);
+  if(!arena || arena.cover){
+    kit.cover=createCover(obstacles,coverDecks,block?.cover.length);
+    if(arena?.cover)kit.cover.sequence=true;
+  }
   const guns=squadRoles.map(()=>{
     const k=createEquipment(false,true);
     k.sightOffset=.17;k.opponent=player;k.allies=roster;
@@ -399,7 +402,8 @@ function shoot(s,i,player){
   if(before===k.shots)return;
   s.shots++;s.fired[i]=1;
   if(k.damage){
-    const amount=role.slot===SHOTGUN ? Math.min(18,k.damage/shotDamage[SHOTGUN]*role.hit) : role.hit;
+    const hit=role.slot===SHOTGUN ? Math.min(18,k.damage/shotDamage[SHOTGUN]*role.hit) : role.hit;
+    const amount=Math.ceil(hit*(s.arena?.damageScale ?? 1));
     strike(s.playerHit,player,w,amount,s.shots);
     s.hp=Math.max(0,s.hp-amount);s.hurt=.32;
   }
@@ -441,6 +445,7 @@ export function stepSquad(s,player,kit,begin,away=false){
     if(s.entered && player.z<divider.z && player.z>divider.z-1)s.stockroom=true;
     if(s.stockroom && player.z<back.z-.65 && player.z>back.z-1.1)s.escaped=true;
   }
+  if(s.arena?.exitZ!==undefined && player.z<s.arena.exitZ && s.hp)s.escaped=true;
   if(!s.remaining || s.escaped){s.result=1;return;}
   sense(s,player,shot,away);
   coordinate(s);

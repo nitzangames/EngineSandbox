@@ -317,7 +317,7 @@ function lowerToLip(w, surfaces, parts) {
       continue;
     const side = p.w / 2 - Math.abs(w.x - p.x),
       end = Math.min(p.front - w.z, w.z - p.back);
-    if (Math.min(side, end) < -0.1 || Math.min(side, end) > 0.95 || Math.max(side, end) < 0.42) continue;
+    if (Math.min(side, end) < -0.1 || Math.min(side, end) > (p.lowerReach ?? .95) || Math.max(side, end) < 0.42) continue;
     const nx = side < end ? Math.sign(p.x - w.x) : 0,
       nz = side < end ? 0 : Math.sign((p.front + p.back) / 2 - w.z);
     const x = w.x - nx * Math.min(side, end),

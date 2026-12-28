@@ -1,17 +1,18 @@
 import {yardX} from '../rivalYard.js';
 import {moves,movement,moveLink,moveId} from './moves.js';
+import {routeHint,stagesMenu} from './routeGuide.js';
 import './style.css';
 
 function catalogTarget(catalog,id){
   return catalog.find(([name])=>moveId(name)===id)?.[0];
 }
 
-export function guide({entry,profile,kit,drop,match,ruins,params,retry}){
+export function guide({entry,profile,kit,drop,match,ruins,params,retry,route}){
   document.body.classList.add('showcase',profile);
   const movesMenu=document.createElement('select');
   movesMenu.id='moves';movesMenu.setAttribute('aria-label','Choose a move to practice');
   movesMenu.add(new Option('Practice a move',''));
-  if(profile==='adventure')movesMenu.add(new Option('Full course','course'));
+  movesMenu.add(new Option('Full course','course'));
   const firstMove=movesMenu.length;
   for(const [i,[label]] of moves[profile].entries())movesMenu.add(new Option(label,i+1));
   document.querySelector('#drill').after(movesMenu);
@@ -37,6 +38,7 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry}){
   refresh();
   let flash=0,earned='',lastSide=kit?.side,lastCover=-1;
   const moveIds=new Map(catalog.map(([key],i)=>[key,i]));
+  const learned=label=>!!(route.seen & route.bits.get(label));
   const record=label=>{
     const i=moveIds.get(label)??-1;
     if(i<0 || checked&(1<<i))return;
@@ -48,10 +50,15 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry}){
   const name={shooter:'Harbour Drop',cover:'Market Square',adventure:'Skyline Run',explorer:'Sunspire Ruins'}[profile];
   box.innerHTML='<small></small><strong></strong><div></div>';
   const [locationLabel,title,hint]=box.children;
+  const stage=route && stagesMenu(route,box);
   locationLabel.textContent=name;
   const replay=document.createElement('button');
   replay.textContent='Retry';
-  replay.onclick=()=>{retry();replay.blur();};
+  replay.onclick=()=>{
+    if(route?.finished)location.href=moveLink(location.href,profile,null);
+    else retry();
+    replay.blur();
+  };
   replay.hidden=true;box.append(replay);
   const launch=document.createElement('button');launch.id='sky-jump';
   launch.onclick=()=>{ui.launch=true;launch.blur();};
@@ -64,14 +71,20 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry}){
     const low=pad?'R3':tap?'Crouch':'C';
     const run=pad?'L3':tap?'Run':'Shift';
     document.body.classList.toggle('in-sky',air);
-    box.hidden=!!match?.result;
+    box.hidden=!!match?.result && (!route || match.result<0);
     launch.hidden=!air || drop.started;
     if(!launch.hidden)set(launch,(tap?'':jump+'   ·   ')+'Drop in');
-    const move=movement(w,kit,carry,drop,entry,ruins);
-    if(move!=='Parachute glide' || drop?.started)record(move);
-    if(lastCover>=0 && move==='Mantle')record('Climb out');
-    if(entry==='rival' && match?.live)record('Duel');
-    if(kit && lastSide!==kit.side && !kit.cover?.turn && move!=='Turn corner')record('Switch shoulder');
+    let move=movement(w,kit,carry,drop,entry,ruins,route);
+    if(route){
+      if(route.climbingOut)move='Climb out';
+      const added=route.seen & ~checked;
+      if(added)for(let i=0;i<catalog.length;i++)if(added & (1<<i))record(catalog[i][0]);
+    }else{
+      if(lastCover>=0 && move==='Mantle' && kit?.cover)move='Climb out';
+      if(move!=='Parachute glide' || drop?.started)record(move);
+      if(entry==='rival' && match?.live)record('Duel');
+      if(kit && lastSide!==kit.side && !kit.cover?.turn && move!=='Turn corner')record('Switch shoulder');
+    }
     lastCover=kit?.cover?.active;
     lastSide=kit?.side;
     flash=Math.max(0,flash-dt);
@@ -113,7 +126,16 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry}){
         if(target==='Shuffle')next=(pad?'Left stick':tap?'Stick':'A / D')+' to move along the wall';
       }
     }
-    replay.hidden=!touch || air || !lesson.classList.contains('retry');
+    if(route){
+      if(stage.selectedIndex!==route.index)stage.selectedIndex=route.index;
+      if(!air)next=routeHint(route,w,kit,match,move,pad,tap,learned) ?? next;
+      if(route.finished){
+        set(title,'Course complete');
+        set(locationLabel,name+'   ·   '+done+' / '+catalog.length+' moves');
+      }
+      replay.hidden=!route.finished;
+      set(replay,'Run again');
+    }else replay.hidden=!touch || air || !lesson.classList.contains('retry');
     box.classList.toggle('cue',lesson.classList.contains('release'));
     set(hint,next);
   }};

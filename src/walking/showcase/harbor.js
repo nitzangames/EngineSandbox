@@ -6,7 +6,7 @@ import {house,lighthouse} from './bay.js';
 const iron=0x23364a, ivory=0xffe6bd, gold=0xffb91b;
 const walls=[0xf99056,0x55afaf,0xf3b951,0xf6dfaa,0xe06b57,0x83b7d2,0xe99888];
 
-function obstacle(group,deck,i,cover) {
+export function obstacle(group,deck,i,cover,label) {
   const a=batch(group),{box,round}=a;
   const {x,w,front,back,frontY:h,finish}=deck,z=(front+back)/2,d=front-back;
   const cargo=finish==='cargo' || (cover && h>1.6);
@@ -44,14 +44,14 @@ function obstacle(group,deck,i,cover) {
   box(cargo?0x426475:0xda9552,x,h-.04,z,w,.08,d);
   for(let k=0;k<8;k++)box(cargo?0x2b4a5d:0xa36a35,x,h+.002,z+(k-3.5)*d/8,w-.16,.004,.016);
   for(const s of [-1,1])box(gold,x,h+.005,z+s*(d/2-.064),w-.08,.006,.115);
-  if(cargo){
-    const label=cover?'PORT  /  0'+(i+1):i===0?'↑  CLIMB':'QUAY  /  0'+(i+1);
-    sign(group,label,x,h*.6,front+.09,Math.min(2.6,w*.63),.45);
+  if(cargo || label){
+    label ??= cover?'PORT  /  0'+(i+1):i===0?'↑  CLIMB':'QUAY  /  0'+(i+1);
+    sign(group,label,x,h*.6,front+.11,Math.min(2.6,w*.78),.4);
   }
   return a.bake();
 }
 
-function structure(group,p,i,cover) {
+export function structure(group,p,i,cover) {
   const a=batch(group),{box,round}=a;
   const {x,y,z,w,h,d,kind}=p;
   if(kind==='rail'){
@@ -172,7 +172,7 @@ export function harbor(scene,arena,opacity,cover) {
   const groups=arena.solids.map((_,i)=>{
     const g=new T.Group();
     scene.add(g);
-    if(i<arena.decks.length)obstacle(g,arena.decks[i],i,cover);
+    if(i<arena.decks.length)obstacle(g,arena.decks[i],i,cover,arena.cover?['01  /  COVER','02  /  TURN','03  /  OVER'][i]:null);
     else {
       const p=arena.parts[i-arena.decks.length];
       const mat=structure(g,p,i,cover);
