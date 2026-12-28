@@ -269,7 +269,10 @@ body:has(#bindings:not([hidden])) #world-map,.split #world-map {display:none}
 :is(#climb-layout,#passage-stage) select { font:inherit; color:white; padding:5px; background:#2c4a70;
   border:1px solid #a0c7ea60; border-radius:5px; cursor:pointer }
 @media(max-width:810px) {
-  :is(#climb-layout,#passage-stage) { top:calc(var(--pad) + 50px); font-size:11px; padding:3px 4px 3px 8px }
+  /* The studio header wraps to two rows here. Leave room for both selectors. */
+  :is(#climb-layout,#passage-stage) { top:calc(var(--pad) + 80px); max-width:60vw; white-space:nowrap;
+    font-size:11px; padding:3px 4px 3px 8px }
+  :is(#climb-layout,#passage-stage) select { min-width:0 }
 }
 @media(max-width:600px) {
   body:has(#climb-layout,#passage-stage) .heading nav a { display:none }
@@ -279,5 +282,5 @@ body:has(#bindings:not([hidden])) #world-map,.split #world-map {display:none}
 
 #yard-time.ruins-clock { left:var(--pad); right:auto; font-variant-numeric:tabular-nums }
 @media(max-width:810px) {
-  #yard-time.ruins-clock { top:calc(var(--pad) + 50px); max-width:39vw; line-height:1.2 }
+  #yard-time.ruins-clock { top:calc(var(--pad) + 80px); max-width:calc(40vw - 2 * var(--pad) - 8px); line-height:1.2 }
 }

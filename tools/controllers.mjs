@@ -39,6 +39,16 @@ try {
     }, {x:start.x,z:start.z});
     await page.keyboard.up('w');
     await page.screenshot({path:output+'/'+profile+'.jpg'});
+    if (profile === 'explorer') {
+      await page.setViewportSize({width:390,height:844});
+      const header = await page.locator('.heading').boundingBox();
+      const clock = await page.locator('#yard-time').boundingBox();
+      const stage = await page.locator('#passage-stage').boundingBox();
+      assert.ok(header.y + header.height <= Math.min(clock.y,stage.y));
+      assert.ok(clock.x + clock.width <= stage.x);
+      await page.screenshot({path:output+'/mobile-ruins.jpg'});
+      await page.setViewportSize({width:1366,height:820});
+    }
     await page.locator('#controllers').click();
     await picker.waitFor();
     console.log('PASS',profile,start.character,'move and return');
