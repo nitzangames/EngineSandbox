@@ -78,10 +78,15 @@ async function start() {
   const grid = createStudioGrid();
   const params = new URLSearchParams(location.search);
   const requestedProfile=params.get('profile');
-  const entry = params.get('start') ?? (requestedProfile==='cover' ? 'cover' : null);
+  // Older shared Adventure links opened on the roof. Keep explicit
+  // practice starts and the standalone yard time trial on that deck.
+  const rooftopLink=params.get('start')==='playground' && params.has('play') &&
+    !params.has('move') && !params.has('line') && !params.has('trial');
+  const entry = rooftopLink ? 'canyon' : params.get('start') ?? (requestedProfile==='cover' ? 'cover' : null);
+  const yard = entry === 'canyon' || entry === 'playground';
   const drop=entry==='drop' ? createDrop(params.get('line')) : null;
-  const featured=!!drop || (params.has('play') && ['ruins','squad','playground','cover','rival','footwork','roll','rebound',
-    'armed-drop','ladder','high-wall','heights','wall','corner','walls','hang','lower','ledges','precision','ascent','shoulder'].includes(entry));
+  const featured=!!drop || (params.has('play') && (yard || ['ruins','squad','cover','rival','footwork','roll','rebound',
+    'armed-drop','ladder','high-wall','heights','wall','corner','walls','hang','lower','ledges','precision','ascent','shoulder'].includes(entry)));
   const showcase=featured ? await import('./showcase/index.js') : null;
   const coverPractice=entry==='cover';
   const range = drop ? quay : coverPractice ? coverArena : entry==='rival' || entry==='squad' ? duelArena : undefined;
@@ -233,7 +238,6 @@ async function start() {
   const ascent = entry === 'ascent' || entry === 'ledges';
   const corner = entry === 'corner';
   if (ascent || corner) { elevation = .26; distance = 5.3; }
-  const yard = entry === 'canyon' || entry === 'playground';
   if (yard) { elevation = featured?.22:.28; distance = 5.45; scene.fog.density = .025; }
   if (passages) { elevation=.16; distance=5.25; scene.fog.density=.031; }
   if (ruins) {
@@ -286,7 +290,7 @@ async function start() {
     const lip = ascentLedges[0];
     hangAt(state, surfaces.indexOf(lip), lip.x, lip.front, 0, -1, lip.frontY);
   }
-  if(featured && yard){
+  if(featured && entry==='playground'){
     const lane=params.get('line');
     state.x+=lane==='beam' || lane==='swing' ? -6 : lane==='slide' || lane==='jumps' ? 6 : 0;
     state.z=lane==='swing' || lane==='jumps' ? -31.58 : lane==='kong' ? -30.15 : lane==='lazy' ? -38 : -20.91;
@@ -353,7 +357,7 @@ async function start() {
   if(rollover)state.x=rolloverCars[0].x;
   state.cameraSprint = 1;
   state.forwardMantle = 1;
-  const stageView=featured ? showcase.buildStage({scene,sky,floor,sun,renderer,grid,entry,range,actor,drop,
+  const stageView=featured ? showcase.buildStage({scene,sky,floor,sun,renderer,grid,entry,yard,range,actor,drop,
     profile,match,kit,ruins,passageArt,origin:state.x,retry:()=>{reset=true;},opacity:duelCamera?.opacity,params}) : null;
   const spawn = { ...state }, spawnAngle = steeringYaw;
   const trial=ruins && (await import('./ruinsClock.js')).ruinsClock(scene,ruins,spawn,ghost,tops);

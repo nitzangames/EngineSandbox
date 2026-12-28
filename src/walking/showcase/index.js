@@ -7,8 +7,8 @@ import { guide } from './guide.js';
 import { decorate,practice } from './trails.js';
 
 export function buildStage(options){
-  const {scene,sky,floor,sun,renderer,drop,range,opacity,actor,ruins,entry}=options;
-  const trail=entry==='playground' || !!ruins;
+  const {scene,sky,floor,sun,renderer,drop,range,opacity,actor,ruins,entry,yard}=options;
+  const trail=yard || !!ruins;
   const center=range?yardX:ruins?0:options.origin;
   const spans=ruins?-ruins.tide.exit.back:range?0:54;
   const weather=atmosphere(scene,center,spans,ruins?0:-3.5,!drop && !ruins);

@@ -92,13 +92,13 @@ export function movement(w,k,carry,drop,entry,ruins) {
 export const moveId=name=>name.toLowerCase().replaceAll(' ','-');
 
 export function moveLink(href,profile,index) {
-  const [,start,line]=moves[profile][index];
+  const [label,start,line]=index===null ? [null,'canyon'] : moves[profile][index];
   const url=new URL(href),ch=url.searchParams.get('character');
   url.search='';
   const p=url.searchParams;
   p.set('start',start);p.set('play','1');
   if(ch)p.set('character',ch);
-  p.set('move',moveId(moves[profile][index][0]));
+  if(label)p.set('move',moveId(label));
   if(line==='stairs')p.set('climb','stairs');
   else if(line==='window')p.set('window','1');
   else if(line)p.set(start==='ruins'?'stage':'line',line);

@@ -10,7 +10,7 @@ Engine Sandbox is a third-person character controller playground built with Java
 
 | Controller | Where you start | First move |
 | --- | --- | --- |
-| [Adventure](https://nitzan.games/engine-sandbox/walking?start=playground&play=1&character=hana) | Skyline Run | Sprint down the middle lane with **Shift + W**. Tap **Space** at the stripe to vault the rail. |
+| [Adventure](https://nitzan.games/engine-sandbox/walking?start=canyon&play=1&character=hana) | Skyline Run | Hold **W**, tap **Space** on wall 1, then hold **Space** on wall 2 through the climb onto the roof. |
 | [Shooter](https://nitzan.games/engine-sandbox/walking?start=drop&character=bram) | Harbour Drop | Press **Space** to drop. Steer with **A / D** toward the containers on the left, the rails in the middle or the shutter on the right. |
 | [Explorer](https://nitzan.games/engine-sandbox/walking?start=ruins&play=1) | Sunspire Ruins | Hold **W** to squeeze through the Sun gate. Follow the gold arrows to the first ledge. |
 | [Cover](https://nitzan.games/engine-sandbox/walking?start=squad&play=1&character=mira) | Market Square | Tap **E** to take cover, hold the right mouse button to peek and left-click to fire. |

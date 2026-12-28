@@ -11,11 +11,13 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry}){
   const movesMenu=document.createElement('select');
   movesMenu.id='moves';movesMenu.setAttribute('aria-label','Choose a move to practice');
   movesMenu.add(new Option('Practice a move',''));
+  if(profile==='adventure')movesMenu.add(new Option('Full course','course'));
+  const firstMove=movesMenu.length;
   for(const [i,[label]] of moves[profile].entries())movesMenu.add(new Option(label,i+1));
   document.querySelector('#drill').after(movesMenu);
   movesMenu.onchange=()=>{
     if(!movesMenu.value)return;
-    location.href=moveLink(location.href,profile,movesMenu.selectedIndex-1);
+    location.href=moveLink(location.href,profile,movesMenu.value==='course'?null:movesMenu.selectedIndex-firstMove);
   };
   const target=catalogTarget(moves[profile],params.get('move'));
   const storageKey='studio.moves.'+profile;
@@ -26,7 +28,7 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry}){
     for(let i=0;i<catalog.length;i++){
       const complete=(checked>>i)&1;
       done+=complete;
-      movesMenu.options[i+1].textContent=(complete?'✓  ':'')+catalog[i][0];
+      movesMenu.options[firstMove+i].textContent=(complete?'✓  ':'')+catalog[i][0];
     }
     movesMenu.options[0].textContent='Moves  '+done+' / '+catalog.length;
     movesMenu.selectedIndex=0;
@@ -111,7 +113,7 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry}){
         if(target==='Shuffle')next=(pad?'Left stick':tap?'Stick':'A / D')+' to move along the wall';
       }
     }
-    replay.hidden=!tap || air || !lesson.classList.contains('retry');
+    replay.hidden=!touch || air || !lesson.classList.contains('retry');
     box.classList.toggle('cue',lesson.classList.contains('release'));
     set(hint,next);
   }};
