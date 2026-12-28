@@ -20,6 +20,8 @@ h1::before { content:"";display:inline-block; width:4px; height:15px; transform:
 .heading option { background:var(--ink) }
 .heading a { color:var(--gold); font-size:13px; text-decoration:none }
 @media(max-width:980px) { #free-roam {display:none} }
+#controllers { color:inherit; font:inherit; white-space:nowrap }
+#controllers:hover { color:var(--gold) }
 .heading a:hover { text-decoration:underline }
 button { min-height:34px; padding:6px 14px; color:#e6f1ff; border:none; font:inherit; cursor:pointer; border-radius:6px; background:none;
   transition:color .14s,background .14s; touch-action:manipulation; white-space:nowrap }
@@ -270,7 +272,7 @@ body:has(#bindings:not([hidden])) #world-map,.split #world-map {display:none}
   :is(#climb-layout,#passage-stage) { top:calc(var(--pad) + 50px); font-size:11px; padding:3px 4px 3px 8px }
 }
 @media(max-width:600px) {
-  body:has(#climb-layout,#passage-stage) .heading a { display:none }
+  body:has(#climb-layout,#passage-stage) .heading nav a { display:none }
   body:has(#climb-layout,#passage-stage) .heading select { width:116px }
   body:has(#climb-layout,#passage-stage) #lesson { bottom:calc(106px + env(safe-area-inset-bottom)) }
 }

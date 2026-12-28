@@ -1,6 +1,6 @@
 # Breakwater verification, 11 December 2026
 
-The [run guide](../README.md#breakwater-rooftop-run) has the controls, test commands and entry points. The [parkour skill](../.agents/skills/parkour-character-controller/SKILL.md) maps those checks to the controller. The local video is an uninterrupted game canvas capture at 1360 × 820 and 30 fps. Its timer, instructions and controls live in the browser overlay, so use the screenshots to inspect those.
+The [run guide](../GUIDE.md#breakwater-rooftop-run) has the controls, test commands and entry points. The [parkour skill](../.agents/skills/parkour-character-controller/SKILL.md) maps those checks to the controller. The local video is an uninterrupted game canvas capture at 1360 × 820 and 30 fps. Its timer, instructions and controls live in the browser overlay, so use the screenshots to inspect those.
 
 ## Evidence
 

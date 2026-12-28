@@ -80,7 +80,8 @@ async function start() {
   const entry = params.get('start') ?? (requestedProfile==='cover' ? 'cover' : null);
   const coverPractice=entry==='cover';
   const range = coverPractice ? coverArena : entry==='rival' || entry==='squad' ? duelArena : undefined;
-  if (entry === 'walls') document.querySelector('.heading a[href="/parkour/"]').href = '/parkour/?walls=1&seed=1';
+  if (/\/walking\/?$/.test(location.pathname)) document.getElementById('controllers').textContent = '← Controllers';
+  if (entry === 'walls') document.getElementById('rooftops').search = '?walls=1&seed=1';
   const picker = installRunnerPicker(params);
   const trampolines = entry === 'trampolines';
   const climbing=entry==='climbing' ? climbingWall({layout:params.get('wall')}) : undefined;

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-coaster/
+dist-site/
 artifacts/
 .DS_Store
 .world-check/

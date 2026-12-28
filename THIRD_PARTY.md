@@ -76,3 +76,7 @@ Earlier builds used tevy’s [Casual Walker v1](https://tevy.dev/models/casual-w
 ## Distribution
 
 Include [software notices](public/THIRD-PARTY-NOTICES.txt) with the playable build. They cover Three.js and the bundled mesh decoder, triangulator and Vite helpers. The separate coaster review build also uses the world-taste hook. Keep the individual licenses listed above with their reference files when distributing source.
+
+## Controller picker
+
+The previews are screenshots of Engine Sandbox. The game thumbnails come from the nitzan.games catalog. The picker uses the Latin 800 weight of [Barlow](https://github.com/jpt/barlow), bundled from the nitzan.games site under the [SIL Open Font License 1.1](public/Barlow-LICENSE.txt).

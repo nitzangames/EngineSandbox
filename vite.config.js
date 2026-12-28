@@ -7,5 +7,5 @@ export default defineConfig(({mode}) => ({
   server: { watch: { ignored: ['**/artifacts/walking/movements/**'] } },
   build: mode === 'coaster'
     ? { outDir: 'dist-coaster', rollupOptions: { input: 'coaster/index.html' } }
-    : { rollupOptions: { input: { sandbox: 'index.html', walking: 'walking/index.html', parkour: 'parkour/index.html', crowd: 'crowd/index.html' } } },
+    : { rollupOptions: { input: { controllers: 'engine-sandbox/index.html', sandbox: 'index.html', walking: 'walking/index.html', parkour: 'parkour/index.html', crowd: 'crowd/index.html' } } },
 }));
