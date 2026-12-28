@@ -2,7 +2,7 @@
 
 [Play online](https://nitzan.games/engine-sandbox) · [Project overview](README.md)
 
-Practice third-person movement in a Three.js playground. Pick one of 45 characters, vault a rail, run a rooftop course, or head into Free roam to drive and fly. All 45 playable characters share a rig built here. The practice dummy has a separate skeleton. Both use the same procedural motion and movement rules.
+Practice third-person movement in a Three.js playground. Pick one of 45 characters and a controller to practice traversal, aerial drops, weapon handling and cover. All 45 playable characters share a rig built here. The practice dummy has a separate skeleton. Both use the same procedural motion and movement rules.
 
 [![Banana Joe, Frank, Sundae, Prickles and Kernel in Walking Studio](docs/images/mascot-preview.jpg)](docs/images/mascot-roster.jpg)
 
@@ -87,6 +87,17 @@ Free roam and the flight drills use a gradual haze from 120 m to 2.6 km. The who
 Run `node tools/view-distance.mjs` with the server running to measure a helicopter flight from the airfield to the city at 60 m altitude. It saves screenshots and frame statistics in `artifacts/view-distance/`. Pass a different output folder as the first argument to compare builds. Set `DPR=1` for a 1728 × 1000 render target or leave the default at twice that resolution on each axis. Compare runs with the same drawing buffer width.
 
 For a separate visibility check, run `node tools/view-distance.mjs --range`. The helicopter backs away from the city to about 1.54 km and stops for three screenshots. The check fails if any district geometry drops out.
+
+## Play the four courses
+
+Open the [local picker](http://127.0.0.1:5190/engine-sandbox/). The bottom corner shows the move the runner is performing and a cue for the next input. Use **Moves** to select a particular action or check what you have tried in this tab. Each choice keeps your character and puts you near a usable obstacle. Try **½ speed** to see how a runner plants a hand or prepares to land.
+
+- [Skyline Run](http://127.0.0.1:5190/walking/?start=playground&play=1&character=hana) starts on the roof. Take the central lane for speed, Kong and lazy vaults in sequence. Use **Shift + W** and tap **Space** at each stripe. Take the left lane for the beam and swings or the right lane for the slide and running jumps.
+- [Harbour Drop](http://127.0.0.1:5190/walking/?start=drop&character=bram) starts under an open canopy. Tap **Space** to glide or hold it to dive. Steer with **A / D** or the left stick. A straight drop lines up with the central vault. On the left, climb the container and jump across to the next one. On the right, sprint and tap **C** just before the shutter. Aim with the right mouse button, fire with the left and reload with **R**. Three rivals start fighting when you touch down. The ground starts in **Moves** let you skip the descent. Press **Backspace** to try again.
+- [Sunspire Ruins](http://127.0.0.1:5190/walking/?start=ruins&play=1) begins with a narrow passage. Follow the gold arrows or use **Start at** to go to a checkpoint. A full downward stick motion drops you from a ledge. Use **Space** to climb up. Try [Waterwheel](http://127.0.0.1:5190/walking/?start=ruins&stage=wheel&play=1) to catch a moving grip.
+- [Market Square](http://127.0.0.1:5190/walking/?start=squad&play=1&character=mira) starts beside a crate with three rivals ahead. Tap **E** to tuck in, hold aim to peek or fire from cover with aim released. Select **Cover dash** in Moves for a target range where you can tap **E**, wait for the mint marker and hold **E** to dash. Pick **Duel** for a single opponent.
+
+The [Walking Studio](http://127.0.0.1:5190/) drill menu also includes the standalone practice floor, Free roam, car and flight tests.
 
 ## Movement profiles
 

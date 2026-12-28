@@ -7,6 +7,12 @@ description: Build and extend EngineSandbox's third-person practice sandbox, or 
 
 Use the running reference scene to judge a system before transferring it to another project. The project root is three directories above this skill. Preserve the destination game's scale, controls and art direction when adapting modules.
 
+## Controller courses
+
+Open `/engine-sandbox/` for the four public profiles. Use `/walking/?start=drop` to see the airborne approach or add `&line=climb`, `&line=gap`, `&line=slide` or `&line=vault` for a repeatable ground start. The other courses opt into the presentation with `&play=1`. Keep Walking Studio drills usable independently.
+
+When adding a move, give it a reachable spawn and an input cue in `src/walking/showcase/`. Derive completion from the active controller state. Check the menu link, the approach, the motion and the landing. Use `tests/showcase.test.js` to exercise the fixed-step recipe and `npm run test:controllers` for picker navigation, live input and the rendered HUD. Keep harbour obstacles in `quay.js` so line of sight, pathfinding, collision and visual dimensions agree.
+
 ## Runtime ownership
 
 - `index.html` opens Walking Studio. The `/walking/` entry is an alias. `src/walking/main.js` stages input, advances fixed steps and renders interpolated state. The rooftop course under `src/parkour/` reuses the player controller.

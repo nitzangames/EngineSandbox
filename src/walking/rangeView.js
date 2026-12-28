@@ -132,11 +132,11 @@ function target(root,art) {
   return {base,body,rim,ping};
 }
 
-export function createRangeView(scene,grid,k,surfaces) {
+export function createRangeView(scene,grid,k,surfaces,makeWeapon=buildWeapon) {
   const root=new T.Group();
   scene.add(root);
   if(k.lab) buildLab(root,grid);
-  const items=weapons.map(r=>buildWeapon(r.id));
+  const items=weapons.map(r=>makeWeapon(r.id));
   const icons=items.map(portrait);
   const stands=k.lab ? rack(root,items) : null;
   const art=k.targets.length && targetArt();

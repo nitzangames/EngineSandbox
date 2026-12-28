@@ -58,9 +58,9 @@ export const patrolX=[yardX+.75,yardX+6.6,yardX+7.6,yardX-1.6,yardX-2.5];
 export const patrolZ=[-6.5,-8.7,-4,-3.1,-7.5];
 
 const pad=RADIUS+.025;
-function clear(x,z,tx,tz,fromY,toY) {
+function clear(x,z,tx,tz,fromY,toY,decks,obstacles) {
   const dx=tx-x,dz=tz-z;
-  for(const s of duelDecks) {
+  for(const s of decks) {
     const a=s.w/2+pad,near=s.front+pad,far=s.back-pad;
     // We can run off the current deck or climb the destination deck.
     const start=Math.abs(x-s.x)<=a && z>=far && z<=near;
@@ -69,7 +69,7 @@ function clear(x,z,tx,tz,fromY,toY) {
     if(start && (Math.abs(x-s.x)>a-.04 && (x-s.x)*dx>=0 || z>near-.04 && dz>=0 || z<far+.04 && dz<=0))continue;
     if(rayBox(x,0,z,dx,0,dz,s.x,0,(s.front+s.back)/2,2*a,1,near-far)<1) return false;
   }
-  for(const p of barriers) {
+  for(const p of obstacles) {
     // Use the vault only for a valid approach to the usable span.
     if(p.kind==='rail' && Math.abs(dz)>.75*Math.abs(dx) && (p.z-z)*(p.z-tz)<0 &&
       Math.abs(x+dx*(p.z-z)/dz-p.x)<p.w/2-.76)continue;
@@ -82,7 +82,9 @@ function clear(x,z,tx,tz,fromY,toY) {
 
 // Precompute shortest paths between visible obstacle corners. Only the
 // two endpoints move during play. No grid search or allocation per tick.
-export function createRoutePlanner() {
+export function createRoutePlanner(arena=duelArena) {
+  const {decks:duelDecks,obstacles:barriers}=arena;
+  const direct=(x,z,tx,tz,y,ty)=>clear(x,z,tx,tz,y,ty,duelDecks,barriers);
   const n=(barriers.length+duelDecks.length)*4;
   const x=new Float64Array(n),z=new Float64Array(n),dist=new Float64Array(n*n);
   const entry=new Float64Array(n),exit=new Float64Array(n);
@@ -96,17 +98,17 @@ export function createRoutePlanner() {
   for(const p of barriers) corners(p.x,p.z,p.w,p.d);
   for(const s of duelDecks) corners(s.x,(s.front+s.back)/2,s.w,s.front-s.back);
   for(let i=0;i<n;i++)for(let j=0;j<n;j++)
-    dist[i*n+j]=clear(x[i],z[i],x[j],z[j],0,0)?Math.hypot(x[i]-x[j],z[i]-z[j]):Infinity;
+    dist[i*n+j]=direct(x[i],z[i],x[j],z[j],0,0)?Math.hypot(x[i]-x[j],z[i]-z[j]):Infinity;
   for(let k=0;k<n;k++)for(let i=0;i<n;i++)for(let j=0;j<n;j++)
     dist[i*n+j]=Math.min(dist[i*n+j],dist[i*n+k]+dist[k*n+j]);
   const waypoint={x:0,z:0};
   return (px,pz,py,tx,tz,ty)=>{
     waypoint.x=tx;waypoint.z=tz;
-    if(clear(px,pz,tx,tz,py,ty))return waypoint;
+    if(direct(px,pz,tx,tz,py,ty))return waypoint;
     for(let i=0;i<n;i++){
       const d=Math.hypot(x[i]-px,z[i]-pz);
-      entry[i]=d>.35 && clear(px,pz,x[i],z[i],py,0) ? d : Infinity;
-      exit[i]=clear(x[i],z[i],tx,tz,0,ty)?Math.hypot(x[i]-tx,z[i]-tz):Infinity;
+      entry[i]=d>.35 && direct(px,pz,x[i],z[i],py,0) ? d : Infinity;
+      exit[i]=direct(x[i],z[i],tx,tz,0,ty)?Math.hypot(x[i]-tx,z[i]-tz):Infinity;
     }
     let best=Infinity;
     for(let i=0;i<n;i++)if(entry[i]<best)for(let j=0;j<n;j++){

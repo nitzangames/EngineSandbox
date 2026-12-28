@@ -16,18 +16,18 @@ import { squadRoles, initialSquad, squadColumns, PATROL, SIGNAL, ADVANCE, FLANK,
 export { squadRoles } from './squadData.js';
 
 const count=squadRoles.length;
-export function createSquad(player,kit,block,roam=false){
-  const space=block??yardSpace;
-  const patrolX=block?[0,4.35,-.5,0,-4.45,0]:yardPatrolX;
-  const patrolZ=block?[-9,-10,-16,-27,-19,-22]:yardPatrolZ;
+export function createSquad(player,kit,block,roam=false,arena){
+  const space=block??arena??yardSpace;
+  const patrolX=block?[0,4.35,-.5,0,-4.45,0]:arena?.patrolX??yardPatrolX;
+  const patrolZ=block?[-9,-10,-16,-27,-19,-22]:arena?.patrolZ??yardPatrolZ;
   const actors=squadRoles.map((r,i)=>Object.assign(createWalker(0),
-    block?{x:[0,4.35,0][i],z:[-10.4,-17.6,-27][i],forwardMantle:1}:{x:yardX+r.x,z:r.z}));
-  const obstacles=block?[...block.cover,...block.solids.filter(p=>p.kind==='wall' && p.y<.4)]:barriers;
+    block?{x:[0,4.35,0][i],z:[-10.4,-17.6,-27][i],forwardMantle:1}:{x:yardX+(arena?.spawns[i][0]??r.x),z:arena?.spawns[i][1]??r.z}));
+  const obstacles=block?[...block.cover,...block.solids.filter(p=>p.kind==='wall' && p.y<.4)]:arena?.obstacles.filter(p=>!p.y)??barriers;
   const coverDecks=block?[]:space.surfaces;
   const start=actors.map(w=>({...w})),previous=actors.map(w=>({...w}));
   const roster={actors,health:new Uint8Array(count),damage:new Uint16Array(count)};
   kit.enemies=roster;
-  kit.cover=createCover(obstacles,coverDecks,block?.cover.length);
+  if(!arena)kit.cover=createCover(obstacles,coverDecks,block?.cover.length);
   const guns=squadRoles.map(()=>{
     const k=createEquipment(false,true);
     k.sightOffset=.17;k.opponent=player;k.allies=roster;
@@ -38,7 +38,7 @@ export function createSquad(player,kit,block,roam=false){
   const buffers=Object.values(columns);
   const s={...initialSquad,...columns,...roster,start,previous,guns,playerHit:createImpact(),
     impacts:squadRoles.map(()=>createImpact()),inputs:squadRoles.map(()=>equipmentInput()),
-    space,block,roam,patrolX,patrolZ,plan:block?createBlockRoutes(block):createRoutePlanner()};
+    space,block,arena,roam,patrolX,patrolZ,plan:block?createBlockRoutes(block):createRoutePlanner(arena)};
   function reset(){
     Object.assign(s,initialSquad);
     for(const a of buffers)a.fill(0);
@@ -103,8 +103,8 @@ function free(s,x,z){
     for(const p of s.space.parts)if(p.y<1.88 && insidePart(p,x,z,.43))return false;
     return Math.abs(x)<24 && z<3 && z> -31;
   }
-  if(Math.abs(x-yardX)>11.42 || Math.abs(z)>14.66)return false;
-  for(const b of barriers)if(Math.abs(x-b.x)<b.w/2+.43 && Math.abs(z-b.z)<b.d/2+.43)return false;
+  if(Math.abs(x-yardX)>(s.arena?15.25:11.42) || Math.abs(z)>(s.arena?18:14.66))return false;
+  for(const b of s.arena?.obstacles??barriers)if(Math.abs(x-b.x)<b.w/2+.43 && Math.abs(z-b.z)<b.d/2+.43)return false;
   for(const p of s.space.surfaces)if(Math.abs(x-p.x)<p.w/2+.43 && z>p.back-.43 && z<p.front+.43)return false;
   return true;
 }

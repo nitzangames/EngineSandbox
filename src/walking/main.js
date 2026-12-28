@@ -58,6 +58,7 @@ import { practiceSky } from './sky.js';
 import { createDoors, stepDoors, nearbyDoor, resetDoors, studioShops, shopAt, shopParts } from '../shops.js';
 import { createDoorAction, stepDoorAction, useDoor } from './doorInteraction.js';
 
+import { quay, quaySpawn, createDrop, resetDrop, descend } from './showcase/quay.js';
 const canvas = document.querySelector('#studio');
 const coarse = matchMedia('(pointer: coarse)');
 const status = document.querySelector('#status');
@@ -78,8 +79,12 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const requestedProfile=params.get('profile');
   const entry = params.get('start') ?? (requestedProfile==='cover' ? 'cover' : null);
+  const drop=entry==='drop' ? createDrop(params.get('line')) : null;
+  const featured=!!drop || (params.has('play') && ['ruins','squad','playground','cover','rival','footwork','roll','rebound',
+    'armed-drop','ladder','high-wall','heights','wall','corner','walls','hang','lower','ledges','precision','ascent','shoulder'].includes(entry));
+  const showcase=featured ? await import('./showcase/index.js') : null;
   const coverPractice=entry==='cover';
-  const range = coverPractice ? coverArena : entry==='rival' || entry==='squad' ? duelArena : undefined;
+  const range = drop ? quay : coverPractice ? coverArena : entry==='rival' || entry==='squad' ? duelArena : undefined;
   if (/\/walking\/?$/.test(location.pathname)) document.getElementById('controllers').textContent = '← Controllers';
   if (entry === 'walls') document.getElementById('rooftops').search = '?walls=1&seed=1';
   const picker = installRunnerPicker(params);
@@ -90,9 +95,9 @@ async function start() {
   const racing=!!ruins && params.get('trial')==='1' && !params.has('replay');
   const passages=entry==='passages' ? passageCourse() : ruins?.path;
   const stage=passages && (passages.stages.find(s=>s.id===params.get('stage')) ?? passages.slot);
-  const passageArt=ruins ? (await import('./ruinsView.js')).ruinsView(scene,grid,ruins) :
+  const passageArt=ruins ? (await import('./ruinsView.js')).ruinsView(scene,grid,ruins,featured) :
     passages && passageView(scene,grid,passages,stage);
-  const profile = coverPractice ? 'cover' :
+  const profile = drop ? 'shooter' : coverPractice ? 'cover' :
     passages || climbing || (!trampolines && requestedProfile==='explorer') ? 'explorer' :
     adventureDrill(entry) || (!trampolines && requestedProfile==='adventure') ? 'adventure' :
     range ? 'cover' : 'shooter';
@@ -137,7 +142,7 @@ async function start() {
   const driving = () => (!!lot && lot.target >= 0) || (!!flight && (flight.pilot>=0 || flight.transfer.index>=0));
   const momentum = entry === 'momentum';
   let runStage = READY;
-  const team = entry === 'squad' || entry==='market' || roam;
+  const team = !!drop || entry === 'squad' || entry==='market' || roam;
   const arena = team || !!range;
   const beamFinish = range===duelArena && params.get('elimination') === 'beam';
   const surfaces = passages ? passages.surfaces : climbing ? climbing.surfaces : block ? block.surfaces : flight ? [] : doors ? [] : lot ? lot.surfaces : range ? [...range.decks] : [...studioGround,...practiceSurfaces];
@@ -160,7 +165,8 @@ async function start() {
   sun.shadow.bias = -0.00012;
   scene.add(sun, sun.target);
   const opponents=team?squadRoles.length:entry==='rival'?1:0;
-  const cast=await loadWalkerCast(1+opponents+(populated?pedestrianCount:0)+Number(racing), { runner: picker.runner, mannequinNPCs: !racing });
+  const outfits=featured && opponents ? ['dax','vega','ren','cleo'].filter(id=>id!==picker.runner.id).slice(0,opponents) : null;
+  const cast=await loadWalkerCast(1+opponents+(populated?pedestrianCount:0)+Number(racing), { runner: picker.runner, mannequinNPCs: !racing, outfits });
   const actor=cast[0],rivals=cast.slice(1,1+opponents);
   const ghost=racing ? cast[1] : undefined;
   const flightView=flight && flightArt.createFlightView(scene,actor.model,flight);
@@ -185,14 +191,14 @@ async function start() {
     sun.shadow.camera.updateProjectionMatrix();
   }
   if(range){
-    buildArena(scene,grid,duelCamera.opacity,range);
+    if(!featured)buildArena(scene,grid,duelCamera.opacity,range);
     scene.fog.density=.019;
     Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,far:48});
     sun.shadow.camera.updateProjectionMatrix();
   }
   scene.add(actor.model);
 
-  const camera = new THREE.PerspectiveCamera(33, 1, 0.05, flight?4500:160);
+  const camera = new THREE.PerspectiveCamera(33, 1, 0.05, flight?4500:featured?600:160);
   const focus = new THREE.Vector3(), eye = new THREE.Vector3();
   const follow = createFollow();
   const lab = entry === 'equipment';
@@ -210,10 +216,11 @@ async function start() {
   if(passages) shoeSurfaces.passages=surfaces.passages;
   if(surfaces.explorer) shoeSurfaces.explorer=surfaces.explorer;
   if(block)Object.assign(shoeSurfaces,{faces:block.surfaces.faces});
-  const gearView=kit && createRangeView(scene,grid,kit,surfaces);
+  const gearView=kit && createRangeView(scene,grid,kit,surfaces,featured ? (await import('./rangeProps.js')).buildWeapon : undefined);
   const carried=kit && createCarry();
   const lesson = document.getElementById('lesson');
-  const drill = installDrills(entry);
+  const selectedDrill = installDrills(entry);
+  const drill = drop ? quaySpawn : selectedDrill;
   lesson.hidden = !drill;
   const sideEntry = entry === 'platform' || entry === 'step';
   let steeringYaw = sideEntry ? -Math.PI / 2 : entry === 'ramp' ? Math.PI : 0;
@@ -227,7 +234,7 @@ async function start() {
   const corner = entry === 'corner';
   if (ascent || corner) { elevation = .26; distance = 5.3; }
   const yard = entry === 'canyon' || entry === 'playground';
-  if (yard) { elevation = .28; distance = 5.45; scene.fog.density = .025; }
+  if (yard) { elevation = featured?.22:.28; distance = 5.45; scene.fog.density = .025; }
   if (passages) { elevation=.16; distance=5.25; scene.fog.density=.031; }
   if (ruins) {
     floor.visible=false;
@@ -279,8 +286,20 @@ async function start() {
     const lip = ascentLedges[0];
     hangAt(state, surfaces.indexOf(lip), lip.x, lip.front, 0, -1, lip.frontY);
   }
+  if(featured && yard){
+    const lane=params.get('line');
+    state.x+=lane==='beam' || lane==='swing' ? -6 : lane==='slide' || lane==='jumps' ? 6 : 0;
+    state.z=lane==='swing' || lane==='jumps' ? -31.58 : lane==='kong' ? -30.15 : lane==='lazy' ? -38 : -20.91;
+  }
+  if(featured && coverPractice && params.get('line')==='corner'){
+    state.x=quaySpawn.x+2.72;state.z=.22;
+  }
   const duel=entry==='rival' && kit ? createDuel(state,kit) : undefined;
-  const squad=team && kit ? createSquad(state,kit,block,roam) : undefined;
+  const squad=team && kit ? createSquad(state,kit,block,roam,drop?quay:undefined) : undefined;
+  if(squad)squad.outfits=outfits;
+  if(drop)resetDrop(drop,state,kit);
+  if(featured && entry==='squad'){state.x=quaySpawn.x-3.85;state.z=6.68;}
+  if(duel)duel.outfits=outfits;
   const people=populated && block?createPedestrians(block,squad?.plan):undefined;
   const walkers=people && pedestrianView(scene,people,cast.slice(1+opponents));
   const match=duel ?? squad;
@@ -334,6 +353,8 @@ async function start() {
   if(rollover)state.x=rolloverCars[0].x;
   state.cameraSprint = 1;
   state.forwardMantle = 1;
+  const stageView=featured ? showcase.buildStage({scene,sky,floor,sun,renderer,grid,entry,range,actor,drop,
+    profile,match,kit,ruins,passageArt,origin:state.x,retry:()=>{reset=true;},opacity:duelCamera?.opacity,params}) : null;
   const spawn = { ...state }, spawnAngle = steeringYaw;
   const trial=ruins && (await import('./ruinsClock.js')).ruinsClock(scene,ruins,spawn,ghost,tops);
   const previous = { ...state }, display = { ...state };
@@ -849,6 +870,7 @@ async function start() {
         elevation=viewPitch=.21;distance=5.8;
       }
       Object.assign(state,spawn);
+      if(drop){resetDrop(drop,state,kit);stageView.launch=false;}
       if(ruins) {
         const start=resetRuins(ruins,fell && !racing ? ruins.checkpoint : ruins.first);
         trial.reset?.();
@@ -1055,6 +1077,22 @@ async function start() {
     }
     const analog = playing && !side && !forward && (pad.autoRun || pad.x !== 0 || pad.forward !== 0);
     if (analog) { side = pad.x; forward = pad.autoRun ? 1 : pad.forward; }
+    if(drop?.bailed){
+      Object.assign(previous,state);
+      const dive=jumpRequested || !!(taps & Pad.jump);
+      if(dive || side || forward || stageView.launch){
+        drop.started=true;
+        stageView.launch=false;
+      }
+      descend(drop,state,side,forward,keys.has('Space') || !!(held & Pad.jump) || jumpPointer!==-1);
+      if(!drop.bailed){
+        follow.reset();
+        steeringYaw=viewAngle=0;
+        elevation=viewPitch=.188;
+      }
+      crouchRequested=jumpRequested=vaultRequested=lower=downTap=false;
+      return;
+    }
     if(controls?.turnRequested() && !forward && cover && cover.corner>=0)forward=1;
     // Project free movement onto the last displayed camera axes, including
     // orbit and side views. A grip or passage owns its traversal controls.
@@ -1129,7 +1167,7 @@ async function start() {
     if(people && kit?.shots!==priorShots)startle(people,state.x,state.z);
     if(match && kit) {
       const hp=match.hp;
-      const begin=!!(side || forward || jump || aiming || (block && kit.shots!==priorShots) || (cover && cover.active>=0) || duelView.begin());
+      const begin=!!((drop && !drop.line) || (featured && kit.shots!==priorShots) || side || forward || jump || aiming || (block && kit.shots!==priorShots) || (cover && cover.active>=0) || duelView.begin());
       if(squad){
         const market=block?.market;
         const alert=roam && market ? (Math.abs(state.x-market.x)<market.w/2 &&
@@ -1638,8 +1676,9 @@ async function start() {
     }
     updateCrossing?.(accumulated/STEP);
     updateHolds?.(display);
-    const canopy=flightView?.parachute.fill ?? 0;
-    const diving=flight?.bailed || (armedDrop && !display.groundY && display.y>0);
+    if(drop)stageView.wing.sample(drop,drop.bailed?accumulated/STEP:1);
+    const canopy=flightView?.parachute.fill ?? stageView?.wing?.fill ?? 0;
+    const diving=drop?.bailed || flight?.bailed || (armedDrop && !display.groundY && display.y>0);
     const fallSpread=diving ? THREE.MathUtils.smoothstep(display.y,DIVE_END,36) : 0;
     // Finish slinging the weapon as the runner leaves the practice deck.
     // An aircraft exit starts with the weapon already out of sight.
@@ -1648,8 +1687,9 @@ async function start() {
     if(gearView)gearView.root.visible=!!poseCarry;
     actor.pose(display, simulationDt, shoeSurfaces, poseCarry,reaction);
     if(racing)trial.pose(display,simulationDt,accumulated/STEP);
-    if(diving)actor.poseFreeFall(display,canopy,flightView?.parachute.bank ?? 0,fallSpread);
+    if(diving)actor.poseFreeFall(display,canopy,flightView?.parachute.bank ?? stageView?.wing?.bank ?? 0,fallSpread);
     flightView?.parachute.draw(display);
+    stageView?.wing?.draw(display);
     if(doors && shopView)actor.poseDoor(display,doorAction,doors,shopView.panels,accumulated/STEP);
     carView?.blendRelease(accumulated/STEP);
     recorder?.trace?.pose(hips.getWorldPosition(p).y,head.getWorldPosition(p).y,poseCarry ? actor.grip.visibility : 0,
@@ -1876,7 +1916,12 @@ async function start() {
     // Fit the banked wing and line fan in the horizontal field of view.
     const spread=world ? THREE.MathUtils.smoothstep(canopy,0,.7) : canopy;
     const pullback=canopy?spread*Math.max(0,(world?12.5:10.5)-framing,5.1/(aspect*Math.tan(flightFov*Math.PI/360))-framing):0;
-    const desired=THREE.MathUtils.lerp(framing+pullback,aimDistance,zoom);
+    if(drop?.bailed) {
+      const pitch=.08+.56*THREE.MathUtils.smoothstep(display.y,0,26);
+      eye.set(0,Math.sin(pitch),Math.cos(pitch));
+      focus.set(display.x,display.y+1.35+1.2*canopy,display.z);
+    }
+    const desired=THREE.MathUtils.lerp(framing+pullback+(drop?.bailed?3.2*canopy:0),aimDistance,zoom);
     const aboveFloor=kit && eye.y<0 ? Math.max(.12,(focus.y-.13)/-eye.y) : Infinity;
     if(duelCamera){
       boom=duelCamera.solve(focus,eye,display.x,display.z,desired,zoom,dt);
@@ -1928,13 +1973,14 @@ async function start() {
     const sprint = follow.sprint;
     // Include the next lip alongside the runner on a narrow phone screen.
     const extraWidth = ascent ? 13 * THREE.MathUtils.smoothstep(-display.z,11,15) : 0;
-    const wide=flight?flightFov:doors?51:33+5.5*sight+4.5*tight+(kit?.near ? 37 : 12)*phone;
+    const wide=drop?.bailed?flightFov+6:flight?flightFov:doors?51:(featured?40:33)+5.5*sight+4.5*tight+(kit?.near ? 37 : 12)*phone;
     const fov = THREE.MathUtils.lerp(wide+15*underHatch+13*bridgeView,Math.max(33,aimFov),zoom) + (5.2 + (16 + extraWidth) * portraitWidth) * chase*(1-canopy) +
       (inspecting ? 0 : 3.6*sprint + 2.1*follow.reveal + 1.9*display.wallBlend + 3*display.swingBlend + .9*Math.min(1,display.fall/5));
     if (Math.abs(camera.fov - fov) > .002) {
       camera.fov += (fov-camera.fov)*(1-Math.exp(-6*dt)); camera.updateProjectionMatrix();
     }
     placeStudio(display.x,display.groundY+display.y,display.z);
+    stageView?.update(display,carried,camera,dt,pad.active,coarse.matches);
     const width = canvas.clientWidth, height = canvas.clientHeight;
     const comparisonActor = comparison && !driving() ? npc : undefined;
     const stacked = width <= height;
@@ -1975,7 +2021,7 @@ async function start() {
     renderer.render(scene, camera);
     if (comparisonActor) {
       comparisonActor.pose(display, simulationDt, shoeSurfaces, poseCarry);
-      if(diving)comparisonActor.poseFreeFall(display,canopy,flightView?.parachute.bank ?? 0,fallSpread);
+      if(diving)comparisonActor.poseFreeFall(display,canopy,flightView?.parachute.bank ?? stageView?.wing?.bank ?? 0,fallSpread);
       if(doors && shopView)comparisonActor.poseDoor(display,doorAction,doors,shopView.panels,accumulated/STEP);
       const playerVisible = actor.model.visible;
       if (gearView && carried) gearView.pose(comparisonActor.grip,carried,playerVisible);
@@ -1995,7 +2041,7 @@ async function start() {
       rider:ruins.aqueduct.rider,decks:ruins.aqueduct.platforms.map(p=>[p.front,p.frontY]),cracks:Array.from(ruins.aqueduct.age),
       riding:ruins.crossing.riding,docked:ruins.crossing.docked,open:ruins.crossing.open,
       front:ruins.crossing.ferry.front,back:ruins.crossing.ferry.back,branch:ruins.crossing.branch},
-    ...display, character: picker.runner.id, profile, runStage, world:worldView?.sample(),
+    ...display, drop:drop && {air:drop.bailed,started:drop.started}, character: picker.runner.id, profile, runStage, world:worldView?.sample(),
     people:people && {x:Array.from(people.x),z:Array.from(people.z),panic:Array.from(people.panic),visits:Array.from(people.visits)},
     traffic:lot?.traffic && {tick:lot.traffic.tick,stops:Array.from(lot.traffic.stops),travel:Array.from(lot.d.travel)}, doors:doors && Array.from(doors.travel),doorDirection:doors && Array.from(doors.direction),
     doorAction:doors && {...doorAction},

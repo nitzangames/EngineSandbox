@@ -247,7 +247,8 @@ function opponent(scene,actor,match,i,items,beam){
   const w=team?match.actors[i]:match.rival,previous=team?match.previous[i]:match.previous;
   const gun=team?match.guns[i]:match.gun,hit=team?match.impacts[i]:match.rivalHit;
   const color=team?squadRoles[i].color:0x20eeff;
-  const material=rivalMaterial(actor.model,color);
+  const material=match.outfits ? actor.model.getObjectByName('studio-runner').material : rivalMaterial(actor.model,color);
+  material.emissive.setHex(0xff7640);
   const prop=new T.Group();
   scene.add(actor.model,prop);
   // Cloned transforms, shared meshes. Weapons, casings, clocks and

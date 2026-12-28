@@ -1,3 +1,4 @@
+import {randomSource} from "./showcase/random.js";
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { stagePicker, passageCamera } from './passageView.js';
@@ -14,7 +15,7 @@ import { crossingSample } from './ruinsCrossing.js';
 const sandstone=0xd7a577, cream=0xffdfaa, ochre=0xb57454, shade=0x824941;
 const pine=0x146457, jade=0x037473, dark=0x163e47, gold=0xffae18, red=0xc44027;
 
-export function ruinsView(scene,grid,course) {
+export function ruinsView(scene,grid,course,featured=false) {
   const {tower,path,parts,rope,beam,runway,bridge,aqueduct,bell,tide}=course;
   const {y,slot,cliff,tunnel,low}=path;
   stagePicker(course.checkpoints,course.checkpoints[course.first]);
@@ -232,11 +233,13 @@ export function ruinsView(scene,grid,course) {
   const crossingUpdate=crossingView(scene,course.crossing,block,solid,cube);
   const updateBell=bellTowerView(bell,block,banner,arrows,cube,solid,stone);
   const updateTide=tideView(tide,block,banner,arrows,cube,solid,stone,bake);
-  coast(block,column,spire,banner,tide.exit.back);
+  if(featured)backgroundTowers(block,banner,tide.exit.back,randomSource(823));
+  else coast(block,column,spire,banner,tide.exit.back);
   bake();
 
   const panels=passageCamera(path,parts,cuts);
   return {
+    cuts,
     cameraParts:panels.cameraParts.filter(p=>p.kind!=='pole'),
     bindCrossing(contacts) {
       const sample=crossingSample(course.crossing,course.surfaces,contacts);

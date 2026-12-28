@@ -584,6 +584,7 @@ export function installDrills(entry) {
   select.add(new Option('Doors & buildings','doors'),1);
   for(let i=0;i<blockDrills.length;i++)select.add(new Option(blockDrills[i][1],blockDrills[i][0]),1+i);
   select.add(new Option('Free roam','world'),1);
+  select.add(new Option('Harbour drop','drop'),1);
   const shooter = document.createElement('optgroup'), adventure = document.createElement('optgroup');
   shooter.label = 'Shooter';
   adventure.label = 'Adventure';
@@ -608,6 +609,9 @@ export function installDrills(entry) {
     }
     const url = new URL(location.href);
     url.searchParams.delete('profile');
+    url.searchParams.delete('line');
+    url.searchParams.delete('move');
+    url.searchParams.delete('play');
     if (entry==='climbing') url.searchParams.delete('wall');
     if (entry==='passages' || entry==='ruins') url.searchParams.delete('stage');
     if (select.value) url.searchParams.set('start', select.value);

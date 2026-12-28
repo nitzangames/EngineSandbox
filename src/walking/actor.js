@@ -67,10 +67,11 @@ export function createWalkerModels(player, count, { mannequinNPCs = false } = {}
   return models;
 }
 
-export async function loadWalkerCast(count, { runner = runners[0], mannequinNPCs = false } = {}) {
+export async function loadWalkerCast(count, { runner = runners[0], mannequinNPCs = false, outfits } = {}) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const assetPath = import.meta.env.BASE_URL + 'characters/';
-  const [gltf, ...motions] = await Promise.all([
+  const [skins, gltf, ...motions] = await Promise.all([
+    outfits && Promise.all(outfits.map(id=>loader.loadAsync(assetPath + id + '.glb'))),
     loader.loadAsync(assetPath + runner.id + '.glb'),
     loader.loadAsync(assetPath + 'walk.glb'),
     loader.loadAsync(assetPath + 'jog.glb'),
@@ -79,7 +80,14 @@ export async function loadWalkerCast(count, { runner = runners[0], mannequinNPCs
     loader.loadAsync(assetPath + 'strafe-right.glb'), loader.loadAsync(assetPath + 'backpedal.glb')
   ]);
   finishRunner(gltf.scene);
-  const models = createWalkerModels(gltf.scene, count, { mannequinNPCs });
+  const models = skins ? [gltf.scene] : createWalkerModels(gltf.scene, count, { mannequinNPCs });
+  if(skins){
+    for(const npc of skins) {
+      finishRunner(npc.scene);
+      models.push(npc.scene);
+    }
+    for(const model of models)model.getObjectByName('studio-runner').castShadow=true;
+  }
   const clips = motions.flatMap(asset => asset.animations);
   return models.map(root => createWalkerPose(root, gltf.animations, clips));
 }

@@ -32,12 +32,59 @@ try {
     await page.waitForFunction(() => window.__walking?.sample(), undefined, {timeout:60000});
     const start = await page.evaluate(() => window.__walking.sample());
     assert.equal(start.profile, profile);
-    await page.keyboard.down('w');
+    assert.equal(new URL(page.url()).searchParams.get('start'), {
+      adventure:'playground',shooter:'drop',explorer:'ruins',cover:'squad'
+    }[profile]);
+    await page.locator('#move-guide').waitFor();
+    assert.ok(await page.locator('#moves option').count()>8);
+    if(profile==='shooter'){
+      assert.ok(start.drop.air && start.y>20 && !start.drop.started);
+      assert.equal(start.squad.rivals.length,3);
+      assert.ok(!start.world);
+      await page.keyboard.down('Space');
+      await page.waitForFunction(()=>!window.__walking.sample().drop.air);
+      await page.keyboard.up('Space');
+      await page.waitForFunction(()=>document.querySelector('#moves option:nth-child(2)').textContent.includes('✓'));
+      await page.screenshot({path:output+'/touchdown.jpg'});
+      await page.mouse.move(700,410);
+      await page.mouse.down({button:'right'});
+      await page.mouse.down();
+      await page.waitForFunction(()=>window.__walking.sample().equipment.shots>0);
+      await page.mouse.up();
+      await page.mouse.up({button:'right'});
+      await page.locator('#moves').selectOption({label:'Slide'});
+      await page.waitForURL(url=>url.searchParams.get('line')==='slide');
+      await page.waitForFunction(()=>window.__walking?.sample()?.drop && !window.__walking.sample().drop.air);
+      assert.equal(await page.evaluate(()=>window.__walking.sample().character),start.character);
+      assert.match(await page.locator('#moves option').nth(1).innerText(),/✓/);
+      await page.keyboard.down('Shift');
+      await page.keyboard.down('w');
+      await page.waitForFunction(()=>window.__walking.sample().z<10.52);
+      await page.keyboard.press('c');
+      await page.waitForFunction(()=>window.__walking.sample().z<6.8);
+      await page.keyboard.up('w');
+      await page.keyboard.up('Shift');
+      assert.ok(await page.locator('#moves option').filter({hasText:'Slide'}).innerText().then(text=>text.includes('✓')));
+      console.log('PASS drop, shoot, select a move, slide through the shutter and track both moves');
+    }
+    if(profile==='cover'){
+      assert.equal(start.squad.rivals.length,3);
+      await page.keyboard.press('e');
+      await page.waitForFunction(()=>window.__walking.sample().cover.active>=0);
+      await page.mouse.down({button:'right'});
+      await page.waitForFunction(()=>document.querySelector('#move-guide strong').textContent==='Peek');
+      await page.mouse.up({button:'right'});
+      await page.keyboard.press('e');
+      await page.waitForFunction(()=>window.__walking.sample().cover.active<0);
+      console.log('PASS cover and peek');
+    }
+    const before=await page.evaluate(()=>window.__walking.sample());
+    await page.keyboard.down(profile==='cover'?'s':'w');
     await page.waitForFunction(({x,z}) => {
       const s = window.__walking.sample();
       return Math.hypot(s.x-x, s.z-z) > .35;
-    }, {x:start.x,z:start.z});
-    await page.keyboard.up('w');
+    }, {x:before.x,z:before.z});
+    await page.keyboard.up(profile==='cover'?'s':'w');
     await page.screenshot({path:output+'/'+profile+'.jpg'});
     if (profile === 'explorer') {
       await page.setViewportSize({width:390,height:844});

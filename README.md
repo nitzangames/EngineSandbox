@@ -2,7 +2,7 @@
 
 [**Play in your browser**](https://nitzan.games/engine-sandbox) · [Practice guide](GUIDE.md) · [Movement reference](docs/MOVEMENT_REFERENCE.md)
 
-Engine Sandbox is a third-person character controller playground built with JavaScript and Three.js. Four movement profiles share the same simulation, animation system and cast of 45 characters. Try a rooftop vault, hang from a moving platform, drive across town or shoot from cover.
+Engine Sandbox is a third-person character controller playground built with JavaScript and Three.js. Four movement profiles share the same simulation, animation system and cast of 45 characters. Glide into a firefight, chain three different vaults, hang from a moving waterwheel or blind-fire from cover.
 
 [![Choose Adventure, Shooter, Explorer or Cover in Engine Sandbox](public/preview.jpg)](https://nitzan.games/engine-sandbox)
 
@@ -10,14 +10,18 @@ Engine Sandbox is a third-person character controller playground built with Java
 
 | Controller | Where you start | First move |
 | --- | --- | --- |
-| [Adventure](https://nitzan.games/engine-sandbox/walking?start=playground&character=hana) | Rooftop Yard | Sprint down the middle lane with **Shift + W**. Tap **Space** at the stripe to vault the rail. |
-| [Shooter](https://nitzan.games/engine-sandbox/walking?start=world&character=bram) | Free roam | Pick a weapon and aim on the move, or press **E** beside the red hatchback to drive to the airfield. |
-| [Explorer](https://nitzan.games/engine-sandbox/walking?start=ruins) | Cliffside Ruins | Hold **W** to squeeze through the Sun gate. Follow the gold arrows to the first ledge. |
-| [Cover](https://nitzan.games/engine-sandbox/walking?start=cover&character=mira) | Cover range | Tap **E** to take cover, hold the right mouse button to peek and left-click to fire. |
+| [Adventure](https://nitzan.games/engine-sandbox/walking?start=playground&play=1&character=hana) | Skyline Run | Sprint down the middle lane with **Shift + W**. Tap **Space** at the stripe to vault the rail. |
+| [Shooter](https://nitzan.games/engine-sandbox/walking?start=drop&character=bram) | Harbour Drop | Press **Space** to drop. Steer with **A / D** toward the containers on the left, the rails in the middle or the shutter on the right. |
+| [Explorer](https://nitzan.games/engine-sandbox/walking?start=ruins&play=1) | Sunspire Ruins | Hold **W** to squeeze through the Sun gate. Follow the gold arrows to the first ledge. |
+| [Cover](https://nitzan.games/engine-sandbox/walking?start=squad&play=1&character=mira) | Market Square | Tap **E** to take cover, hold the right mouse button to peek and left-click to fire. |
+
+The on-screen guide names your current move. Open **Moves** to go straight to an obstacle, even if you have already tried it. Checkmarks track the moves you perform with each controller in this tab. Use **½ speed** to study the animation.
+
+In Shooter and Cover, three computer-controlled rivals move and fire back. Try [climbing a container](https://nitzan.games/engine-sandbox/walking?start=drop&line=climb&character=bram), [sliding under the shutter](https://nitzan.games/engine-sandbox/walking?start=drop&line=slide&character=bram) or [dashing between cover positions](https://nitzan.games/engine-sandbox/walking?start=cover&play=1&line=dash&character=mira). The cover practice range uses targets so you can rehearse at your own pace.
 
 **WASD** moves relative to the camera. Drag to look around. **Shift** sprints, **Space** jumps or climbs, and **C** crouches or slides. On a gamepad, use the left stick to move, the right stick to look and **A / ×** to jump. Touchscreens get an on-screen stick and action buttons.
 
-Choose **Character** to swap runners, **Controls** for the current bindings or **← Controllers** to switch sandboxes. For a timed run, try [Rooftops](https://nitzan.games/engine-sandbox/parkour).
+Choose **Character** to swap runners, **Controls** for the current bindings or **← Controllers** to switch sandboxes. For a timed run, try [Rooftops](https://nitzan.games/engine-sandbox/parkour). Vehicle and aircraft practice is available separately in [Free roam](https://nitzan.games/engine-sandbox/walking?start=world).
 
 ## Games built with this engine
 
@@ -39,6 +43,7 @@ Open the [local picker](http://127.0.0.1:5190/engine-sandbox/) or [Walking Studi
 ## How movement works
 
 - [Walking Studio](src/walking/main.js) reads input and chooses the profile and practice scene. The [picker](engine-sandbox/index.html) links straight to those scenes.
+- The [move list](src/walking/showcase/moves.js) connects each action to its practice start. The [harbour layout](src/walking/showcase/quay.js) supplies the same geometry to the renderer, walker, shot tests and rival navigation.
 - [Walker state](src/walking/walkerData.js) and the [controller](src/walking/controller.js) advance movement at a fixed timestep. The simulation is independent of the DOM and Three.js.
 - [Traversal](src/walking/traversal.js) and [cover](src/walking/cover.js) use scene geometry to find reachable edges and wall faces. The [pose system](src/walking/pose.js) animates the character from interpolated state.
 
