@@ -158,3 +158,55 @@ test('Rooftops replays the crouch takeoff and keeps older jump presses during th
     if (flag) assert.equal(a.walker.crouch,0);
   }
 });
+
+test('a ledge drop requires full stick travel before movement scaling and excludes diagonals',()=>{
+  const w=createWalker(Math.PI,{profile:'explorer'}),control=createCrouchControl();
+  const pad=new GamepadInput();
+  const device={index:0,id:'Xbox Wireless Controller',mapping:'standard',connected:true,
+    axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+  w.action=HANG;
+  function push(x,y,steps=20){
+    device.axes[0]=x;device.axes[1]=y;
+    pad.sample([device]);
+    let drops=0;
+    for(let i=0;i<steps;i++)drops+=Number(control.update(w,false,false,false,pad.rawY,pad.rawX));
+    return drops;
+  }
+  for(const [x,y] of [[1,.01],[.72,.7],[0,.01],[0,.5],[0,.96],[0,.99],[0,.99999]]){
+    assert.equal(push(x,y),0);
+  }
+  assert.equal(pad.forward,-1);
+  assert.equal(push(.6,1),0);
+  push(0,0);
+  assert.equal(push(0,1),1);
+  assert.equal(push(0,.99)+push(0,1),0);
+  push(0,0);
+  assert.equal(push(0,1),1);
+  assert.equal(control.active,false);
+  pad.suspend();
+  assert.equal(pad.rawY,0);
+});
+
+test('down drops once per hang, leaves time for back jumps and never toggles crouch',()=>{
+  const control=createCrouchControl(),w=createWalker(Math.PI,{profile:'adventure'});
+  const tick=(down,jump=false)=>control.update(w,false,false,jump,down);
+  for(const action of [0,SWING,WALL]){
+    w.action=action;
+    assert.ok(!tick(0));
+    for(let i=0;i<18;i++)assert.ok(!tick(1));
+  }
+  w.action=HANG;
+  for(let i=0;i<18;i++)assert.ok(!tick(1),'direction held into a catch');
+  tick(0);
+  for(let i=0;i<5;i++)assert.ok(!tick(1));
+  assert.ok(!tick(1,true));
+  for(let i=0;i<18;i++)assert.ok(!tick(1),'jump takes priority even if blocked');
+  tick(0);
+  assert.ok(!tick(1));
+  assert.ok(tick(0),'quick tap drops on release');
+  assert.ok(!tick(0));
+  assert.ok(!tick(1));
+  control.reset();
+  assert.ok(!tick(0));
+  assert.ok(!control.active);
+});

@@ -100,7 +100,7 @@ export function aqueductHint(q,w,touch) {
       return (touch?'Right + Jump':'D + Space')+' · Leap right before it breaks · '+(CRACK_TIME-q.age[i]).toFixed(1)+' s';
     if(w.face===q.face+LIFT && q.y[LIFT]<q.gallery.frontY-.25)
       return 'Ride the lift up · '+(touch?'Climb':'Space')+' to pull up';
-    return touch?'Tap Climb to pull up':'Space to pull up · C to drop';
+    return touch?'Climb to pull up · Stick fully down to drop':'Space to pull up · S or C to drop';
   }
   if(w.vaultTime<VAULT_END)return w.vaultTime<GRIP_TIME?'Catching the edge':'Pulling up';
   if(w.z>q.runway.front && w.z<q.gallery.back && w.y+w.groundY<q.runway.frontY-1.56)

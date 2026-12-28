@@ -177,6 +177,9 @@ const runs={
     [63,68,73,77,82,93,110,121,133,143,156,166,171,179,189,213]],
   swing:['swing',{0:'+Shift +w',57:'Space',103:'-w -Shift',173:'+s',193:'-s +w',202:'Space',226:'-w'},
     [58,71,78,83,89,96,104,116,126,143,162,181,197,204,215,239]],
+  // Carry the rifle on each shoulder and catch the grip after a reversal.
+  sling:['equipment',{0:'2',26:'h',42:'+w',72:'-w +s',95:'-s',116:'h',136:'+aim',160:'v',185:'-aim h'},
+    [23,29,33,38,59,78,105,117,119,122,126,151,166,181,191,203]],
   rifle:['equipment',{0:'e',18:'2',48:'+aim',65:'+fire',69:'-fire',79:'r',186:'v',213:'-aim +Shift +w',250:'-w -Shift'},
     [23,32,38,45,54,64,68,81,90,105,119,165,191,205,229,255]],
   // Weapon ready, sidestepping and backing up without aiming.
@@ -260,6 +263,7 @@ try {
     const expected={
       hard:s=>s.impact===HARD, vault:s=>s.vaultTime<.5, 'vault-run':s=>s.vaultTime<.5 && s.speed>3, hang:s=>s.action===HANG, swing:s=>s.action===SWING,
       crawl:s=>s.passage===CRAWL && s.passageMix===1, duck:s=>s.passage===DUCK && s.passageMix===1,
+      sling:s=>s.equipment.item===MACHINE_GUN && s.equipment.side===-1 && !s.equipment.draw,
       rifle:s=>s.equipment.item===MACHINE_GUN && s.equipment.reload && s.equipment.shots,
       ready:s=>s.guard===1 && s.speed>.9,
       cover:s=>s.cover.active>=0 && s.equipment.shots,

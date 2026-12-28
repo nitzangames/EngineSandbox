@@ -1,3 +1,4 @@
+import { HOIST, BEAM, RUNG, STROKE } from './tideData.js';
 import { contactSamples } from './shoes.js';
 import * as THREE from 'three';
 import { turnLift, TURN_END } from './wallTurn.js';
@@ -468,6 +469,18 @@ export function createParkourPose(
         return;
       }
     }
+    if (w.dropTarget && !w.action) {
+      // Let go with both hands, then lead the descending body into the
+      // second lip. The regular ledge solve takes the weight on contact.
+      const gap=w.groundY+w.y+1.51-w.reachBarY;
+      const catchWeight=1-ease(gap,.04,1.44);
+      for(let i=0;i<2;i++){
+        tip(collars[i],forward,(i?-1:1)*.18*catchWeight);
+        target.set(w.x+(i?-.245:.245),w.reachBarY+.03,w.reachBarZ-.086);
+        reach(i,0,target,catchWeight,-.9);
+      }
+      return;
+    }
     if (w.barFlight && !w.action && w.y > 0) {
       leaveBar(w, 1 - ease(w.barReach,0,.90));
       if (!w.barReach) return;
@@ -507,6 +520,15 @@ export function createParkourPose(
       // Hollow on the way forward, arched on the way back.
       tip(spine, across, (chestWave * .34 + breath) * blend);
       tip(neck, across, (w.swingAngle * .56 - chestWave * .14 - breath) * blend);
+      const climb=w.tideGrip===HOIST, traverse=w.tideGrip===BEAM;
+      const stroke=Math.PI*w.gripTravel/(climb?STROKE:RUNG);
+      const motion=Math.min(1,Math.abs(w.gripSpeed))*(climb?1-w.gripSlide:1);
+      if(climb || traverse){
+        const reach=blend*motion*Math.cos(stroke);
+        tip(spine,forward,.074*reach);
+        tip(pelvis,forward,-.088*reach);
+        for(let i=0;i<2;i++)tip(collars[i],forward,.086*reach);
+      }
       gripBar(w, blend);
       for (let i = 0; i < 2; i++) {
         // Long through the bottom, piked in front, heels trailing behind,
@@ -515,8 +537,11 @@ export function createParkourPose(
         const hip = .12 + .16 * effort + .78 * hipWave + .2 * w.swingPump + (.03 + .09 * effort) * i;
         const knee = .24 + .10 * effort + .62 * back - .12 * Math.max(0, kneeWave) - .08 * w.swingPump + .14 * i;
         const trail = .035 * Math.sin(w.actionTime * 3.2 - i*1.6) * rest;
-        tip(legs[i].hip, across, -(hip + trail) * blend);
-        tip(legs[i].knee, across, knee * blend);
+        const stride=motion*(i?1:-1)*Math.sin(stroke-.68);
+        const lift=climb?.58+.29*stride:traverse?.16+.35*stride:0;
+        const tuck=climb?.72+.32*stride:traverse?.24-.16*stride:0;
+        tip(legs[i].hip, across, -(hip + trail + lift) * blend);
+        tip(legs[i].knee, across, (knee + tuck) * blend);
         // Toes pointed, leading the front swing.
         tip(legs[i].ankle, across, (.22 + .18 * Math.max(0, swingShape(w, -.1))) * blend);
       }

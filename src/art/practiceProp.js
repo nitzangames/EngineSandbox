@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { slings } from '../walking/sling.js';
 import { weapons, PISTOL, MACHINE_GUN, SHOTGUN, LAUNCHER, UZI } from '../walking/equipment.js';
 
 // Practice silhouettes share the carry origin, firing axis and detachable
@@ -19,9 +20,10 @@ export function buildWeapon(id) {
   }
   const {tip,height:y,support}=item;
   const tube=id===LAUNCHER, short=id===PISTOL || id===UZI;
-  const rear=short?-.044:tube?-.32:-.24;
-  const end=tube?tip-.09:short?tip-.05:.41;
-  const w=tube?.116:short?.047:.075;
+  const sling=slings[id];
+  const rear=short?-.044:sling.rear;
+  const end=short?tip-.05:sling.end;
+  const w=short?.047:sling.width;
   box(body,w,w,y,rear,end);
   box(ink,.034,.094+y-w/2,(y-w/2-.094)/2,-.022,.027);
   if(tube){

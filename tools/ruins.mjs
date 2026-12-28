@@ -1,11 +1,13 @@
 // Use the real Studio input handlers and advance the render clock between
 // inputs. Taking a screenshot should never cost the player a release.
+import { playTide, goldRun, wheelSteering } from './tideworks.mjs';
 import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { cliffsideRuins } from '../src/walking/ruins.js';
-import { SWING, onUpswing, HANG, LEDGE_JUMP, WALL } from '../src/walking/traversal.js';
+import { SWING, onUpswing, HANG, LEDGE_JUMP, WALL, SHOULDER } from '../src/walking/traversal.js';
 import { CLIMB } from '../src/walking/explorer.js';
+import { TAKEOFF } from '../src/walking/bellTower.js';
 import { STRIPE } from '../src/walking/aqueductData.js';
 import { VAULT_END } from '../src/walking/walkerData.js';
 
@@ -16,7 +18,7 @@ await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome'});
 const errors=[];
 const course=cliffsideRuins();
-async function open(touch=false,stage=touch?'bend':'') {
+async function open(touch=false,stage=touch?'bend':'',trial=false) {
   const p=await browser.newPage({viewport:touch?{width:390,height:844}:{width:1152,height:720},isMobile:touch,hasTouch:touch});
   p.on('pageerror',err=>errors.push(err.message));
   p.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text());});
@@ -50,7 +52,7 @@ async function open(touch=false,stage=touch?'bend':'') {
     if(review)await p.addStyleTag({content:'body > :not(canvas,script){display:none!important}'});
     return step(12);
   }
-  await p.goto(base+'?start=ruins'+(stage?'&stage='+stage:'')+(touch?'&character=mira':'')+(review?'&review=arms':''));
+  await p.goto(base+'?start=ruins'+(stage?'&stage='+stage:'')+(['bell','zip'].includes(stage)?'&finish=bell':'')+(trial?'&trial=1':'')+(touch?'&character=mira':'')+(review?'&review=arms':''));
   const w=await ready();
   assert.equal(w.profile,'explorer');
   assert.equal(await p.locator('#drill optgroup[label="Explorer"] option:checked').textContent(),'Cliffside Ruins');
@@ -90,8 +92,9 @@ async function crossing(k,step,until,shot) {
   await until(w=>w.action===LEDGE_JUMP);await k.up('d');
   await step(28);await shot('transfer');
   await until(w=>w.action===HANG && w.x<2);assert.ok((await step(18)).cameraDistance>3);await shot('caught');
-  await k.press('c');await step(11);await shot('drop');
-  await until(w=>w.ruins.checkpoint==='basin');await step(30);await shot('basin');
+  await k.press('ArrowDown');assert.ok((await step(11)).cameraDistance>3);await shot('drop');
+  await until(w=>w.ruins.checkpoint==='basin');
+  assert.ok((await step(30)).cameraDistance>3);await shot('basin');
   await k.down('a');await until(w=>w.x<.4,1);await k.up('a');await step(18);
   await k.down('w');await until(w=>w.z<dock.front+.6,1);await k.press('Space');
   await step(24);await shot('pull');
@@ -398,21 +401,136 @@ async function aqueduct(touch=false) {
   await pull('kick');
   assert.equal((await step(0)).ruins.rider,3);
   if(await leap(3,'final'))await pull('final');
-  await until(w=>w.ruins.finished,1,60);
+  await until(w=>w.ruins.aqueductComplete,1,60);
   await frame(12,'finish');
-  if(touch){
-    const retry=await point('#lesson',1);
-    await p.touchscreen.tap(retry.x,retry.y);
-    assert.equal((await step(5)).ruins.finished,false);
-  }
+  assert.equal((await step(0)).ruins.finished,false);
   await p.close();
   console.log('PASS',touch?'touch':'keyboard','Hanging Aqueduct, twin swings, rising lift, breaking ledges, wall kick and moving catch');
 }
+async function bellTower(touch=false) {
+  const {p,step,shot,until,ready}=await open(touch,'bell',!touch),k=p.keyboard;
+  const {court,top,cable}=course.bell;
+  const frame=async(n,name)=>{
+    const w=await step(n);
+    await shot((touch?'touch-':'')+'bell-'+name);
+    assert.ok(w.cameraDistance>2.3,name+' camera '+w.cameraDistance);
+    return w;
+  };
+  let jump=()=>k.press('Space');
+  const start=await frame(5,'start');
+  if(!touch)assert.equal(start.ruins.trial.ticks,0);
+  if(touch){
+    const input=await p.context().newCDPSession(p);
+    const point=async(sel,id,dy=0)=>{
+      const b=await p.locator(sel).boundingBox();
+      return {id,x:b.x+b.width/2,y:b.y+b.height/2+dy};
+    };
+    const stick=await point('#stick',1,-35),button=await point('#jump',2);
+    const send=(...touchPoints)=>input.send('Input.dispatchTouchEvent',
+      {type:touchPoints.length?'touchStart':'touchEnd',touchPoints});
+    await p.locator('#run').tap();
+    await send(stick);
+    jump=async()=>{await send(stick,button);await send();await send(stick);};
+  }else{
+    await k.down('Shift');await k.down('w');
+  }
+  for(let i=0;i<2;i++){
+    await until(w=>w.vaultTime<VAULT_END,1,110);
+    await frame(11,'vault-'+i);
+    assert.ok((await until(w=>w.vaultTime===VAULT_END,1,35)).speed>5);
+  }
+  await until(w=>w.y>1,1,95);await frame(0,'drop');
+  await until(w=>w.verticalVelocity< -4 && w.y<1.28,1,55);await frame(0,'roll-cue');await jump();
+  await until(w=>w.impact===SHOULDER,1,30);
+  await frame(22,'roll');
+  async function launch(deck,name){
+    await until(w=>w.z<deck.back+TAKEOFF,1,180);
+    await frame(0,name+'-line');
+    await jump();await frame(20,name+'-jump');
+  }
+  await launch(court,'bars');
+  for(let i=0;i<3;i++){
+    await until(w=>w.action===SWING,1,65);
+    await frame(7,'bar-grip-'+i);
+    await until(w=>w.swingAngle>.32,1,55);
+    await frame(0,'swing-'+i);await jump();await frame(14,'release-'+i);
+  }
+  await until(w=>w.ruins.checkpoint==='shaft',2,100);await frame(25,'lane');
+  for(let i=0;i<3;i++){
+    await until(w=>w.action===WALL,1,120);
+    await frame(8,'plant-'+i);
+    await until(w=>w.actionTime>=.31,1,30);
+    await frame(0,'kick-'+i);await jump();await frame(15,'rise-'+i);
+  }
+  await until(w=>w.ruins.checkpoint==='zip',1,140);await frame(18,'top');
+  await launch(top,'zip');
+  await until(w=>w.zipSpeed>0,1,48);
+  await frame(6,'grip');await frame(29,'slide');await frame(52,'line');
+  await until(w=>w.poleZ<cable.endZ+2.8,1,170);
+  await frame(0,'flags');await jump();await frame(15,'leap');
+  await until(w=>w.ruins.finished,1,100);await frame(23,'finish');
+  if(!touch){await k.up('w');await k.up('Shift');}
+  const finish=await frame(40,'bell');
+  if(touch){
+    await p.locator('#lesson').tap();
+    assert.equal((await step(5)).ruins.finished,false);
+  }
+  if(!touch && !review){
+    const trial=finish.ruins.trial;
+    assert.ok(trial.newBest && trial.best===trial.ticks);
+    await p.reload();
+    const saved=(await ready()).ruins.trial;
+    assert.equal(saved.best,trial.best);
+    assert.equal(saved.ticks,0);
+    await k.down('w');
+    const replay=await frame(69,'ghost');
+    assert.ok(replay.ruins.trial.ghost && replay.ruins.trial.ghostZ<replay.z-1);
+    await k.up('w');
+    await k.press('r');
+    assert.equal((await step(4)).ruins.trial.ticks,0);
+  }
+  await p.close();
+  console.log('PASS',touch?'touch':'keyboard','Bell Tower, paired vaults, timed roll, three bars, three kicks and zip line');
+}
+
+async function zipCatch(){
+  const {p,step,shot,until}=await open(false,'zip'),k=p.keyboard;
+  const {top,cable}=course.bell;
+  await k.down('Shift');await k.down('w');
+  await until(w=>w.z<top.back+TAKEOFF,1,100);
+  await k.press('Space');
+  await until(w=>w.zipSpeed>0 && w.poleZ<cable.endZ+5.7,1,190);
+  await k.press('Space');await step(1);
+  await k.up('Shift');
+  await until(w=>w.vaultTime<VAULT_END,1,80);
+  await k.up('w');await shot('bell-catch');
+  await until(w=>w.action===HANG,1,30);
+  assert.equal((await step(32)).action,HANG);
+  await shot('bell-hang');
+  await k.press('Space');await step(16);await shot('bell-haul');
+  await until(w=>w.ruins.finished,1,130);
+  await p.close();
+  console.log('PASS early zip-line release, catch, hang and haul up at the bell');
+}
+
 try {
-  await aqueduct();
-  if(!review)await aqueduct(true);
-  await movingCatch();
-  await desktop();
-  if(!review)await touch();
+  if(!process.env.BELL_ONLY){
+    if(!review)await wheelSteering(open);
+    if(!review)await goldRun(open,course.tide);
+    if(!review)await playTide(open,course.tide,review,process.env.TIDE_START,true);
+    await playTide(open,course.tide,review,process.env.TIDE_START);
+  }
+  if(!process.env.TIDE_ONLY){
+    await zipCatch();
+    await bellTower();
+    if(!review)await bellTower(true);
+    if(!process.env.BELL_ONLY){
+      await aqueduct();
+      if(!review)await aqueduct(true);
+      await movingCatch();
+      await desktop();
+      if(!review)await touch();
+    }
+  }
   assert.deepEqual(errors,[]);
 } finally {await browser.close();}

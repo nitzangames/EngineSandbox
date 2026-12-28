@@ -1,3 +1,4 @@
+import { atWheelStop, tideGrip } from './tideworks.js';
 import { stepPassage } from './passages.js';
 import { CLIMB, atFirstGrip, stepExplorer } from './explorer.js';
 import { walkerFields, vaultFields } from './walkerData.js';
@@ -137,6 +138,10 @@ export function interpolateWalker(previous, current, alpha, display) {
   display.takeoffZ = current.takeoffZ;
   display.touchSurface = current.touchSurface;
   display.action = current.action;
+  display.tideGrip=current.tideGrip;
+  display.paddle=current.paddle;
+  display.dropTarget=current.dropTarget;
+  if(current.tideGrip!==previous.tideGrip)display.gripTravel=current.gripTravel;
   display.passage = current.passage;
   if(previous.passage!==current.passage)display.passageTravel=current.passageTravel;
   display.passageDir = current.passageDir;
@@ -410,7 +415,13 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
     w.launchFoot = w.rebound = w.touchSurface = 0;
     w.touchIn = LANDING_LOOKAHEAD;
   }
-  // While attached, keep shimmy and swing input in the camera frame.
+  // At the lip keep the requested facing, but brake against the
+  // permitted travel so pushing forward also stops a lateral run.
+  const blockedZ=surfaces.tide && !jumpPressed && inputZ && atWheelStop(surfaces.tide,w,Math.sign(inputZ)) ? inputZ : 0;
+  if(blockedZ){
+    if(Math.abs(inputX)<Math.abs(blockedZ)*.2)inputX=0;
+    inputZ=0;
+  }
   const armed = mode==='aim' || mode==='combat' || mode==='sprint';
   const adventure = (mode === 'adventure' || mode==='sprint') && facingYaw !== undefined;
   const traversalYaw = adventure && !w.action ? w.yaw : facingYaw ?? w.yaw;
@@ -444,6 +455,16 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   }
   // Adventure advances its own release clock in stepTraversal.
   if (!w.adventureMoves && w.gripLock && (!w.y || !jumpHeld)) w.gripLock = Math.max(0, w.gripLock-dt);
+  if (surfaces.tide && w.explorerMoves && w.z<=surfaces.tide.entry.front) {
+    const {entry}=surfaces.tide;
+    if (tideGrip(surfaces.tide,w,inputZ,dt,jumpPressed,crouchPressed,surfaces)) return;
+    // Stepping off the marked descent starts the same lower as F. A
+    // deliberate jump is still free. Keep forward from peeling the hands
+    // off the wall during the short free fall between the two grips.
+    if (!w.action && !w.y && !jumpPressed && w.vz<0 && inputZ<0 &&
+        w.z>=entry.back && w.z+dt*w.vz<=entry.back+.04 && Math.abs(w.x-entry.x)<entry.w/2-.45) lower=true;
+    if (w.dropTarget)inputX=inputZ=0;
+  }
   if (w.adventureMoves && stepTraversal(w,inputX,inputZ,dt,traversalYaw,jumpPressed,crouchPressed,lower,course,surfaces,jumpHeld)) {
     if (forwardMantle && !w.action && w.wallRise && w.vaultTime < VAULT_END) {
       const target = mantlePace(w,inputX,inputZ,pace);
@@ -513,8 +534,11 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
     return;
   }
   const airborne = w.y > 0;
-  if (w.combatMoves && airborne) {
-    w.rollTap = jumpPressed && w.verticalVelocity < 0 && !w.edgeGrace ? ROLL_BUFFER : Math.max(0, w.rollTap - dt);
+  const rollDeck=surfaces.rollDeck;
+  const timedRoll=rollDeck && w.z<=rollDeck.front && w.z>=rollDeck.back;
+  if ((w.combatMoves || timedRoll) && airborne) {
+    w.rollTap = jumpPressed && w.verticalVelocity < 0 && !w.edgeGrace ?
+      (timedRoll?rollDeck.rollWindow:ROLL_BUFFER) : Math.max(0, w.rollTap - dt);
     if (crouchPressed) w.rollTap = 0;
   }
   const oldFeet = w.groundY + w.y;
@@ -662,7 +686,12 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
     w.airSpeed < 0 && !w.slideJump && approach >= 0;
   const pushingFace = freeHands && (!w.wallKick || offCorner || toDeck) && intent > 0.1 &&
     (w.speed < 0.35 || glancing || (offCorner && Math.abs(approach) < .1)) && !crouchHeld;
-  const gapCatch = overGap && (reaching || pushingFace) && w.verticalVelocity < 0 && w.verticalVelocity > -6.8;
+  // A launch from a descending cable reaches the lip faster than a
+  // level swing. The hand reach test still accounts for the full drop.
+  const line = w.barFlight && surfaces.zipLine;
+  const fromLine = line && w.poleZ <= line.startZ && w.poleZ >= line.endZ;
+  const gapCatch = overGap && (reaching || pushingFace) && w.verticalVelocity < 0 &&
+    w.verticalVelocity > (fromLine ? -8.4 : -6.8);
   const catching = !w.launchPad && reaching && !overGap && (airborne || w.jumpTime <= JUMP_LOAD) && w.verticalVelocity > -1.8;
   // A descending jump can still meet a solid face before touchdown.
   const meetFace = w.traversalVersion >= 17 && airborne && !overGap && !w.slideJump && !w.barFlight &&
@@ -871,7 +900,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   // flight path so pulling back brakes the leap without spinning the body.
   let desired = facingYaw ?? w.yaw;
   if (adventure || facingYaw === undefined) {
-    desired = amount ? Math.atan2(inputX, inputZ) : w.yaw;
+    desired = amount || blockedZ ? Math.atan2(inputX, blockedZ || inputZ) : w.yaw;
     if (adventure && flying) desired = w.speed > .35 ? Math.atan2(w.vx, w.vz) : w.yaw;
   }
   if (w.cornerStride) {
@@ -1083,10 +1112,10 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   // jump. Walk-offs still have no recorded push, and land() checks runway.
   const runningJump = !!forwardMantle && w.airSpeed > 2.1 && (!w.slideJump || pace === 'run');
   const runOut = runningJump && !crouchHeld && !lower && inputX*w.vx + inputZ*w.vz > .5*nextSpeed;
-  const rollRequested = jumpHeld || w.rollTap > 0;
+  const rollRequested = (!timedRoll && jumpHeld) || w.rollTap > 0;
   // Tip the torso into the upcoming roll before contact. Only land() can
   // commit the roll, after checking the actual drop and clear ground.
-  if (w.combatMoves) {
+  if (w.combatMoves || timedRoll) {
     let prepare = false;
     if (w.y && w.verticalVelocity<0 && (rollRequested || runOut) && nextSpeed>2) {
       const fall = -w.verticalVelocity;

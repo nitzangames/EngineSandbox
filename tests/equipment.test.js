@@ -6,6 +6,7 @@ import { createEquipment, equipmentInput, PISTOL, MACHINE_GUN, SHOTGUN, LAUNCHER
   descentDraw, stepEquipment, resetEquipment } from '../src/walking/equipment.js';
 import { HANG, LOWER, WALL, UP, SWING, LEDGE_JUMP, ROLL, SHOULDER } from '../src/walking/traversal.js';
 import { VAULT_END } from '../src/walking/vault.js';
+import { surfacePadding } from '../src/walking/ground.js';
 import {GamepadInput,Pad} from '../src/gamepad.js';
 
 function fixture(packed=false,parts=labParts) {
@@ -188,13 +189,56 @@ test('extra gamepad actions are opt-in, edge-triggered and clear on disconnect',
   pad.sample([]);assert.equal(pad.held,0);
 });
 
-test('the carrier stows before a wall and restores the item when facing clear space',()=>{
-  const {w,k,step}=fixture(true);
-  w.z=labDeck.front+.44;
-  step({fire:true},20);
-  assert.ok(k.busy && !k.carry.draw && !k.shots);
-  w.yaw=0;step({},25);
-  assert.ok(!k.busy && k.carry.draw===1 && !k.shots);
+test('all weapons stay drawn at the deck wall and shots stop at its face',()=>{
+  for(const r of weapons){
+    const {w,k,step}=fixture(true);
+    step({slot:r.id},35);
+    w.z=labDeck.front+.37;
+    step({focus:true},20);
+    assert.ok(!k.busy && k.carry.draw===1 && k.carry.focus===1 && k.carry.wallRoom<.37,r.name);
+    step({focus:true,fire:true});
+    assert.equal(k.shots,1);
+    assert.equal(k.ammo[r.id],r.capacity-1);
+    for(let i=0;i<k.burst;i++)assert.ok(Math.abs(k.endZ[i]-labDeck.front-surfacePadding)<1e-6);
+    step({reload:true});
+    assert.ok(k.reload>0);
+    step({},100);
+    assert.equal(k.ammo[r.id],r.capacity);
+    assert.equal(k.hits,0);
+    if(r.id===LAUNCHER)assert.equal(k.impactZ,k.endZ[0]);
+  }
+});
+
+test('turning along a wall releases the grip, and manual stow still wins at contact',()=>{
+  const wall={kind:'wall',x:labX,y:0,z:2.5,w:6,h:3,d:.2};
+  const {w,k,step}=fixture(true,[wall]);
+  step({fire:true});step({},20);
+  assert.equal(k.shots,1);
+  assert.equal(k.cleared,0);
+  assert.ok(Math.abs(k.endZ[0]-2.6)<1e-6 && Math.abs(k.carry.wallRoom-.4)<.001);
+  w.yaw=-Math.PI/2;
+  const yaw=Math.PI/2,frame=createCarry();
+  step({yaw});
+  interpolateCarry(frame,k.previous,k.carry,.5);
+  assert.ok(k.previous.wallRoom<frame.wallRoom && frame.wallRoom<k.carry.wallRoom);
+  step({yaw},20);step({yaw,fire:true});
+  assert.ok(k.carry.wallRoom>.94 && k.carry.draw===1 && k.shots===2);
+  assert.ok(k.endZ[0]>2.6 && k.endX[0]<labX-10);
+  w.yaw=Math.PI;
+  step({toggle:true});step({fire:true},25);
+  assert.ok(k.holstered && !k.carry.draw && k.shots===2);
+  step({toggle:true});step({},25);
+  assert.ok(k.carry.draw===1 && k.carry.wallRoom<.41 && k.shots===2);
+});
+
+test('raising the sights above a low wall releases the grip and opens the shot',()=>{
+  const {k,step}=fixture(true,[{kind:'wall',x:labX,y:0,z:2.5,w:6,h:1.4,d:.2}]);
+  step({},20);
+  assert.ok(k.carry.wallRoom<.41 && k.carry.draw===1);
+  step({focus:true},25);
+  assert.ok(k.carry.wallRoom>1 && k.target===0);
+  step({focus:true,fire:true});
+  assert.equal(k.cleared,1);
 });
 
 test('hip shots on foot and mid-slide fire without zoom and keep the sight line below cover',()=>{

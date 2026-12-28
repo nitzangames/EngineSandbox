@@ -166,8 +166,8 @@ export function crossingHint(c,w,touch) {
   if(w.action===LOWER)return 'Lowering to the gold lip';
   if(w.action===LEDGE_JUMP)return 'Catch the next lip';
   if(w.action===HANG) {
-    if(w.face===c.face)return touch?'Tap Climb to pull onto the swing':'Space · Pull up onto the swing  ·  C to drop';
-    if(w.vaultTop===lip.frontY)return touch?'Release Jump · Tap Crouch to drop':'C to drop onto the shelf below';
+    if(w.face===c.face)return touch?'Tap Climb to pull onto the swing':'Space · Pull up onto the swing  ·  S or C to drop';
+    if(w.vaultTop===lip.frontY)return touch?'Stick fully down to drop':'S or C to drop onto the shelf below';
     if(w.z<balcony.back && w.x>2) {
       if(w.x>3.96)return touch?'Shimmy right toward the second lip':'D to shimmy toward the next lip';
       return touch?'Right + Jump to cross':'D + Space · Leap right to the second lip';

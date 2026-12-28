@@ -8,6 +8,8 @@ import { runnerFile } from '../src/walking/runner.js';
 import { createWalkerPose, createDummyPose } from '../src/walking/pose.js';
 import { createWalker, interpolateWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { climbParts, drills, practiceParts, practiceSurfaces } from '../src/parkour/layout.js';
+import { cliffsideRuins, stepRuins } from '../src/walking/ruins.js';
+import { STRIPE, STROKE, RUNG, HOIST, BEAM, WHEEL, WHEEL_STOP } from '../src/walking/tideData.js';
 import { HARD, SWING } from '../src/walking/traversal.js';
 import { barTop, climbFaces, courseParts, supportsFeet, vaultRail } from '../src/walking/course.js';
 import { climbingWall } from '../src/walking/climbingWall.js';
@@ -249,5 +251,54 @@ test('Explorer carries the last two holds and shoe contacts into the roof pull',
       }
     }
     assert.ok(crossed,name + ' missed the roof');
+  }
+});
+
+test('Tideworks grips keep the supporting fingers on the rope, rungs and rotating shaft',()=>{
+  const p=new Vector3();
+  for(const {actor,name,mesh,arms} of rigs)for(const stage of ['hoist','beam','wheel','balcony']){
+    const returning=stage==='balcony',duration=returning?400:190;
+    const c=cliffsideRuins(returning?'wheel':stage),t=c.tide,s=c.checkpoints[c.first];
+    const w=Object.assign(createWalker(Math.PI,{profile:'explorer',autoHurdle:true}),
+      {x:s.x,z:s.z,groundY:s.y,forwardMantle:1,cameraSprint:1});
+    if(returning)Object.assign(w,{yaw:0,z:t.exit.front-WHEEL_STOP,groundY:t.exit.frontY});
+    actor.releaseContacts();
+    let jumped=false,attached=0,checked=0;
+    for(let frame=0;frame<duration+150 && attached<duration;frame++){
+      const jump=!jumped && (returning || w.z<s.deck.back+STRIPE);
+      jumped||=jump;
+      const up=returning ? -1 : attached>95 && attached<122 ? 0 : attached>=122 && attached<149 ? -1:1;
+      stepWalker(w,0,-up,STEP,'run',jump,Math.PI,false,c.parts,c.surfaces,false,false,jump,'adventure');
+      stepRuins(c,w,STEP);
+      actor.pose(w,STEP,c.surfaces);
+      if(!w.tideGrip)continue;
+      attached++;
+      if(w.swingBlend<1)continue;
+      for(const arm of arms)checkArm(arm,1.12);
+      if(attached%5 || name!=='studio-runner')continue;
+      actor.model.updateMatrixWorld(true);
+      for(const [i,{vertices}] of arms.entries()){
+        const rope=w.tideGrip===HOIST;
+        const position=w.gripTravel/(rope?STROKE:RUNG)-i;
+        const phase=position-2*Math.floor(position/2);
+        // Only the loaded hand is pinned during a stroke. During a slide
+        // both hands close around the line, one above the other.
+        if(w.tideGrip!==WHEEL && phase<1 && w.gripSlide<1)continue;
+        if(w.gripSlide>0 && w.gripSlide<1)continue;
+        const z=w.tideGrip===BEAM?w.poleZ-(2-phase)*RUNG:w.poleZ;
+        const tips=new Set();
+        for(const {i:vertex,bone} of vertices){
+          mesh.getVertexPosition(vertex,p).applyMatrix4(mesh.matrixWorld);
+          const distance=rope?Math.hypot(p.x-w.poleX,p.z-w.poleZ):Math.hypot(p.y-w.poleY,p.z-z);
+          const gap=distance-w.poleRadius;
+          assert.ok(gap>-.003,stage+' pierced '+bone+' by '+(-gap));
+          if(gap<.005 && bone.includes('_03_'))tips.add(bone);
+        }
+        assert.equal(tips.size,5,stage+' lost a fingertip');
+        checked|=1<<i;
+      }
+    }
+    assert.equal(attached,duration);
+    if(name==='studio-runner')assert.equal(checked,3);
   }
 });

@@ -384,7 +384,8 @@ function createGroundedPose(model, mixer,
   function flexElbow(i,amount) {
     elbows[i].quaternion.premultiply(rotation.setFromAxisAngle(arms[i].hinge,amount));
   }
-  const carry = createCarryLayer(pelvis,spine,chest,neck,upperArms,hands,vault,tipAround,aimBone);
+  const carry = createCarryLayer(pelvis,spine,chest,neck,upperArms,hands,vault,tipAround,aimBone,
+    model.getObjectByName('studio-runner') ?? model.getObjectByName('humanoid'));
   const traversalPose = createParkourPose(model,pelvis,spine,chest,neck,head,upperArms,elbows,legs,tipAround,placeFoot,vault);
   const joints = [];
   pelvis.traverse(joint => joints.push(joint));

@@ -50,6 +50,8 @@ export class GamepadInput {
   labels = xbox;
   x = 0;
   forward = 0;
+  rawX = 0;
+  rawY = 0;
   throttle = 0;
   reverse = 0;
   yawRate = 0;
@@ -69,6 +71,7 @@ export class GamepadInput {
   }
   clear() {
     this.stopSprint();
+    this.rawX = this.rawY = 0;
     this.throttle = this.reverse = this.x = this.forward = this.yawRate = this.pitchRate = 0;
     this.masked = this.pending = this.pressed = this.held = 0;
   }
@@ -155,6 +158,10 @@ export class GamepadInput {
     const ax = Math.sign(x) * Math.max(0, Math.abs(x) - .09 * Math.abs(y));
     const ay = Math.sign(y) * Math.max(0, Math.abs(y) - .09 * Math.abs(x));
     const gain = move ? move / Math.hypot(ax,ay) : 0;
+    // Movement saturates at .96. A deliberate ledge release needs the
+    // original vertical travel, before scaling or replay quantization.
+    this.rawX = x;
+    this.rawY = y;
     this.x = ax * gain;
     this.forward = -ay * gain;
     // Speeds are radians per second. A softer centre allows fine aiming.
@@ -216,12 +223,13 @@ export function gamepadCue(input) {
       const names = {
         Space:l.jump, C:l.crouch, F:l.lower, R:l.retry, Backspace:l.retry, Shift:l.run, Alt:'Light tilt', E:l.jump, Q:l.strafe,
         'Hold Shift + W':`Stick up + ${l.run}`, 'Shift + W':`Stick up + ${l.run}`,
+        'S or C':'Stick fully down or '+l.crouch,
         W:'stick up', S:'stick down', A:'stick left', D:'stick right',
         'A / D':'Stick ← / →', 'A/D':'Stick ← / →', 'W / S':'Stick ↑ / ↓',
         'Drag':'Right stick', 'Drag to pivot':'Right stick to pivot',
         'Drag to orbit':'Right stick to orbit'
       };
-      result = text.replace(/\b(?:(?:Hold )?Shift \+ W|Drag to (?:pivot|orbit)|A ?\/ ?D|W \/ S|Drag|Space|Backspace|Shift|Alt|[CFRWASDEQ])\b/g,
+      result = text.replace(/\b(?:(?:Hold )?Shift \+ W|S or C|Drag to (?:pivot|orbit)|A ?\/ ?D|W \/ S|Drag|Space|Backspace|Shift|Alt|[CFRWASDEQ])\b/g,
         key => names[key] ?? key);
     }
     return result;

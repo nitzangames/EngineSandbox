@@ -7,6 +7,8 @@ import { HANG, LEDGE_JUMP, WALL, SWING } from '../src/walking/traversal.js';
 import { STEP_VAULT } from '../src/walking/vault.js';
 import { FINISHED } from '../src/parkour/race.js';
 import { TURN_END } from '../src/walking/wallTurn.js';
+import { WHEEL, WHEEL_STOP } from '../src/walking/tideData.js';
+import { cliffsideRuins } from '../src/walking/ruins.js';
 import { turnLips, kickStart, kickEnd, ascentLedges, BEAM, GAP, POLE, RAIL, SLIDE, WALL as WALL_LEG, swingLine, wallJumpStripe } from '../src/parkour/layout.js';
 const base = process.env.SANDBOX_URL || 'http://127.0.0.1:5190/';
 const out = process.env.SHOTS || 'artifacts/parkour';
@@ -238,6 +240,140 @@ async function corner(){
   await snap('corner-finish');
   console.log('PASS gamepad continuous forward through the turn, kick, catch and leap');
 }
+async function ledgeDrop(){
+  await page.goto(new URL('walking/?start=ruins&stage=tide',base).href);
+  await wait(()=>window.__walking?.sample().gamepad);
+  const mode=n=>wait(n=>window.__walking.sample().action===n,n);
+  await set(forward);
+  await mode(HANG);
+  await set();
+  const upper=await walk();
+  async function hold(x,y){
+    const start=(await walk()).actionTime;
+    await set([x,y]);
+    await wait(([t,hang])=>window.__walking.sample().actionTime>t+.28 || window.__walking.sample().action!==hang,[start,HANG]);
+    assert.equal((await walk()).action,HANG);
+  }
+  await hold(1,.01);
+  assert.ok(Math.abs((await walk()).x-upper.x)>.15);
+  await hold(-.8,.6);
+  await hold(0,.99);
+  await snap('partial-down');
+  await set([0,1]);
+  await wait(()=>window.__walking.sample().dropTarget);
+  await mode(HANG);
+  await hold(0,1);
+  const lower=await walk();
+  assert.ok(lower.vaultTop<upper.vaultTop-2);
+  await snap('lower-catch');
+  await set();
+  await wait(t=>window.__walking.sample().actionTime>t+.12,lower.actionTime);
+  await set([0,1]);
+  await wait(()=>window.__walking.sample().ruins.checkpoint==='hoist');
+  await set();
+  assert.ok(!(await walk()).crouch);
+  console.log('PASS lateral drift, diagonal shimmy, 99% down, full down and second drop after release');
+}
+async function ruinsMovement(){
+  await page.goto(new URL('walking/?start=ruins&stage=beam',base).href);
+  await wait(()=>window.__walking?.sample().gamepad);
+  await set(forward);
+  const start=await walk();
+  await wait(z=>window.__walking.sample().z<z-2,start.z);
+  await set([0,0,-.65]);
+  await wait(()=>window.__walking.sample().viewAngle>.7);
+  await set();
+  await wait(()=>window.__walking.sample().speed<.01);
+  // Roll across the horizontal axis in both directions. Neither the
+  // sign of the small vertical component nor a pause should select strafe.
+  for(const y of [-.12,0,.12,0]){
+    const t=(await walk()).ruins.tide.time;
+    await set([.72,y]);
+    await wait(t=>window.__walking.sample().ruins.tide.time>t+.38,t);
+    const w=await walk();
+    const right=w.vx*Math.cos(w.viewAngle)-w.vz*Math.sin(w.viewAngle);
+    assert.ok(right>1.8 && Math.sin(w.yaw-w.viewAngle)>.98 && w.rightStep<.01 && w.backStep<.01);
+    if(y===.12){
+      await snap('ruins-turn');
+      await set();
+      await wait(()=>window.__walking.sample().speed<.01);
+    }
+  }
+  await set([.72,0],[6]);
+  await wait(()=>window.__walking.sample().rightStep>.98);
+  await snap('ruins-strafe');
+  await set([0,1]);
+  await wait(()=>{
+    const w=window.__walking.sample();
+    return Math.cos(w.yaw-w.viewAngle)>.999 && w.speed>2.6;
+  });
+  const back=await walk();
+  assert.ok(back.backStep<.01 && back.rightStep<.01);
+  await set();
+  console.log('PASS analog turns across horizontal, pause, manual LT strafe and turn back with camera off-axis');
+}
+async function waterwheel(){
+  const {dock,exit,wheel}=cliffsideRuins('wheel').tide;
+  await page.goto(new URL('walking/?start=ruins&stage=wheel',base).href);
+  await wait(()=>window.__walking?.sample().gamepad);
+  // Swing the wheel to screen left with the right stick. Ease in to
+  // account for camera damping, then hold left all the way to the exit.
+  await set([0,0,.57]);
+  await wait(()=>window.__walking.sample().viewAngle< -1.1);
+  await set([0,0,.27]);
+  await wait(()=>window.__walking.sample().viewAngle< -1.54);
+  await set();
+  await page.waitForTimeout(350);
+  const left=[-1,.06];
+  await snap('wheel-look');
+  await set(left);
+  await wait(z=>window.__walking.sample().z<z,dock.front-4);
+  const run=await walk();
+  assert.ok(Math.abs(run.viewAngle+Math.PI/2)<.05 && Math.abs(run.x-dock.x)<.18);
+  assert.ok(run.vz< -2.6 && run.leftStep<.01);
+  await snap('wheel-approach');
+  await wait(z=>window.__walking.sample().z<=z,dock.back+WHEEL_STOP+.001);
+  await page.waitForTimeout(500);
+  const stop=await walk();
+  assert.ok(Math.abs(stop.z-dock.back-WHEEL_STOP)<.001 && !stop.y && !stop.speed);
+  assert.ok(Math.abs(stop.x-dock.x)<.4 && Math.cos(stop.yaw)<-.999);
+  await snap('wheel-stop');
+  const green=()=>wait(()=>document.querySelector('#lesson').classList.contains('release'));
+  await wait(()=>!document.querySelector('#lesson').classList.contains('release'));
+  await green();
+  await tap(0,left);
+  await wait(n=>window.__walking.sample().tideGrip===n,WHEEL);
+  await snap('wheel-grab');
+  await green();
+  await tap(0,left);
+  await wait(()=>window.__walking.sample().ruins.finished);
+  // From the same side view the wheel is now on the right.
+  const right=[1,0];
+  await set(right);
+  await wait(z=>{
+    const w=window.__walking.sample();
+    return w.z===z && !w.speed;
+  },exit.front-WHEEL_STOP);
+  await snap('return-stop');
+  await wait(()=>!document.querySelector('#lesson').classList.contains('release'));
+  await green();
+  await tap(0,right);
+  await wait(n=>window.__walking.sample().tideGrip===n,WHEEL);
+  await wait(z=>window.__walking.sample().z>=z,wheel.z);
+  const below=await walk();
+  assert.ok(below.moveSign===1 && below.tideGrip===WHEEL && below.poleY<wheel.y-wheel.r+.1);
+  await snap('return-under');
+  await green();
+  await tap(0,right);
+  await wait(z=>{
+    const w=window.__walking.sample();
+    return w.z>z && !w.y && !w.action;
+  },dock.back);
+  await set();
+  assert.equal((await walk()).groundY,dock.frontY);
+  await snap('return-dock');
+  console.log('PASS stick left to catch and finish, stick right to ride under the wheel and return to the dock');
+}
 async function ledges(){
   await page.goto(new URL('walking/?start=ledges',base).href);
   await wait(()=>window.__walking?.sample().gamepad);
@@ -365,7 +501,7 @@ async function rooftops(){
   console.log('PASS full rooftop course, checkpoint, menus, analog save and replay');
 }
 try {
-  for (const run of [studio,drills,climbs,explorer,jumpWall,corner,ledges,canyon,rooftops]) if(process.argv.length===2 || process.argv.includes(run.name)) await run();
+  for (const run of [studio,drills,climbs,explorer,jumpWall,corner,ledgeDrop,ruinsMovement,waterwheel,ledges,canyon,rooftops]) if(process.argv.length===2 || process.argv.includes(run.name)) await run();
   assert.deepEqual(errors,[]);
 } catch (e) {
   await snap('failure');

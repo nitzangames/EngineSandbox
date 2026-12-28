@@ -76,6 +76,8 @@ const traversalState = {
   swingRate: 0,
   swingPump: 0,
   swingBlend: 0,
+  zipSpeed: 0,
+  tideGrip: 0, gripTravel: 0, gripSpeed: 0, gripSlide: 0, paddle: 0, dropTarget: 0,
   catchVZ: 0,
   catchVY: 0,
   barFlight: 0,

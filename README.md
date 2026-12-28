@@ -110,24 +110,38 @@ On a controller, use **B / Circle** for cover and the triggers to aim and fire. 
 
 ### Cliffside Ruins
 
-[Start at the Sun gate](http://127.0.0.1:5190/?start=ruins) and follow the gold arrows.
+[Start at the Sun gate](http://127.0.0.1:5190/?start=ruins) and follow the gold arrows. On foot, push the stick or use **WASD** toward the target as it appears on screen. The runner turns toward travel. Rotating the camera while holding a direction steers the run, too. Press **D-pad →** or click **Follow** to recenter the view. To strafe, hold **LT / L2** or **Q**, or toggle **Strafe** on screen.
 
 1. Hold **W** to squeeze through the gate, sidle along the cliff, crawl, duck and slide. Steer with **A / D** and brake with **S** on the slope.
 2. Hold **Shift + W** and tap **Space** on the gold stripe to catch the rope swing. Tap **Space** again on the forward upswing when the prompt lights up. Use **W / S** to build momentum if you stop swinging.
 3. Keep sprinting and tap **Space** at the next stripe to jump the broken bridge.
 4. At the [sea bend](http://127.0.0.1:5190/?start=ruins&stage=bend), follow the stripe with **W → D → W**. You can pause on either turn. Use **S → A → S** to retrace the ledge.
-5. At the [twin ledges](http://127.0.0.1:5190/?start=ruins&stage=transfer), stop on the gold edge and press **F** to lower yourself. When the camera turns, hold **D** and tap **Space** to leap right. Release both keys when you catch the lip. Press **C** to drop onto the [lower terrace](http://127.0.0.1:5190/?start=ruins&stage=basin). Use **W + Space** at its far wall to pull up.
+5. At the [twin ledges](http://127.0.0.1:5190/?start=ruins&stage=transfer), stop on the gold edge and press **F** to lower yourself. When the camera turns, hold **D** and tap **Space** to leap right. Release both keys when you catch the lip. Tap **S**, **↓** or **C** to drop onto the [lower terrace](http://127.0.0.1:5190/?start=ruins&stage=basin). Use **W + Space** at its far wall to pull up.
 6. At the [suspended crossing](http://127.0.0.1:5190/?start=ruins&stage=ferry), board on green and release **W** on the centre diamond. Walk off as soon as the far lights turn green. A gold plate spans the last half metre while the platform is still moving. If a jump comes up short, release **W** and **Space** as you catch the rim to hang. From the deck, tap **F** near an open edge to lower yourself. Use **A / D** to shimmy, **Space** to haul yourself up or **C** to let go.
 7. At the [split viaduct](http://127.0.0.1:5190/?start=ruins&stage=fork), follow the teal arrows left, forward and right for solid footing. For the shortcut, sprint straight ahead with **Shift + W**, tap **Space** on the gold stripe and keep running. Each red slab drops just over a second after you step on it.
 8. Line up with the orange holds and press **Space** to grab. Hold **W + Space** to climb. At the third orange hold, continue up for the two gold jumps, or switch to **D + Space** to traverse the teal holds around the corner. Switch back to **W + Space** when your feet find support. Release **W** as you pull up.
 9. Walk through the summit arch into [The Hanging Aqueduct](http://127.0.0.1:5190/?start=ruins&stage=aqueduct). Hold **W** and tap **Space** on the gold stripe to jump to the first swing. Release both keys as your hands catch to hang, then tap **Space** to pull up. Jump from the next stripe when the paired arrows turn green. Your jump carries the platform’s speed and direction at takeoff. Jump from the second swing to the landing.
 10. At the [counterweight lift](http://127.0.0.1:5190/?start=ruins&stage=lift), jump from the stripe on green. Release **W** and **Space** as you catch the rim to ride the lift up 3.6 metres. Pull up near the top and jump on green to the upper terrace.
-11. Jump from the stripe to the [breaking ledges](http://127.0.0.1:5190/?start=ruins&stage=fracture). Each red ledge lasts **3.2 seconds** after you grab it. Hold **D** and tap **Space** to leap right. Release both keys as you catch, then repeat to reach the gold rim. Press **Space** to pull up.
-12. For the [cliff kick](http://127.0.0.1:5190/?start=ruins&stage=kick), hold **W** to run along the right wall. Tap **Space** at the gold chevrons to kick left toward the swinging deck. Catch the rim, pull up and jump to the sun gate to finish.
+11. Line up with the middle of the first red ledge and jump from the stripe to the [breaking ledges](http://127.0.0.1:5190/?start=ruins&stage=fracture). Each red ledge lasts **3.2 seconds** after you grab it. If you catch near the left end, shimmy right with **D** first. Hold **D** and tap **Space** to leap right. Release both keys as you catch, then repeat to reach the gold rim. Press **Space** to pull up.
+12. For the [cliff kick](http://127.0.0.1:5190/?start=ruins&stage=kick), hold **W** to run along the right wall. Tap **Space** at the gold chevrons to kick left toward the swinging deck. Catch the rim, pull up and jump through the arch at the end of the aqueduct.
+13. Enter [The Bell Tower](http://127.0.0.1:5190/?start=ruins&stage=bell). Hold **Shift + W** to vault both rails automatically. Keep running straight off the red edge.
+14. For the [landing roll](http://127.0.0.1:5190/?start=ruins&stage=roll), tap **Space** when the roll cue lights up, in the last 0.38 seconds before landing. A fresh tap lets you roll through the drop at speed. Holding the key from the start of the fall won't work.
+15. At the [swing chain](http://127.0.0.1:5190/?start=ruins&stage=bars), sprint and jump at the gold stripe. Keep holding forward and tap **Space** on each of the three forward swings as the bar ends turn green. Pump with **W / S** if you lose momentum.
+16. In the [tower shaft](http://127.0.0.1:5190/?start=ruins&stage=shaft), hold **W** straight ahead. Tap **Space** once per gold panel to kick left, right and left again. After **3/3**, keep holding **W** and let the runner step onto the balcony. Wait for the zip-line stripe before jumping again.
+17. Sprint and jump at the stripe to grab the [zip line](http://127.0.0.1:5190/?start=ruins&stage=zip). Tap **Space** at the green flags to launch toward the bell or **C** to let go. If an early jump catches the rim, release movement to hang and tap **Space** to pull up.
+18. Continue under the bell to [The Tideworks](http://127.0.0.1:5190/?start=ruins&stage=tide). Walk off the gold edge or stop there and press **F** to hang. Tap **S**, **↓** or **C** to catch the lower lip. Release and press again to land on the walkway. On a gamepad, push the left stick fully down for each drop.
+19. Sprint with **Shift + W** and tap **Space** on the stripe to catch the [climbing rope](http://127.0.0.1:5190/?start=ruins&stage=hoist). Hold **W** to climb or **S** to slide. Release the direction to brake. Tap **Space** at the green knot to jump to the fork.
+20. At the [overhead crossing](http://127.0.0.1:5190/?start=ruins&stage=beam), follow teal straight ahead. Sprint and jump from the stripe, then use **W / S** to move hand over hand. Jump at the green end rung. For the faster gold shortcut, move right before takeoff, sprint and jump at each stripe across both pistons. Move left on the far bank.
+21. Sprint straight through the [tilting platforms](http://127.0.0.1:5190/?start=ruins&stage=tilt). Tap **Space** on each stripe. The far end tips down as you cross the pivot, so waiting on the tip changes your takeoff.
+22. At the [waterwheel](http://127.0.0.1:5190/?start=ruins&stage=wheel), push toward the wheel. If it's on the left of the screen, hold **left**. The runner stops at the edge. Keep holding toward the wheel and jump when the incoming bar turns green (**A** on Xbox, **×** on PlayStation, **Space** on keyboard). In the default Follow view, the camera swings to the side after the catch. Jump again when the bar turns green over the top to land on the balcony. For a faster crossing, start sprinting on green and jump at the stripe.
 
-On touch, steer with the stick. Tap **Lower** on a gold edge, push right and tap **Jump** to cross, then tap **Crouch** to drop. In the aqueduct, release the stick and **Jump** when you catch a platform. Tap **Climb** to pull up or push right and tap **Jump** to leap between the red ledges.
+To ride back, head toward the wheel from the balcony. Hold toward the wheel at the edge and jump on green. Ride **under** the axle, then jump again when the bar turns green beside the dock. Your time trial ends on the first balcony landing.
+
+On touch, steer with the stick. Tap **Lower** on a gold edge, push right and tap **Jump** to cross, then tap **Crouch** to drop. In the aqueduct, release the stick and **Jump** when you catch a platform. Tap **Climb** to pull up or push right and tap **Jump** to leap between the red ledges. At the Bell Tower, tap **Run** once, push up and tap **Jump** for each cue. In the Tideworks, pull the stick fully down or tap **Crouch** once for each drop. Push the stick up or down on the rope and the overhead beam, and center it to stop.
 
 Falls return you to the last checkpoint. **R** restarts from the selected start. Use **Start at** to practice the [galleries](http://127.0.0.1:5190/?start=ruins&stage=tunnel), [rope swing](http://127.0.0.1:5190/?start=ruins&stage=rope), [broken bridge](http://127.0.0.1:5190/?start=ruins&stage=gap) or [summit climb](http://127.0.0.1:5190/?start=ruins&stage=tower).
+
+For a [full-course time trial](http://127.0.0.1:5190/?start=ruins&trial=1), press **T** or select **Time trial** at the Sun gate. You can also race from any practice start to the Tideworks balcony, including a [Tideworks-only trial](http://127.0.0.1:5190/?start=ruins&stage=tide&trial=1). The [original finish at the bell](http://127.0.0.1:5190/?start=ruins&trial=1&finish=bell) keeps its own times and ghosts. Add `&finish=bell` to an earlier practice trial to race its old ghost. The first movement or action starts the clock. Trials run at full speed and a fall restarts the attempt from the selected start. Your browser keeps a separate best time for each start. Runs up to 10 minutes also save a ghost to race on the next attempt.
 
 ### Climbing Studio
 
@@ -172,7 +186,7 @@ Use **Wall** to switch between **Compact**, **Standard**, **Long reach** and **M
 | [Pedestrians](http://127.0.0.1:5190/?start=crowd) | Follow the green shopper through the orange doors. Fire into the air to see nearby people run and then resume their routes. |
 | [City traffic](http://127.0.0.1:5190/?start=traffic) | Press **E** to enter the red hatchback. Drive with **W/S**, steer with **A/D**, hold **Space** to brake and press **E** to exit. Follow the arrows. Colored lines show which approach has the green light. Stand on a crossing to check that traffic yields. |
 
-For an [Adventure balcony transfer](http://127.0.0.1:5190/?start=heights&balcony=1&profile=adventure), stop one step from the open gold edge of a balcony and tap **F** to lower yourself. Once the camera turns to face your hands, hold **S** and tap **Space** to jump backward. Release **S** when you catch the other side and press **Space** again to climb.
+For an [Adventure balcony transfer](http://127.0.0.1:5190/?start=heights&balcony=1&profile=adventure), stop one step from the open gold edge of a balcony and tap **F** to lower yourself. Once the camera turns to face your hands, press **S + Space** together to jump backward. Release **S** when you catch the other side and press **Space** again to climb.
 
 The block uses eight pedestrians and eight traffic cars. Pedestrians steer around one another, react to approaching vehicles and open doors along their routes. They are noncombatants without a damage model. The red hatchback is the player vehicle. Traffic follows two one-way circuits through four intersections and waits behind stopped cars. A blocked lane can queue until you move the obstruction or reset. NPC routing covers street level and shop interiors. The upper floors are a player traversal course.
 
@@ -298,7 +312,7 @@ With the dev server running, use `node tools/bridge-review.mjs` to record [Bridg
 
 [Movement checklist and implementation notes](docs/MOVEMENT_REFERENCE.md) · [Try Running mantle](http://127.0.0.1:5190/?start=tall-platform&gear=1)
 
-Hold **Shift + W**, tap **Space once** at the yellow floor stripe and keep running toward the 1.75 m deck. The runner grabs the lip and runs out of the climb at sprint speed. This works with or without a weapon. In the [Adventure version](http://127.0.0.1:5190/?start=tall-platform&profile=adventure), release **W and Space** before hand contact to hang. From a hang press **Space** to climb or **C** to drop.
+Hold **Shift + W**, tap **Space once** at the yellow floor stripe and keep running toward the 1.75 m deck. The runner grabs the lip and runs out of the climb at sprint speed. This works with or without a weapon. In the [Adventure version](http://127.0.0.1:5190/?start=tall-platform&profile=adventure), release **W and Space** before hand contact to hang. From a hang press **Space** to climb or **S**, **↓** or **C** to drop.
 
 [Play Adventure · Rooftop moves](http://127.0.0.1:5190/?start=traversal) · [Practice just the landing](http://127.0.0.1:5190/?start=roll&gear=1)
 
@@ -465,7 +479,7 @@ The [original single-bar course](http://127.0.0.1:5190/parkour/?classic=1) keeps
 | C | Tap to crouch or stand. At speed, slide. While hanging, drop. |
 | Hold forward on a wall | Keep running through an inside corner. Tap Jump between walls to kick off at the next foot plant. |
 | Release forward | Leave a wall run or hang at the top of a vertical wall climb. |
-| While hanging | **A / D** to shimmy and turn corners, **A / D + Space** to leap sideways, **S + Space** to jump to an opposite wall, **Space** alone to climb, **C** to drop. |
+| While hanging | **A / D** to shimmy and turn corners, **A / D + Space** to leap sideways, **S + Space** to jump to an opposite wall, **Space** alone to climb, **S**, **↓** or **C** to drop. |
 | F | Lower over a nearby exposed lip. |
 | R, Enter | Return to the last checkpoint for two seconds of penalty or restart the clock from the beginning. In the studio R resets an unarmed drill. |
 | H or Escape | Pause, view controls, enable sound, change the ghost, watch a saved run or shuffle the route. |
@@ -487,7 +501,8 @@ Focus the [walking studio](http://127.0.0.1:5190/?start=hang) or [rooftop course
 | Strafe or backpedal | Weapon drawn or hold LT | Weapon drawn or hold L2 |
 | Shimmy / pump a swing | Left stick sideways / up and down | Left stick sideways / up and down |
 | Jump, vault, wall kick or release a bar | A | × |
-| Toggle crouch or drop from a hang | Click right stick | R3 |
+| Drop from a ledge | Left stick fully down or click right stick | Left stick fully down or R3 |
+| Toggle crouch | Click right stick | R3 |
 | Slide while sprinting | Click right stick | R3 |
 | Take or leave cover, hold to dash | B | ○ |
 | Lower over the edge | B | ○ |
@@ -593,7 +608,7 @@ Open [the preview](http://127.0.0.1:5190/). To host the production build, serve 
 
 With either server running, use `npm run test:browser` to check traversal, doors, shots, camera clearance, driving, exits, car jumps and all three flight drills in Chrome. Inspect the screenshots in `artifacts/playtest/`, `artifacts/doors/`, `artifacts/studio-cars/` and `artifacts/flight/`.
 
-Run `npm run test:ruins` for a keyboard run through Cliffside Ruins, fall recovery, both viaduct and summit routes, mouse orbit and touch controls. Use `REVIEW=arms SHOTS=artifacts/ruins/review npm run test:ruins` on the dev server for synchronized front, side, overhead and gameplay views.
+Run `npm run test:ruins` for keyboard and touch runs through Cliffside Ruins, fall recovery, both viaduct and summit routes, mouse orbit, the aqueduct, the Bell Tower, both Tideworks routes and saved ghosts after reload. Use `TIDE_ONLY=1 npm run test:ruins` or `BELL_ONLY=1 npm run test:ruins` to isolate either section. Use `REVIEW=arms SHOTS=artifacts/ruins/review npm run test:ruins` on the dev server for synchronized front, side, overhead and gameplay views.
 
 Run `npm run test:climbing` against the running server to check both routes, camera orbit, rig comparison, a drop, touch input and a simulated gamepad. Inspect `artifacts/climbing/` and `artifacts/parkour/pad-explorer-*.png`.
 

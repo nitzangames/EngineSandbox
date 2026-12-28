@@ -1,3 +1,4 @@
+import { HOIST, BEAM, RUNG, STROKE } from './tideData.js';
 import { LEDGE_JUMP, LEDGE_LOAD, GRIP_DISTANCE } from './ledgeJump.js';
 import { longMove } from './explorer.js';
 import { HANG, WALL_ASCENT, WALL_REACH } from './traversal.js';
@@ -164,18 +165,20 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   }
 
   // A bar needs an overhand grip, with the knuckles above the cylinder.
-  function orientPalm(w, i, plant, grip = 'ledge', yaw = w.yaw, rungDepth = 0, open = 0) {
+  function orientPalm(w, i, plant, grip = 'ledge', yaw = w.yaw, rungDepth = 0, open = 0, barZ = w.poleZ) {
     if (!plant) return;
     const hand = hands[i], contact = palms[i];
     worldQ.setFromAxisAngle(axis.set(0, 1, 0), yaw).multiply(contact.frame);
     const hold = grip === 'hold', rung = grip === 'rung';
     const seam = grip === 'seam', swing = grip === 'swing';
     if (rung || hold) hand.getWorldPosition(gripPoint);
+    const rope=grip==='rope';
+    if(rope)worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(0,0,1),(i?1:-1)*Math.PI/2));
     const hook = swing ? -.98 : -.46;
     // A corner can put the two palms on perpendicular faces. Use the
     // contact's frame for the knuckles and fingertips until each releases.
-    const pitch = seam ? -1.05 : swing || rung ? hook : hold && hasKnuckles ? .080 : .19;
-    const pitchAxis = hold ? axis.set(Math.cos(yaw),0,-Math.sin(yaw)) : across;
+    const pitch = rope ? Math.PI/2-.98 : seam ? -1.05 : swing || rung ? hook : hold && hasKnuckles ? .080 : .19;
+    const pitchAxis = rope?axis.set(0,i?1:-1,0):hold ? axis.set(Math.cos(yaw),0,-Math.sin(yaw)) : across;
     parentQ.setFromAxisAngle(pitchAxis, pitch);
     worldQ.premultiply(parentQ);
     if (grip === 'ledge' && w.vaultHandPitch) worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(1, 0, 0), w.vaultHandPitch));
@@ -195,10 +198,17 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
         // Only the fingertips fit into a panel joint. Keep the wrist
         // below the knuckles and close the last joint under load.
         goal.y = thumb ? .65 : joint.parent === hand ? .30 : -.58;
+      } else if(rope){
+        // Turn the overhand grip upright. Oppose the thumb on the
+        // outside of the line and wrap the pads around its far face.
+        const side=i?1:-1,base=joint.parent===hand;
+        const depth=thumb?-w.poleRadius-.011:base?.006:.031;
+        const height=thumb?(base?.024:-.002):base?.051:.044;
+        goal.set(w.poleX-side*depth-hips.x,thumb?.011:0,w.poleZ-height-hips.z);
       } else if (swing) {
         // Curl over the cylinder. Start from each knuckle, so the little
         // finger can close earlier. Hold the thumb against the near face.
-        const along = (hips.z - w.poleZ) * w.moveSign;
+        const along = (hips.z - barZ) * w.moveSign;
         const base = joint.parent === hand;
         const depth = thumb ? -w.poleRadius - .011 : base ? .006 : .031;
         goal.multiplyScalar(depth - along);
@@ -227,7 +237,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
         goal.y = joint.parent === hand ? -.01 : -.045;
         if (joint.parent !== hand) child.quaternion.slerp(localQ.identity(), 1-(1-plant)**2);
       }
-      fingerDirection.lerp(goal.normalize(), plant).normalize();
+      fingerDirection.lerp(goal.normalize(), (swing || rope) ? plant*(1-open) : plant).normalize();
       aim(joint, child, fingerGoal.copy(hips).add(fingerDirection));
     }
   }
@@ -1441,7 +1451,39 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   const hangingReach = Math.min(armLength[0] + foreLength[0], armLength[1] + foreLength[1]) * 0.93;
   // The simplified rig has solid hands with the wrist at the end of the block.
   const hasKnuckles = palms[0].fingers.length > 0;
+  function climbLine(w,blend,rope){
+    // Travel, rather than elapsed time, fixes which hand is loaded. At
+    // every integer stroke one hand passes the other. The support stays
+    // at the exact same rung when movement pauses or reverses.
+    const spacing=rope?STROKE:RUNG;
+    const s=w.gripTravel/spacing;
+    const slide=rope?w.gripSlide:0;
+    const grip=1-(1-blend)*.18;
+    const reach=hangingReach*(rope?.39:.86);
+    upperArms[0].getWorldPosition(hips).lerp(upperArms[1].getWorldPosition(goal),.5);
+    model.position.y+=(w.poleY-reach-hips.y)*blend;
+    model.position.z+=(w.poleZ+(rope?.425:.066-spacing/2)-hips.z)*blend;
+    across.set(-1,0,0);forward.set(0,0,-1);
+    for(let i=0;i<2;i++){
+      const side=i?1:-1,base=2*Math.floor((s-i)/2)+i;
+      const u=ease(s-base,0,1);
+      const passing=4*u*(1-u)*(1-slide);
+      const shift=(base+2*u-s-.5)*spacing;
+      if(rope){
+        const h=THREE.MathUtils.lerp(shift,side*.109,slide);
+        palm.set(w.poleX+side*(.067+.099*passing),w.poleY+h,w.poleZ-.022+.058*passing);
+        solveArm(i,palm,grip,0,-1.6,grip,-.83);
+        orientPalm(w,i,grip,'rope',Math.PI,0,passing);
+      }else{
+        const z=w.poleZ-shift-spacing/2;
+        palm.set(w.poleX+side*(.24+.043*passing),w.poleY+.022-.124*passing,z+.067);
+        solveArm(i,palm,grip,0,-.38,grip,-1.55);
+        orientPalm(w,i,grip,'swing',Math.PI,0,passing,z);
+      }
+    }
+  }
   function gripBar(w, blend) {
+    if(w.tideGrip===HOIST || w.tideGrip===BEAM)return climbLine(w,blend,w.tideGrip===HOIST);
     // Swing the shoulders about the wrists, keeping a little elbow flex and
     // room for the head under the bar on both halves of the arc.
     const y = w.poleY + (hasKnuckles ? 0.022 : 0);

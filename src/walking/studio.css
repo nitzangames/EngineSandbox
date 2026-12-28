@@ -274,3 +274,8 @@ body:has(#bindings:not([hidden])) #world-map,.split #world-map {display:none}
   body:has(#climb-layout,#passage-stage) .heading select { width:116px }
   body:has(#climb-layout,#passage-stage) #lesson { bottom:calc(106px + env(safe-area-inset-bottom)) }
 }
+
+#yard-time.ruins-clock { left:var(--pad); right:auto; font-variant-numeric:tabular-nums }
+@media(max-width:810px) {
+  #yard-time.ruins-clock { top:calc(var(--pad) + 50px); max-width:39vw; line-height:1.2 }
+}

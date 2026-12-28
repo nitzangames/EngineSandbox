@@ -138,6 +138,8 @@ async function start() {
     taps = 0,
     touch = 0,
     stick = 0,
+    stickDown = 0,
+    stickSide = 0,
     pointer = -1,
     lastX = 0,
     lastY = 0;
@@ -172,7 +174,7 @@ async function start() {
   const controller = gamepad.input, padCue = gamepadCue(controller);
   let padOrbit = false, strafeKey = false, strafeTouch = false;
   function release() {
-    held = taps = touch = stick = 0;
+    held = taps = touch = stick = stickDown = stickSide = 0;
     controller.consume();
     controller.stopSprint();
     strafeKey = false;
@@ -286,7 +288,7 @@ async function start() {
     }
     if (!(k & actionKeys)) held |= k;
     if (k === JUMP) held |= JUMP_HELD;
-    if (k & actionKeys) taps |= k;
+    if (k & actionKeys || (k === BACK && a.walker.action === HANG)) taps |= k;
   });
   window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyQ') strafeKey = false;
@@ -334,6 +336,8 @@ async function start() {
       x = e.clientX - box.x - box.width / 2,
       y = e.clientY - box.y - box.height / 2;
     const len = Math.max(30, Math.hypot(x, y));
+    stickDown = Math.min(1, y / 30);
+    stickSide = x / len;
     stick = (x / len > 0.4 ? RIGHT : x / len < -0.4 ? LEFT : 0) | (y / len > 0.4 ? BACK : y / len < -0.4 ? FORWARD : 0);
     nub.style.transform = 'translate(' + (28 * x) / len + 'px,' + (28 * y) / len + 'px)';
   }
@@ -345,7 +349,7 @@ async function start() {
     if (pad.hasPointerCapture(e.pointerId)) moveStick(e);
   };
   pad.onlostpointercapture = () => {
-    stick = 0;
+    stick = stickDown = stickSide = 0;
     nub.style.transform = '';
   };
   el('strafe').onpointerdown = () => {
@@ -415,7 +419,11 @@ async function start() {
     if (pressed & Pad.retry) mask |= RETRY;
     const tap = !!(mask & CROUCH || pressed & Pad.crouch);
     const sprint = !!(mask & FAST || controller.sprinting) && !(mask & SLOW);
-    if (crouch.update(a.walker, tap, sprint, !!(mask & JUMP))) mask |= CROUCH;
+    const keys = held | taps;
+    const digital = keys & (FORWARD | BACK | LEFT | RIGHT);
+    const down = digital ? Number(!!(keys & BACK) && !(keys & FORWARD)) : stick ? stickDown : controller.rawY;
+    const side = digital ? Number(!!(keys & (LEFT | RIGHT))) : stick ? stickSide : controller.rawX;
+    if (crouch.update(a.walker, tap, sprint, !!(mask & JUMP), down, side)) mask |= CROUCH;
     else mask &= ~CROUCH;
     if ((mask & JUMP) && a.walker.crouch && !a.walker.slide) mask |= CROUCH_JUMP;
     return mask;
@@ -501,7 +509,7 @@ async function start() {
     }
     if (a.status === READY) cue = coarse.matches ? 'Tap Run and push the stick' : 'W + Shift to start';
     else if (w.action === LEDGE_JUMP) cue = 'Hold Space to climb · Release to hang';
-    else if (w.action === HANG) cue = route.version >= 19 ? 'A / D to shimmy · Jump sideways or back · Space to climb' :
+    else if (w.action === HANG) cue = route.version >= 19 ? 'A / D shimmy · Jump sideways or back · Space climb · S or C drop' :
       'A / D to shimmy · Space to climb · C to drop';
     else if (w.action === UP) cue = 'Keep moving to climb over';
     else if (w.action === SWING) {
@@ -520,7 +528,7 @@ async function start() {
       (coarse.matches ? 'Hold sideways to step off' : 'Shift faster · Hold A or D alone to step off') :
       (coarse.matches ? 'Run to balance faster' : 'Shift faster · Alt slower');
     if (coarse.matches && !controller.active) {
-      if (w.action === HANG) cue = 'Stick sideways to shimmy · Jump to climb';
+      if (w.action === HANG) cue = 'Stick sideways to shimmy · Jump to climb · Fully down to drop';
       else
         cue = cue
           .replace('Space   ·   Jump', 'Jump')

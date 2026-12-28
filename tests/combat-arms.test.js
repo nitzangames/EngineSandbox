@@ -7,6 +7,7 @@ import {moveInCover} from '../src/walking/cover.js';
 import {createDuel} from '../src/walking/rival.js';
 import {duelParts,duelDecks,rivalSpawn,yardX} from '../src/walking/rivalYard.js';
 import {runnerFile} from '../src/walking/runner.js';
+import {replaceRunnerSkin} from '../src/walking/actor.js';
 import {createWalkerPose,createDummyPose} from '../src/walking/pose.js';
 import {createWalker,stepWalker,STEP} from '../src/walking/controller.js';
 import {createEquipment,stepEquipment,equipmentInput,weapons,PISTOL,MACHINE_GUN,LAUNCHER} from '../src/walking/equipment.js';
@@ -77,6 +78,31 @@ test('both rigs carry, sprint, swap shoulders, fire and reload on the relaxed hi
   }
 });
 
+for(const dummy of [false,true])test((dummy?'Dummy':'Runner')+' keeps both grips and muzzle clearance through a close-wall shoulder swap',async()=>{
+  const actor=await makeActor(dummy),check=armCheck(actor,dummy),tip=new Vector3();
+  const parts=[{kind:'wall',x:0,y:0,z:-.1,w:6,h:3,d:.2}];
+  for(const weapon of weapons){
+    actor.releaseContacts();
+    const w=createWalker(Math.PI),kit=createEquipment(false,true),input=equipmentInput();
+    input.focus=true;
+    kit.selected=kit.carry.item=weapon.id;
+    for(let i=0;i<140;i++){
+      w.z=.37+.035*Math.max(0,48-i,i-96);
+      input.swap=i===70;
+      stepEquipment(kit,w,input,STEP,parts,[]);
+      actor.pose(w,STEP,[],kit.carry);
+      const frame=weapon.name+' frame '+i;
+      check.measure(frame,!i);
+      const grip=actor.grip;
+      for(const [j,hand] of check.hands.entries())
+        assert.ok(pos(hand).distanceTo(grip.sockets[j])<.015,'lost grip '+frame);
+      tip.set(0,weapon.height,-weapon.tip).applyQuaternion(grip.rotation).add(grip.position);
+      assert.ok(tip.z>=0,'buried muzzle '+frame+' '+tip.z);
+      if(i>=70 && i<95)assert.equal(kit.pan,0,'turned into the wall '+frame);
+    }
+  }
+});
+
 test('a dropped prop leaves both hands free to brace through impact and rebound',async t=>{
   const actor=await makeActor();
   const check=armCheck(actor);
@@ -105,7 +131,7 @@ test('a dropped prop leaves both hands free to brace through impact and rebound'
 
 // Transform the moving skin into the local frame of the actual practice
 // boxes. A clear muzzle alone can still leave a stock inside the head.
-test('either shoulder clears the stock and brings the support fingers onto the grip',async()=>{
+test('either shoulder clears the stock and wraps both hands around the grips',async()=>{
   const actor=await makeActor(), grip=actor.grip;
   const mesh=actor.model.getObjectByName('studio-runner');
   const vertices=[],p=new Vector3(),inverse=new Quaternion();
@@ -153,6 +179,20 @@ test('either shoulder clears the stock and brings the support fingers onto the g
         assert.ok(!core.some(box=>box.containsPoint(p)),weapon.name+' buried '+finger);
       }
       assert.equal(contacts.size,5,weapon.name+' support hand on side '+side);
+      // The firing fingertips turn back around the far edge. A straight
+      // finger can touch the front of the handle and still miss this face.
+      const handle=boxes[1],wrapped=new Set();
+      for(const [j,finger] of fingers[side>0?'R':'L']){
+        if(!bone(j).includes('_03_'))continue;
+        mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
+        p.sub(grip.position).applyQuaternion(inverse);
+        if(handle.distanceToPoint(p)>.012)continue;
+        if(finger==='thumb' ? p.z>=handle.max.z :
+          finger==='index' ? p.z<=handle.min.z && p.y>.01 :
+          finger==='pinky' ? side*p.x<0 :
+          side*p.x<handle.min.x && p.z>handle.min.z+.005)wrapped.add(finger);
+      }
+      assert.equal(wrapped.size,5,weapon.name+' trigger hand on side '+side+' '+[...wrapped]);
     }
   }
 });
@@ -183,7 +223,46 @@ test('cover entry, turning and blind fire preserve the hinge and wrist alignment
   t.diagnostic('Cover wrist bend / hinge deviation / frame rotation '+check.summary());
 });
 
-test('long props leave the lower back with the shooting hand already on the grip',async t=>{
+test('slung receivers rest against the upper back through live outfit changes',async()=>{
+  const actor=await makeActor(), mesh=actor.model.getObjectByName('studio-runner');
+  const chest=actor.model.getObjectByName('chest'),p=new Vector3(),inverse=new Quaternion();
+  const carry=createEquipment(false,true).carry,w=createWalker(Math.PI),grip=actor.grip;
+  const props=weapons.slice(MACHINE_GUN-1,LAUNCHER).map(weapon=>{
+    const geometry=buildWeapon(weapon.id).children[0].geometry;
+    geometry.computeBoundingBox();
+    return {weapon,box:geometry.boundingBox};
+  });
+  for(const id of ['breakwater','lux','splash','duster','bolt']){
+    const {scene}=await loadWalkerRig({path:'public/characters/'+id+'.glb',withMesh:true});
+    replaceRunnerSkin([actor.model],scene);
+    const upper=[];
+    for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+      const bone=mesh.skeleton.bones[mesh.geometry.attributes.skinIndex.getX(i)];
+      if(/^(chest|shoulder|neck|spine|head)/.test(bone.name))upper.push(i);
+    }
+    for(const {weapon,box} of props)for(const side of [-1,1]){
+      Object.assign(carry,{item:weapon.id,side,draw:0});
+      actor.pose(w,STEP,[],carry);
+      actor.model.updateMatrixWorld(true);
+      const label=id+' '+weapon.name+' side '+side;
+      const muzzle=p.set(0,weapon.height,-weapon.tip).multiplyScalar(grip.scale)
+        .applyQuaternion(grip.rotation).add(grip.position);
+      assert.ok(muzzle.y>pos(chest).y+.25,label+' muzzle stays up');
+      inverse.copy(grip.rotation).invert();
+      const core=box.clone().expandByScalar(-.008);
+      let distance=Infinity;
+      for(const i of upper){
+        mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld);
+        p.sub(grip.position).applyQuaternion(inverse).divideScalar(grip.scale);
+        assert.ok(!core.containsPoint(p),label+' buried in the back');
+        distance=Math.min(distance,box.distanceToPoint(p));
+      }
+      assert.ok(distance<.009,label+' gap '+distance);
+    }
+  }
+});
+
+test('long props leave the sling with the shooting hand already on the grip',async t=>{
   const actor=await makeActor();
   let peak=0;
   for(const run of [false,true])for(const weapon of weapons){

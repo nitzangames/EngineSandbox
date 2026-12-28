@@ -186,6 +186,8 @@ test('leave both failing stones, then run the wall and kick onto the final swing
   assert.equal(q.rider,CATCH);
   until(()=>w.z<q.platforms[CATCH].back+STRIPE,forward);
   tick(1,true);
-  until(()=>c.finished,forward);
+  until(()=>c.aqueductComplete,forward);
   assert.equal(w.groundY,q.end.frontY);
+  assert.ok(!c.finished);
+  until(()=>c.checkpoints[c.checkpoint].id==='bell',forward);
 });

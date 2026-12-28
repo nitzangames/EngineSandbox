@@ -1,3 +1,6 @@
+import { tideworks } from './tideData.js';
+import { resetTide, stepTide } from './tideworks.js';
+import { tideHint } from './tideHint.js';
 import { passageCourse, passageStart, passageHint } from './passages.js';
 import { climbingWall } from './climbingWall.js';
 import { CLIMB } from './explorer.js';
@@ -8,13 +11,14 @@ import { ruinsCrossing, resetCrossing, stepCrossing, crossingHint } from './ruin
 import { aqueductData } from './aqueductData.js';
 import { resetAqueduct, stepAqueduct, aqueductHint } from './aqueduct.js';
 import { standingOn } from './movingDeck.js';
+import { bellTower, resetLine, stepLine, bellHint } from './bellTower.js';
 
 const base=6;
 export const ruinsStart={...passageStart,name:'Cliffside Ruins',y:base+passageStart.y};
 
 // The upper galleries end in a chute. Its runout, the broken viaduct
 // and the tower all share one collision list and one world-space scale.
-export function cliffsideRuins(start) {
+export function cliffsideRuins(start,finish) {
   const path=passageCourse({base,layout:'ruins'});
   const runway=deck(0,4.4,-path.slide.back,52,base);
   const bridge=deck(0,4.6,57.85,68,base);
@@ -33,7 +37,9 @@ export function cliffsideRuins(start) {
     parts.push({kind:'wall',x:side*(beam.w/2-.52),z:pivotZ,y:0,w:.82,d:1.06,h:pivotY});
   }
   const aqueduct=aqueductData(surfaces,tower.cap);
-  const exit=aqueduct.end;
+  const bell=bellTower(surfaces,parts,aqueduct.end);
+  const tide=surfaces.tide=tideworks(surfaces,bell.finish);
+  const exit=tide.exit;
   const crown={kind:'wall',x:exit.x,z:exit.back+.18,y:exit.frontY,w:exit.w,h:.65,d:.48};
   parts.push(crown,{kind:'wall',x:-2.47,z:tower.wall.z,y:aqueduct.entry.frontY,w:.4,h:.65,d:3.2});
   const checkpoints=[
@@ -47,11 +53,12 @@ export function cliffsideRuins(start) {
     {id:'ferry',label:'Suspended crossing',z:dock.back+3.8,y:base,deck:dock},
     {id:'fork',label:'Split viaduct',z:fork.front-2.9,y:base,deck:fork},
     {id:'tower',label:'Summit climb',z:court.back+9.55,y:base,deck:court},
-    ...aqueduct.stages
+    ...aqueduct.stages,...bell.stages,...tide.stages
   ];
   const first=Math.max(0,checkpoints.findIndex(s=>s.id===start));
-  const course={path,tower,aqueduct,parts,surfaces,runway,bridge,court,crossing,rope,beam,crown,checkpoints,first,
-    checkpoint:first,route:0,summit:false,finished:false,fell:false};
+  const toBell=finish==='bell' && first<checkpoints.length-tide.stages.length;
+  const course={path,tower,aqueduct,bell,tide,toBell,bellComplete:false,parts,surfaces,runway,bridge,court,crossing,rope,beam,crown,checkpoints,first,
+    checkpoint:first,route:0,summit:false,aqueductComplete:false,bellTime:0,finished:false,fell:false};
   resetRuins(course);
   return course;
 }
@@ -59,7 +66,10 @@ export function cliffsideRuins(start) {
 export function resetRuins(course,checkpoint=course.first) {
   course.checkpoint=checkpoint;
   course.route=0;
-  course.summit=course.finished=course.fell=false;
+  course.bellTime=0;
+  resetTide(course.tide);
+  course.summit=course.bellComplete=course.aqueductComplete=course.finished=course.fell=false;
+  resetLine(course.bell.cable);
   resetAqueduct(course.aqueduct);
   resetCrossing(course.crossing);
   const p=course.rope;
@@ -74,8 +84,8 @@ export function resetRuins(course,checkpoint=course.first) {
 // After release the empty grip carries on with a shorter pendulum.
 function swing(p,w,dt) {
   p.prevY=p.y; p.prevZ=p.z;
-  if (w.action===SWING || p.attached) {
-    p.attached=w.action===SWING;
+  if ((w.action===SWING && w.ropeLength) || p.attached) {
+    p.attached=w.action===SWING && !!w.ropeLength;
     p.angle=w.swingAngle*w.moveSign;
     p.rate=w.swingRate*w.moveSign;
     p.y=w.poleY-p.h/2;
@@ -97,27 +107,48 @@ export function stepRuins(course,w,dt) {
   if(w.jumpTime!==JUMP_LOAD)w.supportVZ=w.supportVY=0;
   stepCrossing(crossing,w,dt);
   stepAqueduct(aqueduct,w,dt,course.surfaces);
+  stepLine(course.bell.cable,w,dt);
+  stepTide(course.tide,w,dt);
   if(w.action===CLIMB) course.route=tower.holds[w.holdId].route;
   if(!w.y && !w.action && w.vaultTime===VAULT_END) {
-    if(standingOn(w,aqueduct.end))course.finished=true;
+    if(standingOn(w,course.tide.exit))course.finished=true;
+    else if(standingOn(w,course.bell.finish)){
+      course.bellComplete=true;
+      if(course.toBell)course.finished=true;
+    }
+    else if(standingOn(w,aqueduct.end))course.aqueductComplete=true;
     else if(w.groundY===tower.cap.y+tower.cap.h && w.z>=aqueduct.entry.front) course.summit=true;
     else if(standingOn(w,bridge)) course.checkpoint=Math.max(3,course.checkpoint);
     else if(standingOn(w,runway)) course.checkpoint=Math.max(2,course.checkpoint);
     else if(w.z<=path.cliff.back && w.groundY===path.y) course.checkpoint=Math.max(1,course.checkpoint);
     for(let i=Math.max(4,course.checkpoint+1);i<checkpoints.length;i++){
-      if(standingOn(w,checkpoints[i].deck))course.checkpoint=i;
+      const s=checkpoints[i];
+      if(standingOn(w,s.deck) && w.z<=(s.trigger??s.deck.front))course.checkpoint=i;
     }
   }
   // The early galleries descend to sea level. Only raise the recovery
   // plane once the player has passed through the summit arch.
-  const floor=w.z<aqueduct.entry.front?aqueduct.entry.frontY:base;
+  if(course.bellComplete)course.bellTime+=dt;
+  const floor=w.z<course.tide.dock.back?course.tide.dock.frontY-3.5:
+    w.z<course.tide.entry.back+.5?course.tide.foot.frontY-1.7:
+    w.z<aqueduct.end.back?course.bell.court.frontY:w.z<aqueduct.entry.front?aqueduct.entry.frontY:base;
   course.fell=w.groundY+w.y<floor-2.6;
   return course.fell;
 }
 
+// A return trip uses live cues without reopening the completed trial.
+export function showingFinish(course,w){
+  return course.finished && (course.toBell ||
+    w.z<=course.tide.exit.front && w.vz<=0 && Math.cos(w.yaw)<=0);
+}
+
 export function ruinsHint(course,w,touch) {
   const {path,runway,bridge,court}=course;
-  if(course.finished) return 'Hanging Aqueduct complete · '+(touch?'Tap to retry':w.combatMoves?'Backspace to retry':'R to retry');
+  if(showingFinish(course,w))return (course.toBell?'Bell Tower':'Tideworks')+' complete · '+(touch?'Tap to retry':'R to retry');
+  if(w.z<=course.tide.entry.front)return tideHint(course.tide,w,touch);
+  if(course.bellComplete && w.z<=course.bell.finish.front)return 'Bell Tower complete · Continue under the bell to the Tideworks';
+  if(w.z<=course.bell.approach.front)return bellHint(course.bell,w,touch);
+  if(course.aqueductComplete && w.z<=course.aqueduct.end.front)return 'Aqueduct complete · Continue through the arch to the Bell Tower';
   if(w.action===CLIMB) {
     const h=course.tower.holds[w.holdId];
     if(!h.route)return touch?'At the fork · Up for gold · Right for teal · Hold Climb':

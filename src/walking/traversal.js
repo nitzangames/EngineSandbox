@@ -98,7 +98,9 @@ export function land(w, fall, speed, surfaces, parts,
   let kind = 0;
   const forward = w.vx * Math.sin(w.yaw) + w.vz * Math.cos(w.yaw);
   const hard = fall > 8.15;
-  const autoRoll = !w.narrow && runningRoll(w, fall*fall, speed, runOut);
+  const rollDeck=surfaces.rollDeck;
+  const timed=rollDeck && w.z<=rollDeck.front && w.z>=rollDeck.back && w.groundY===rollDeck.frontY;
+  const autoRoll = !timed && !w.narrow && runningRoll(w, fall*fall, speed, runOut);
   if (hard && !autoRoll) kind = HARD;
   // Even a level leap needs a two-foot stop on a short target. Only
   // the severity of the drop discounts the upward impulse at takeoff.
@@ -107,8 +109,8 @@ export function land(w, fall, speed, surfaces, parts,
     // A roll commits the body to the whole rotation. When only the first
     // stride fits, keep the runner in control for a fresh jump at the lip.
     const moving = speed > 2 && forward > .4 * speed;
-    const canStep = moving && runOut && (fall <= SHOULDER_SPEED || autoRoll);
-    const roll = autoRoll || rollRequested || (!w.combatMoves && !canStep);
+    const canStep = !timed && moving && runOut && (fall <= SHOULDER_SPEED || autoRoll);
+    const roll = timed ? w.rollTap>0 : autoRoll || rollRequested || (!w.combatMoves && !canStep);
     if (moving && roll && landingClear(w,speed,false,surfaces,parts))
       kind = w.combatMoves || forward < .9 * speed || fall > SHOULDER_SPEED ? SHOULDER : ROLL;
     else if (canStep && landingClear(w,speed,true,surfaces,parts)) kind = SOFT;
@@ -516,7 +518,8 @@ function kickOff(w, surfaces, tangential, lift) {
   const late = clamp((w.actionTime - .4) / .42);
   const carry = arc ? clamp(tangential, 4.42, 4.78) - .36*late - .22*Math.max(0, w.kickAim)
     : tangential * (dynamic ? .955 - .042 * Math.max(0, w.kickAim) : .93);
-  const rise = arc ? 3.24 - 1.71*clamp(lift,0,WALL_PEAK) - .29*w.kickAim : dynamic ? 3.25 : 3.46;
+  const rise = faceAt(surfaces,w.face)?.kickRise ??
+    (arc ? 3.24 - 1.71*clamp(lift,0,WALL_PEAK) - .29*w.kickAim : dynamic ? 3.25 : 3.46);
   w.wallGrace = 0;
   w.wallId = w.face;
   w.wallKick = .8;
@@ -546,6 +549,7 @@ function wallStep(
   const tangential = up ? 0 : w.wallSpeed;
   const runningKick = !up && w.traversalVersion >= 7;
   const crossing = runningKick && w.wallId >= 0;
+  const runout = crossing && p.runoutHeight != null && w.attachY >= p.runoutHeight;
   if (jump) {
     w.jumpBuffer = crossing ? (w.traversalVersion >= 15 ? .265 : .19) : .12;
     if (w.wallTurn && w.turnTravel>=0 && w.turnTravel<TURN_END)
@@ -554,7 +558,11 @@ function wallStep(
   }
   // With a roof directly ahead, a forward jump reinforces the grab.
   // A directional kick still leaves the wall, even next to a roof.
-  if (w.traversalVersion >= 15 && crossing && !w.wallTurn && jump && Math.abs(awayInput)<.35 && continueRun) {
+  if (runout && Math.abs(w.kickAim)<.35) {
+    // A forward tap queued during the last crossing belongs to the
+    // balcony approach. Keep an explicitly aimed kick available.
+    w.jumpBuffer = 0;
+  } else if (!p.kickRise && w.traversalVersion >= 15 && crossing && !w.wallTurn && jump && Math.abs(awayInput)<.35 && continueRun) {
     const end = alongX ? (tz<0 ? p.back : p.front) : p.x + tx*p.w*.5;
     const x = alongX ? w.x : end + tx*.45;
     const z = alongX ? end + tz*.45 : w.z;
@@ -690,7 +698,7 @@ function wallStep(
     dynamic ? 1.13 + .18 * clamp((tangential - 3) / 1.3) : 1.13;
   if (!continueRun || leaves || t >= limit || blocked) {
     w.wallId = w.face;
-    if (w.traversalVersion >= 15 && !blocked && (leaves || awayInput >= .5)) w.wallGrace = .145;
+    if (w.traversalVersion >= 15 && !blocked && ((leaves && !runout) || awayInput >= .5)) w.wallGrace = .145;
     launch(w, surfaces, tx * tangential, tz * tangential, blocked ? -0.15 : dynamic ? w.verticalVelocity : 0.65);
     return;
   }
@@ -727,7 +735,16 @@ function swingStep(w, dt, drive, jump, drop, surfaces) {
   orient(w, w.moveSign < 0 ? Math.PI : 0, dt * 9);
   const arm = SWING_RADIUS + w.ropeLength;
   const gravity = 9.81 / arm;
-  if (w.traversalVersion < 3) {
+  const line=w.zipSpeed && surfaces.zipLine;
+  if(line){
+    // Resolve gravity along the incline. Horizontal speed drives the
+    // carriage, while the body swings freely underneath its moving axle.
+    const a=9.81*line.slope/(1+line.slope**2);
+    w.zipSpeed+=dt*(a-.021*w.zipSpeed*w.zipSpeed);
+    w.poleZ=Math.max(line.endZ,w.poleZ-w.zipSpeed*dt);
+    w.poleY=line.startY+(w.poleZ-line.startZ)*line.slope;
+    w.swingRate-=dt*(gravity*Math.sin(w.swingAngle)+2.4*w.swingRate+a*Math.cos(w.swingAngle)/arm);
+  }else if (w.traversalVersion < 3) {
     // Pre-v3 input recordings relied on an assisted first swing.
     w.swingRate += dt * (-gravity * Math.sin(w.swingAngle) + (w.swingAngle < 0.1 ? 1.1 : 0));
   } else {
@@ -761,6 +778,16 @@ function swingStep(w, dt, drive, jump, drop, surfaces) {
   w.y = Math.max(0.001, feet - w.groundY);
   w.verticalVelocity = arm * Math.sin(w.swingAngle) * w.swingRate;
   speed(w, 0, w.moveSign * arm * Math.cos(w.swingAngle) * w.swingRate);
+  if(line){
+    w.verticalVelocity-=line.slope*w.zipSpeed;
+    speed(w,0,w.vz-w.zipSpeed);
+    if(!jump && !drop && w.poleZ>line.endZ)return;
+    w.zipSpeed=0;
+    launch(w,surfaces,0,w.vz,drop?-.5:jump?3.25:1.65);
+    w.barFlight=Number(!drop);
+    w.gripLock=.55;
+    return;
+  }
   if (drop) {
     launch(w, surfaces, 0, w.vz * 0.35, -0.3);
   } else if (w.traversalVersion < 3) {
@@ -850,6 +877,7 @@ export function stepTraversal(
   if (w.y > 0 && w.jumpTime < JUMP_LAND && iz * w.vz >= 0)
     for (const p of parts) {
       if (p.kind !== 'pole' || Math.abs(w.x - p.x) > p.w / 2 - 0.42 || Math.abs(w.vz) < 1.5) continue;
+      if(p===surfaces.zipLine && (p.speed || p.z!==p.startZ || w.vz>0))continue;
       // During release the old grip is locked out. A different bar is
       // eligible as soon as the hands physically come within reach.
       if (w.gripLock && (p.ropeLength ? p.pivotZ === w.pivotZ && p.pivotY === w.pivotY :
@@ -894,6 +922,10 @@ export function stepTraversal(
       w.swingRate = w.traversalVersion < 3
         ? clamp(w.speed * 0.68, 2.75, 3.6)
         : Math.min(approach, Math.sqrt(Math.max(0, 2 * (6.35 - potential) * (SWING_RADIUS / arm))));
+      if(p===surfaces.zipLine){
+        w.zipSpeed=Math.max(2.5,Math.abs(w.vz)*.84);
+        w.swingRate=(Math.abs(w.vz)-w.zipSpeed)/arm;
+      }
       w.jumpTime = JUMP_END;
       w.weight = 0;
       return true;

@@ -1,11 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, Mesh, Scene } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene } from 'three';
 import { cliffsideRuins } from '../src/walking/ruins.js';
+import { backgroundTowers } from '../src/walking/ruinsView.js';
 import { aqueductView } from '../src/walking/aqueductView.js';
 import { crossingView } from '../src/walking/ruinsCrossingView.js';
 import { batch } from '../src/walking/rangeModels.js';
 import { checkFaces } from './checkFaces.js';
+
+test('background tower caps and aqueduct piers have no overlapping faces',()=>{
+  const towers=new Group(),cube=new BoxGeometry(),stone=new MeshBasicMaterial();
+  function block(color,x,y,z,w,h,d){
+    const part=new Mesh(cube,stone);
+    part.position.set(x,y,z);
+    part.scale.set(w,h,d);
+    towers.add(part);
+  }
+  backgroundTowers(block,()=>{},cliffsideRuins().bell.finish.back,()=>.5);
+  checkFaces(batch(towers));
+});
 
 test('moving platforms and breaking ledges have no overlapping faces at the rim',()=>{
   const {aqueduct,crossing,surfaces}=cliffsideRuins();

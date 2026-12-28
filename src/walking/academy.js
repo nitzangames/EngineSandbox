@@ -178,8 +178,8 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
     if (touch) fallback = 'Run forward. Tap Jump on walls 1 and 2.';
   }
   if (w.action === HANG) {
-    if (touch) return 'Stick sideways to shimmy · Climb to pull up · Crouch to drop';
-    return (w.cornerDir ? 'A / D   Turn corner' : 'A / D   Shimmy') + '   ·   Space   Climb   ·   C   Drop';
+    if (touch) return 'Stick sideways to shimmy · Climb to pull up · Fully down to drop';
+    return (w.cornerDir ? 'A / D   Turn corner' : 'A / D   Shimmy') + '   ·   Space   Climb   ·   S or C   Drop';
   }
   if (w.action === LOWER) return 'Lowering to the lip';
   const platform = entry === 'tall-platform' || entry === 'hang';

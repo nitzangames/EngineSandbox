@@ -1,4 +1,6 @@
-import { cliffsideRuins, resetRuins, stepRuins, ruinsHint } from './ruins.js';
+import { cliffsideRuins, resetRuins, stepRuins, ruinsHint, showingFinish } from './ruins.js';
+import { tideReady } from './tideHint.js';
+import { bellReady } from './bellTower.js';
 import { passageCourse, passageHint, CRAWL, DUCK, DESCENT } from './passages.js';
 import { passageView } from './passageView.js';
 import { climbingWall } from './climbingWall.js';
@@ -83,7 +85,8 @@ async function start() {
   const trampolines = entry === 'trampolines';
   const climbing=entry==='climbing' ? climbingWall({layout:params.get('wall')}) : undefined;
   const updateHolds=climbing && climbingView(scene,grid,climbing);
-  const ruins=entry==='ruins' ? cliffsideRuins(params.get('stage')) : undefined;
+  const ruins=entry==='ruins' ? cliffsideRuins(params.get('stage'),params.get('finish')) : undefined;
+  const racing=!!ruins && params.get('trial')==='1' && !params.has('replay');
   const passages=entry==='passages' ? passageCourse() : ruins?.path;
   const stage=passages && (passages.stages.find(s=>s.id===params.get('stage')) ?? passages.slot);
   const passageArt=ruins ? (await import('./ruinsView.js')).ruinsView(scene,grid,ruins) :
@@ -156,11 +159,12 @@ async function start() {
   sun.shadow.bias = -0.00012;
   scene.add(sun, sun.target);
   const opponents=team?squadRoles.length:entry==='rival'?1:0;
-  const cast=await loadWalkerCast(1+opponents+(populated?pedestrianCount:0), { runner: picker.runner, mannequinNPCs: true });
+  const cast=await loadWalkerCast(1+opponents+(populated?pedestrianCount:0)+Number(racing), { runner: picker.runner, mannequinNPCs: !racing });
   const actor=cast[0],rivals=cast.slice(1,1+opponents);
+  const ghost=racing ? cast[1] : undefined;
   const flightView=flight && flightArt.createFlightView(scene,actor.model,flight);
   const carView = lot && (await import('./carPracticeView.js')).createCarPracticeView(scene,actor.model,lot,!!world);
-  picker.connect(runnerSwitcher([actor.model, carView?.driver, flightView?.pilot].filter(Boolean), !!lot?.traffic));
+  picker.connect(runnerSwitcher([actor.model, ghost?.model, carView?.driver, flightView?.pilot].filter(Boolean), !!lot?.traffic));
   const shopView=shops && doors && (await import('../art/shops.js')).createShopView(scene,grid,shops,doors);
   const viewParts=passageArt ? passageArt.cameraParts : shopView ? [...parts.slice(0,-shopView.panels.length),...shopView.panels] : parts;
   const crashParts=flight && parts.slice(0,flight.wreck.first);
@@ -193,7 +197,7 @@ async function start() {
   const lab = entry === 'equipment';
   const armedDrop = entry === 'armed-drop';
   if (armedDrop) scene.fog.density=.012;
-  const packed = armedDrop || populated || motorPark || arena || momentum || trampolines || entry==='traversal' || !lab && params.get('gear') === '1';
+  const packed = armedDrop || populated || motorPark || arena || momentum || trampolines || entry==='traversal' || !lab && !racing && params.get('gear') === '1';
   const kit = lab || packed ? createEquipment(lab, packed, unified, range?.targets) : undefined;
   if (coverPractice) kit.cover=createCover(range.obstacles,surfaces);
   if(kit && lot)kit.fleet=lot.d;
@@ -241,7 +245,7 @@ async function start() {
   if (lot) { elevation=lotPitch; distance=5.8; }
   if (doors) elevation=block ? .135 : .08;
   if (trampolines) { elevation=.53; distance=5.65; }
-  const state = createWalker(steeringYaw + Math.PI, { profile, autoHurdle: !arena && params.get('autoHurdle') === '1' });
+  const state = createWalker(steeringYaw + Math.PI, { profile, autoHurdle: !!ruins || !arena && params.get('autoHurdle') === '1' });
   if (yard && params.get('v') === '22') state.traversalVersion = 22;
   const clock = yard ? yardClock(state.traversalVersion) : undefined;
   if (entry === 'slide') { state.x = gate.x; state.z = gate.z + 7; }
@@ -330,6 +334,7 @@ async function start() {
   state.cameraSprint = 1;
   state.forwardMantle = 1;
   const spawn = { ...state }, spawnAngle = steeringYaw;
+  const trial=ruins && (await import('./ruinsClock.js')).ruinsClock(scene,ruins,spawn,ghost,tops);
   const previous = { ...state }, display = { ...state };
   const review = import.meta.env.DEV && params.get('review')==='arms' ?
     (await import('./armReview.js')).armReview(renderer,scene,actor,gearView,floor,sky,entry) : undefined;
@@ -350,7 +355,10 @@ async function start() {
     temporaryOrbit = false;
     for (const name of views) button(name).setAttribute('aria-pressed', String(name === next));
   }
-  for (const name of views) button(name).onclick = () => selectView(name);
+  for (const name of views) button(name).onclick = () => {
+    if (ruins && name==='follow') steeringYaw=spawnAngle;
+    selectView(name);
+  };
   if (entry === 'walls') distance = 5.45;
   if (entry === 'chain' && innerWidth > innerHeight) {
     // Show the arc and the next grip without turning the input heading.
@@ -365,6 +373,7 @@ async function start() {
     distance = 1.42;
     selectView('orbit');
   }
+  if(racing)button('pace').disabled=true;
   button('pace').onclick = () => {
     halfSpeed = !halfSpeed;
     button('pace').setAttribute('aria-pressed', String(halfSpeed));
@@ -373,6 +382,10 @@ async function start() {
 
   const preset = params.get('gait');
   const strafeButton = button('strafe');
+  if(ruins){
+    button('follow').title='Recenter on the course. Drag to look around.';
+    strafeButton.title='Toggle strafe or hold Q to face the camera heading';
+  }
   let strafeToggle = false;
   function toggleStrafe() {
     strafeToggle = !strafeToggle;
@@ -434,7 +447,7 @@ async function start() {
     button('lower').onclick = () => { lower = true; };
     button('jump').title = 'Jump, vault or release a bar. Release movement and Jump to hang (Space)';
     canvas.setAttribute('aria-label', canvas.getAttribute('aria-label') +
-      ' Adventure controls. Jump alongside a wall to run along it. Release movement and Space at a ledge to hang. F lowers to a ledge. A and D shimmy. Jump toward a bar to grab it. W and S swing. Space releases and C drops.');
+      ' Adventure controls. Jump alongside a wall to run along it. Release movement and Space at a ledge to hang. F lowers to a ledge. A and D shimmy. S or Down drops from a hang. Jump toward a bar to grab it. W and S swing. Space releases and C drops.');
   }
   if (passages && !ruins) {
     canvas.setAttribute('aria-label','Passages. Follow the arrows with W. S to back up or brake. A and D steer on the slope. R to retry.');
@@ -447,7 +460,7 @@ async function start() {
     button('jump').title=ruins ? 'Jump, release the rope or climb (Space)' : 'Grab a hold, then steer and press Space to climb';
     if(!ruins) canvas.setAttribute('aria-label','Climbing Studio. Walk to the orange grips. Space to grab. WASD to reach, hold Space to climb. C to drop. R to reset.');
   }
-  if (ruins) canvas.setAttribute('aria-label','Cliffside Ruins. W to enter passages. Shift and W to sprint. Space to jump and release the rope. W, D, W around the bend. F to lower, D and Space to leap, C to drop. Board and exit on green. A for the detour or sprint straight and jump at gold. Hold Space to climb. Beyond the summit, jump between the swings, ride the lift, leap right across the breaking ledges and kick left off the wall. R to restart.');
+  if (ruins) canvas.setAttribute('aria-label','Cliffside Ruins. W to enter passages. Shift and W to sprint. Space to jump and release the rope. W, D, W around the bend. F to lower, D and Space to leap, S or C to drop. Board and exit on green. A for the detour or sprint straight and jump at gold. Hold Space to climb. Beyond the summit, jump between the swings, ride the lift, leap right across the breaking ledges and kick left off the wall. At the Bell Tower, sprint over both rails and run off the edge. Tap Space before landing to roll, on each upswing, at each wall panel and at the green flags on the zip line. In the Tideworks, lower with F, then tap S or C once per drop. Sprint and jump at the stripes. Use W and S on the rope and overhead beam. Jump on green to leave the waterwheel. T toggles time trials. R to restart.');
   const handled = /^(Key[WASDCQ]|Arrow(Up|Down|Left|Right)|(Shift|Alt)(Left|Right))$/;
   let jumpRequested = false, vaultRequested = false, crouchRequested = false;
   const crouch = createCrouchControl();
@@ -521,7 +534,7 @@ async function start() {
   }
   vaultButton.onpointerdown = e => { if (e.button === 0) vaultRequested = true; };
   vaultButton.onclick = e => { if (e.detail === 0) vaultRequested = true; };
-  let stickX = 0, stickY = 0;
+  let stickX = 0, stickY = 0, stickDown = 0, downTap = false;
   window.addEventListener('keydown', e => {
     if (e.target instanceof HTMLSelectElement) return;
     shiftModifier = e.shiftKey;
@@ -531,6 +544,7 @@ async function start() {
     if (e.code==='KeyL' && !e.repeat && !e.altKey) { toggleMouseLook(); return; }
     if(motorPark && e.code==='KeyT' && !e.repeat){sendTraffic=true;return;}
     if (clock && e.code === 'KeyT' && !e.repeat) clock.toggle();
+    if (trial && e.code === 'KeyT' && !e.repeat) trial.toggle();
     if (e.code === 'Escape') { releaseMouseLook(); showBindings(false); }
     if (e.key === '?' && !e.repeat) showBindings(!!bindings.hidden);
     if((flight || lot || doors) && (e.code==='Backspace' || ((driving() || flight?.bailed || flight?.dead) && e.code==='KeyR'))){
@@ -560,6 +574,7 @@ async function start() {
     const lateral=flight?.pilot>=0 && (e.code==='KeyZ' || e.code==='KeyX');
     if (!lateral && !handled.test(e.code)) return;
     if (e.code === 'KeyC' && !e.repeat) crouchRequested = true;
+    if (state.action === HANG && !e.repeat && (e.code === 'KeyS' || e.code === 'ArrowDown')) downTap = true;
     keys.add(e.code);
     e.preventDefault();
   });
@@ -569,7 +584,7 @@ async function start() {
   });
   const stick = document.querySelector('#stick');
   const nub = stick.querySelector('i');
-  function releaseStick() { stickX = stickY = 0; nub.style.transform = ''; }
+  function releaseStick() { stickX = stickY = stickDown = 0; nub.style.transform = ''; }
   function releaseHeldInput() {
     releaseMouseLook();
     controls?.clear();
@@ -577,7 +592,7 @@ async function start() {
     jumpPointer = -1;
     holdCar=holdDrift=sendTraffic=false;
     holdLeft=holdRight=toggleAssist=false;
-    keys.clear(); shiftModifier = jumpRequested = vaultRequested = crouchRequested = false;
+    keys.clear(); shiftModifier = jumpRequested = vaultRequested = crouchRequested = downTap = false;
     releaseStick();
     endCameraDrag();
   }
@@ -594,6 +609,7 @@ async function start() {
     const dx = e.clientX - rect.left - rect.width / 2, dy = e.clientY - rect.top - rect.height / 2;
     const magnitude = Math.max(32, Math.hypot(dx, dy));
     stickX = dx / magnitude; stickY = -dy / magnitude;
+    stickDown = Math.min(1, dy / 32);
     nub.style.transform = 'translate(' + stickX * 28 + 'px,' + -stickY * 28 + 'px)';
   }
   stick.onpointerdown = e => { stick.setPointerCapture(e.pointerId); steer(e); };
@@ -777,7 +793,7 @@ async function start() {
     if (pressed & Pad.down) button('pace').click();
     if (!(flight?.pilot>=0) && (pressed & Pad.right) && !(kit?.selected && !kit.holstered && (pad.held & Pad.strafe))) {
       selectView('follow');
-      steeringYaw = flight && flight.pilot>=0 ? flight.current.yaw[flight.pilot] : lot && driving() ? lot.d.yaw[lot.target] : state.yaw - Math.PI;
+      steeringYaw = ruins ? spawnAngle : flight && flight.pilot>=0 ? flight.current.yaw[flight.pilot] : lot && driving() ? lot.d.yaw[lot.target] : state.yaw - Math.PI;
       distance = flight && (!world || flight.pilot>=0) ? 7.2 : lot ? 5.8 : trampolines ? 5.65 : ascent || corner || lab || arena ? 5.3 : yard || entry === 'walls' ? 5.45 : 4.8;
       elevation = lot ? lotPitch : ascent || corner ? .26 : lab || arena ? .18 : .21;
     }
@@ -833,7 +849,8 @@ async function start() {
       }
       Object.assign(state,spawn);
       if(ruins) {
-        const start=resetRuins(ruins,fell ? ruins.checkpoint : ruins.first);
+        const start=resetRuins(ruins,fell && !racing ? ruins.checkpoint : ruins.first);
+        trial.reset?.();
         state.x=start.x ?? 0;
         state.z=start.z;
         state.groundY=start.y;
@@ -854,7 +871,8 @@ async function start() {
       return;
     }
     let side = keyboardSide() + stickX;
-    let forward = keyboardForward() + stickY;
+    const keysForward = keyboardForward();
+    let forward = keysForward + stickY;
     const playing = bindings.hidden || !pad.active;
     const held = playing ? pad.held : 0;
     let taps = pad.consume(playing ? STEP : 0);
@@ -1037,7 +1055,10 @@ async function start() {
     const analog = playing && !side && !forward && (pad.autoRun || pad.x !== 0 || pad.forward !== 0);
     if (analog) { side = pad.x; forward = pad.autoRun ? 1 : pad.forward; }
     if(controls?.turnRequested() && !forward && cover && cover.corner>=0)forward=1;
-    const angle = state.action===CLIMB ? state.yaw-Math.PI : steeringYaw;
+    // Project free movement onto the last displayed camera axes, including
+    // orbit and side views. A grip or passage owns its traversal controls.
+    const angle = state.action===CLIMB ? state.yaw-Math.PI :
+      ruins && !state.action ? viewAngle : steeringYaw;
     const manualStrafe = strafeToggle || keys.has('KeyQ') || !!(held & Pad.strafe);
     const aiming = controls?.prepare(playing ? (lot && lot.recoverable(state)>=0?taps & ~Pad.interact:taps) : 0,held,manualStrafe,temporaryOrbit || padOrbit || view!=='follow');
     const armed=!!kit?.selected && !kit.holstered;
@@ -1062,7 +1083,9 @@ async function start() {
     Object.assign(previous, state);
     const operating=doors && stepDoorAction(doorAction,doors,state,parts,surfaces,occupants);
     if(operating)crouch.reset();
-    const low = !operating && crouch.update(state, crouchTap, pace === 'run', jump);
+    const down = analog ? pad.rawY : Math.max(stickDown, downTap && !pressed('KeyW', 'ArrowUp') ? 1 : -keysForward);
+    const low = !operating && crouch.update(state, crouchTap, pace === 'run', jump, down, analog ? pad.rawX : side);
+    downTap = false;
     const heldJump=keys.has('Space') || jumpPointer !== -1 || !!(held & Pad.jump);
     const lowerPad=!!(taps & Pad.lower) || (!kit && !!(taps & Pad.interact));
     const entering=cover && cover.active<0;
@@ -1088,12 +1111,16 @@ async function start() {
         pad.stopSprint();
       }
     }else if(!operating){
-      stepWalker(state, side * Math.cos(angle) - forward * Math.sin(angle),
-        -side * Math.sin(angle) - forward * Math.cos(angle), STEP, pace, jump, angle + Math.PI,
-        low, parts, surfaces,vault,
-        lower || lowerPad,heldJump,mode);
+      const x=side*Math.cos(angle)-forward*Math.sin(angle);
+      const z=-side*Math.sin(angle)-forward*Math.cos(angle);
+      // Leave the runner and all moving supports at tick zero until the
+      // first input. A retry and the previous best start in phase.
+      if(!racing || trial.advance(x,z,angle+Math.PI,pace,jump,low,vault,lower || lowerPad,heldJump,mode)){
+        stepWalker(state,x,z,STEP,pace,jump,angle+Math.PI,low,parts,surfaces,vault,lower || lowerPad,heldJump,mode);
+        if(ruins)stepRuins(ruins,state,STEP);
+        if(racing)trial.tick();
+      }
     }
-    if(ruins)stepRuins(ruins,state,STEP);
     const priorShots=kit?.shots;
     const diving = armedDrop && !state.groundY && state.y > 0;
     const drawLimit = diving ? descentDraw(state.y,0) : undefined;
@@ -1129,11 +1156,11 @@ async function start() {
     clock?.tick(previous, state);
     lower = false;
     if (state.action === CLIMB || state.action === LOWER || state.action === HANG || previous.action === LEDGE_JUMP && state.action !== LEDGE_JUMP) {
-      // The twin ledges face back along the course. Their inspection
+      // The descent ledges face back along the course. Their inspection
       // turn belongs to the camera and must not reverse W after a drop.
       const face=ruins && faceAt(surfaces,state.face);
-      const twins=ruins && (face===ruins.crossing.balcony || face===ruins.crossing.lip);
-      steeringYaw=twins && state.nz>0 ? 0 : state.yaw-Math.PI;
+      const backwardLedge=ruins && (face===ruins.crossing.balcony || face===ruins.crossing.lip || face===ruins.tide.entry || face===ruins.tide.rim);
+      steeringYaw=backwardLedge && state.nz>0 ? 0 : state.yaw-Math.PI;
     }
     crouch.afterStep(state);
     if(trace){
@@ -1159,12 +1186,14 @@ async function start() {
       const face = faceAt(surfaces,state.face);
       const panel = isWallPanel(face) ? face.panel : canyonWalls.indexOf(face);
       const kick = state.action === WALL && panel >= 0 && panel < 2 && state.actionTime >= .14;
-      if (passages) lesson.classList.toggle('retry',touch && (ruins ? ruins.finished : state.groundY+state.y<.1));
+      if (passages) lesson.classList.toggle('retry',touch && (ruins ? showingFinish(ruins,state) : state.groundY+state.y<.1));
       if (climbing) lesson.classList.toggle('retry',coarse.matches && !state.y && !state.action && state.groundY>0);
       if (yard) lesson.classList.toggle('retry',coarse.matches && !state.y && (!state.groundY || -state.z>=yardFinish));
       if (momentum) lesson.classList.toggle('retry',coarse.matches && (runStage===FINISH || runStage===MISS));
       if (rooftop || hurdles || armedDrop || entry==='bridge') lesson.classList.toggle('retry',coarse.matches && next==='Tap to retry');
-      lesson.classList.toggle('release', onUpswing(state) || kick || cue === 'ready');
+      lesson.classList.toggle('release', ruins && state.z<=ruins.tide.entry.front ? tideReady(ruins.tide,state) :
+        ruins && state.z<=ruins.bell.approach.front ?
+        bellReady(ruins.bell,state) : onUpswing(state) || kick || cue === 'ready');
       if (ascent || corner) lesson.classList.toggle('retry',coarse.matches && !state.y &&
         (!state.groundY || state.groundY === (corner ? turnLips[1] : ascentLedges[3]).frontY));
       if (entry === 'gardens') lesson.classList.toggle('retry', coarse.matches && !state.y &&
@@ -1569,7 +1598,7 @@ async function start() {
         entry==='crowd'?'Follow a shopper  ·  Fire to test their reaction':
         Math.abs(state.x-towerX)<7 || entry==='heights' || trampolines?
           state.action===WALL?'Wall run  ·  Keep moving across or jump to kick off':
-          state.action===HANG?'Hanging  ·  Jump to climb or crouch to drop':
+          state.action===HANG?'Hanging  ·  Jump to climb or press down to drop':
           state.y>.01 && state.jumpOriginY>=2*level-.1?'Roof jump  ·  Steer toward your landing':
           state.groundY>2*level-.1?'Rooftop  ·  Move toward a gold edge and jump to clear it':
           state.z> -4 && state.groundY+state.y>level-.1?
@@ -1617,6 +1646,7 @@ async function start() {
     const poseCarry=driving() || handsOccupied || flight?.dead || lot?.down || (lot && !lot.health) ? undefined : carried;
     if(gearView)gearView.root.visible=!!poseCarry;
     actor.pose(display, simulationDt, shoeSurfaces, poseCarry,reaction);
+    if(racing)trial.pose(display,simulationDt,accumulated/STEP);
     if(diving)actor.poseFreeFall(display,canopy,flightView?.parachute.bank ?? 0,fallSpread);
     flightView?.parachute.draw(display);
     if(doors && shopView)actor.poseDoor(display,doorAction,doors,shopView.panels,accumulated/STEP);
@@ -1678,12 +1708,21 @@ async function start() {
     const section=surfaces.passages?.[display.passage-1];
     if (passageArt && !inspecting) {
       if(view==='side')followAngle=Math.PI*.5;
-      else if(!reducedMotion.matches)followAngle+=passageArt.angle(display);
+      else if(!reducedMotion.matches){
+        // A scripted pan during a run would steer the player off course.
+        // Reserve the alternate views for constrained traversal, and let
+        // a player who has already turned the camera keep that view.
+        if(!ruins || display.action || display.dropTarget || display.vaultTime<VAULT_END)
+          followAngle+=passageArt.angle(display,steeringYaw,viewAngle);
+      }
     }
     const targetAngle = inspecting ? orbitYaw : followAngle;
     const delta = Math.atan2(Math.sin(targetAngle - viewAngle), Math.cos(targetAngle - viewAngle));
     const cameraBlend = 1 - Math.exp(-12 * dt);
-    viewAngle += delta * THREE.MathUtils.lerp(cameraBlend,1,sight);
+    // Lift clear of the cliff before swinging back behind the runner.
+    const descent=ruins && view==='follow' && !inspecting ? passageArt.descent(display,targetAngle) : 0;
+    const turnBlend=descent>0 ? cameraBlend*(1-display.hangBlend) : cameraBlend;
+    viewAngle += delta * THREE.MathUtils.lerp(turnBlend,1,sight);
     // Lift the unzoomed boom over neighboring decks while shuffling
     // along a low face. A full aim still uses the exact weapon ray.
     // At short boom lengths and on landscape phones, leave room for
@@ -1708,12 +1747,14 @@ async function start() {
     const pitch = inspecting ? orbitPitch : THREE.MathUtils.lerp(Math.max(-.045,elevation+lift+passagePitch-.11*towerView,launchView*.61)-.33*underHatch,carried?.pitch ?? focusPitch(elevation),sight);
     const dropView = armedDrop && !inspecting && view==='follow' && !display.groundY ?
       THREE.MathUtils.smoothstep(display.y,0,12)*THREE.MathUtils.smoothstep(display.fall,0,8) : 0;
-    viewPitch += (pitch-.25*bridgeView+.48*dropView*(1-sight)-viewPitch)*THREE.MathUtils.lerp(cameraBlend,1,sight);
+    const targetPitch=descent>0 ? Math.max(pitch,descent) : pitch;
+    viewPitch += (targetPitch-.25*bridgeView+.48*dropView*(1-sight)-viewPitch)*THREE.MathUtils.lerp(cameraBlend,1,sight);
     const jumpCarry = display.vaultTime < 0.24 && display.vaultJumpTime > 0
       ? jumpHeight(display.vaultJumpTime + display.vaultTime) * (1 - THREE.MathUtils.smoothstep(display.vaultTime, 0, 0.24))
       : jumpHeight(display.jumpTime);
     const lower = (STANDING_HEIGHT - bodyHeight(display.crouch)) * 0.54 + 0.11 * crouchBlend(display.slide);
     focus.set(display.x, 0.93 + display.groundY + display.y - Math.min(display.y, jumpCarry) * 0.48 - lower, display.z);
+    if(descent>0)focus.z-=.85*THREE.MathUtils.smoothstep(descent,.25,1);
     focus.y+=1.9*bridgeView;
     if(section?.type===CRAWL)focus.y-=.14*display.passageMix;
     if (towerView) {
@@ -1817,7 +1858,7 @@ async function start() {
     if (sight) {
       const side=carried.side;
       const y=focusHeight(display,side);
-      const offset=arena || flight || lot || doors ? clearOffset(display.x,y,display.z,viewAngle,shoulder*side,viewParts,surfaces) : shoulder*side;
+      const offset=clearOffset(display.x,y,display.z,viewAngle,shoulder*side,viewParts,surfaces);
       p.set(display.x+Math.cos(viewAngle)*offset,y,display.z-Math.sin(viewAngle)*offset);
       focus.lerp(p,sight);
     }
@@ -1948,7 +1989,8 @@ async function start() {
     }
   });
   Object.assign(window, { __walking: { render:renderer.info.render, sample: () => ({
-    ruins:ruins && {checkpoint:ruins.checkpoints[ruins.checkpoint].id,route:ruins.route,finished:ruins.finished,summit:ruins.summit,
+    ruins:ruins && {checkpoint:ruins.checkpoints[ruins.checkpoint].id,route:ruins.route,finished:ruins.finished,bellComplete:ruins.bellComplete,tide:{route:ruins.tide.route,rider:ruins.tide.rider,angles:Array.from(ruins.tide.angle),time:ruins.tide.time},aqueductComplete:ruins.aqueductComplete,summit:ruins.summit,
+      trial:trial.sample?.(),
       rider:ruins.aqueduct.rider,decks:ruins.aqueduct.platforms.map(p=>[p.front,p.frontY]),cracks:Array.from(ruins.aqueduct.age),
       riding:ruins.crossing.riding,docked:ruins.crossing.docked,open:ruins.crossing.open,
       front:ruins.crossing.ferry.front,back:ruins.crossing.ferry.back,branch:ruins.crossing.branch},

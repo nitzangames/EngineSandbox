@@ -2,32 +2,38 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWalker, stepWalker, interpolateWalker, STEP } from '../src/walking/controller.js';
 import { CLIMB } from '../src/walking/explorer.js';
-import { SWING, onUpswing, HANG, LEDGE_JUMP, LOWER } from '../src/walking/traversal.js';
+import { SWING, onUpswing, HANG, LEDGE_JUMP, LOWER, WALL, SHOULDER } from '../src/walking/traversal.js';
 import { cliffsideRuins, resetRuins, stepRuins } from '../src/walking/ruins.js';
+import { inputTape, recordInput, saveTape, loadTape, createRuinsGhost } from '../src/walking/ruinsTrial.js';
+import { FIRST, SECOND, LIFT, CATCH, STRIPE } from '../src/walking/aqueductData.js';
+import { TAKEOFF, rollReady } from '../src/walking/bellTower.js';
+import { STRIPE as TIDE_STRIPE, HOIST, BEAM, WHEEL } from '../src/walking/tideData.js';
+import { tideReady } from '../src/walking/tideHint.js';
 import { crossingSample } from '../src/walking/ruinsCrossing.js';
 import { CLIMB_GRIP_INSET } from '../src/walking/vault.js';
 import { groundAt } from '../src/walking/ground.js';
 import { RADIUS } from '../src/walking/course.js';
 import { VAULT_END } from '../src/walking/walkerData.js';
 
-function setup(stage) {
+function setup(stage,tape) {
   const c=cliffsideRuins(stage);
   const start=c.checkpoints[c.first];
-  const w=Object.assign(createWalker(Math.PI,{profile:'explorer'}),{x:start.x??0,z:start.z,groundY:start.y,forwardMantle:1});
+  const w=Object.assign(createWalker(Math.PI,{profile:'explorer',autoHurdle:true}),{x:start.x??0,z:start.z,groundY:start.y,forwardMantle:1});
   const previous={...w},display={...w};
   const sections=new Set(), stops=new Set(), leaps=new Set();
   function step(up=1,right=0,press=false,held=press,drop=false,lower=false,pace='run') {
     const a=w.action===CLIMB?w.yaw:Math.PI;
     Object.assign(previous,w);
-    stepWalker(w,-right*Math.cos(a)+up*Math.sin(a),right*Math.sin(a)+up*Math.cos(a),STEP,
-      pace,press,a,drop,c.parts,c.surfaces,false,lower,held,'adventure');
+    const x=-right*Math.cos(a)+up*Math.sin(a),z=right*Math.sin(a)+up*Math.cos(a);
+    if(tape)recordInput(tape,x,z,a,pace,press,drop,false,lower,held,'adventure');
+    stepWalker(w,x,z,STEP,pace,press,a,drop,c.parts,c.surfaces,false,lower,held,'adventure');
     stepRuins(c,w,STEP);
     if(w.passage)sections.add(w.passage);
     stops.add(c.checkpoints[c.checkpoint].id);
     if(w.longReach && w.action===CLIMB)leaps.add(w.holdId);
     const p=c.rope;
     assert.ok(Math.abs(Math.hypot(p.z-p.pivotZ,p.y+p.h/2-p.pivotY)-p.ropeLength)<1e-8);
-    if(w.action===SWING && previous.action===SWING) {
+    if(w.ropeLength && w.action===SWING && previous.action===SWING) {
       interpolateWalker(previous,w,.5,display);
       assert.ok(Math.abs(display.poleZ-(p.prevZ+p.z)/2)<1e-8);
       assert.ok(Math.abs(display.poleY-(p.prevY+p.y+p.h)/2)<1e-8);
@@ -138,8 +144,8 @@ test('jumping at either gallery cannot catch the roof and still allows entry aft
   }
 });
 
-for(const teal of [false,true]) test('Cliffside Ruins links all five passages, both gaps and the '+(teal?'outside corner':'gold leaps'),()=>{
-  const {c,w,step,until,jump,sections,stops,leaps,cross,jog}=setup();
+function summit(run,teal){
+  const {c,w,step,until,jump,sections,stops,leaps,cross}=run;
   jump(c.runway);
   assert.deepEqual([...sections],[1,2,3,4,5]);
   until(()=>onUpswing(w));
@@ -160,12 +166,122 @@ for(const teal of [false,true]) test('Cliffside Ruins links all five passages, b
     assert.ok(w.x>c.tower.wall.w/2);
   }
   until(()=>c.summit,up,650);
-  assert.deepEqual([...stops],c.checkpoints.slice(0,-c.aqueduct.stages.length).map(s=>s.id));
+  assert.deepEqual([...stops],c.checkpoints.slice(0,-c.aqueduct.stages.length-c.bell.stages.length-c.tide.stages.length).map(s=>s.id));
   assert.equal(c.route,teal?2:1);
   if(!teal) assert.equal(leaps.size,2);
   assert.equal(w.groundY,c.aqueduct.entry.frontY);
   assert.equal(c.finished,false);
+}
+
+for(const teal of [false,true]) test('Cliffside Ruins links all five passages, both gaps and the '+(teal?'outside corner':'gold leaps'),()=>{
+  const run=setup();
+  summit(run,teal);
+  const {c,until,jog}=run;
   until(()=>c.checkpoints[c.checkpoint].id==='aqueduct',jog,170);
+});
+
+test('a saved Sun gate run replays through every checkpoint to the Tideworks balcony on the same tick',()=>{
+  const tape=inputTape(),run=setup('gate',tape);
+  const {c,w,step,until,jump,stops,jog,idle}=run;
+  const spawn={...w},q=c.aqueduct,b=c.bell;
+  const wait=n=>{for(let i=0;i<n;i++)idle();};
+  const leap=()=>step(1,0,true,true,false,false,'jog');
+  function crossGap(deck){
+    until(()=>w.z<deck.back+STRIPE,jog,550);
+    leap();
+    until(()=>w.vaultTime<VAULT_END || !w.y && w.jumpTime>=.8,jog);
+    if(w.vaultTime<VAULT_END)until(()=>w.action===HANG,idle);
+    wait(23);
+  }
+  function pull(){
+    if(w.action!==HANG)return;
+    step(0,0,true);
+    until(()=>!w.action && w.vaultTime===VAULT_END,idle);
+    wait(18);
+  }
+  summit(run,false);
+  crossGap(q.entry);pull();
+  until(()=>q.platforms[FIRST].front>q.entry.back-1.02,idle,380);
+  wait(32);
+  crossGap(q.platforms[FIRST]);pull();
+  crossGap(q.platforms[SECOND]);pull();
+  const lift=q.platforms[LIFT];
+  until(()=>lift.frontY>q.gallery.frontY-.25,idle,840);
+  until(()=>lift.frontY<q.launch.frontY+.87,idle,730);
+  crossGap(q.launch);
+  until(()=>lift.frontY>=q.gallery.frontY-.3,idle,400);
+  pull();
+  crossGap(lift);pull();
+  // The gold route exits left of the centre of the first breaking ledge.
+  until(()=>w.x>-.37,()=>jog(0,1));
+  wait(23);
+  crossGap(q.gallery);
+  for(let i=0;i<2;i++){
+    wait(20);
+    step(0,1,true);
+    until(()=>w.action===HANG,idle);
+  }
+  pull();
+  until(()=>w.action===WALL,jog);
+  until(()=>w.z<q.runway.back-4.5,jog);
+  leap();
+  until(()=>w.vaultTime<VAULT_END,jog);
+  until(()=>w.action===HANG,idle);
+  wait(20);
+  pull();
+  crossGap(q.platforms[CATCH]);pull();
+  until(()=>c.aqueductComplete,jog);
+  until(()=>rollReady(w) && w.z<b.approach.back,step,500);
+  step(1,0,true);
+  until(()=>!w.y);
+  assert.equal(w.impact,SHOULDER);
+  jump(b.court,TAKEOFF);
+  for(const bar of b.bars){
+    until(()=>w.action===SWING && w.poleZ===bar.z && w.swingAngle>.32);
+    step(1,0,true);
+  }
+  for(let i=0;i<3;i++){
+    until(()=>w.action===WALL && w.actionTime>.31);
+    step(1,0,true);
+  }
+  jump(b.top,TAKEOFF);
+  until(()=>w.zipSpeed>0 && w.poleZ<b.cable.releaseZ,step,340);
+  step(1,0,true);
+  until(()=>c.bellComplete);
+  assert.ok(!c.finished);
+  const t=c.tide;
+  until(()=>w.z<t.entry.back+.82,jog,560);wait(20);
+  step(0,0,false,false,false,true);
+  until(()=>w.action===HANG,idle);
+  step(0,0,false,false,true);
+  until(()=>w.action===HANG && w.face===t.entryFace+1,idle);
+  wait(16);step(0,0,false,false,true);
+  until(()=>!w.y,idle);wait(31);
+  for(const [p,kind] of [[t.foot,HOIST],[t.fork,BEAM]]){
+    jump(p,TIDE_STRIPE);
+    until(()=>w.tideGrip===kind);
+    until(()=>tideReady(t,w),step,460);
+    step(1,0,true);
+    until(()=>!w.y);
+  }
+  for(const p of [t.quay,...t.planks])jump(p,TIDE_STRIPE);
+  until(()=>!w.y && w.z<t.dock.front-1);
+  wait(49);
+  until(()=>tideReady(t,w),idle);
+  jump(t.dock,TIDE_STRIPE);
+  until(()=>w.tideGrip===WHEEL);
+  until(()=>tideReady(t,w));
+  step(1,0,true);
+  until(()=>c.finished);
+  assert.deepEqual([...stops],c.checkpoints.map(s=>s.id));
+  const ghost=createRuinsGhost('gate',spawn),best=inputTape();
+  assert.equal(loadTape(best,saveTape(tape)),tape.ticks);
+  for(let n=0;n<best.ticks;n++){
+    assert.equal(ghost.course.finished,false);
+    ghost.step(best,n);
+  }
+  assert.ok(ghost.course.finished);
+  assert.deepEqual(ghost.state,w);
 });
 
 test('the rope settles, accepts pumping in both directions and keeps swinging after a drop',()=>{

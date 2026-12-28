@@ -1,14 +1,14 @@
 import { recordHit } from './impacts.js';
-import { smooth } from '../balance.js';
+import { approach as damp, smooth } from '../balance.js';
 import { crouchBlend, partHit, RADIUS } from './course.js';
-import { deckHit, surfaceHit } from './ground.js';
+import { surfaceHit } from './ground.js';
 import { ROLL, SHOULDER, SOFT } from './traversal.js';
 import { VAULT_END } from './vault.js';
 import { rayBox } from '../rayBox.js';
 import { carRay, rocketCars, shootCar } from '../carShots.js';
-import { allocateEquipment, resetCarry, weapons, fullKit, shoulder, labX, recovery, drawSpeed,
+import { allocateEquipment, resetCarry, weapons, fullKit, shoulder, wallReach, labX, recovery, drawSpeed,
   PISTOL, MACHINE_GUN, SHOTGUN, LAUNCHER, fanCount, shotDamage } from './equipmentData.js';
-export { createCarry, equipmentInput, weapons, targets, fullKit, shoulder, labX, labSpawn, labDeck, labParts,
+export { createCarry, equipmentInput, weapons, targets, fullKit, shoulder, wallReach, labX, labSpawn, labDeck, labParts,
   PISTOL, MACHINE_GUN, SHOTGUN, LAUNCHER, UZI, fanCount, shotDamage } from './equipmentData.js';
 
 const FRIEND = -2;
@@ -36,6 +36,7 @@ export function interpolateCarry(out,a,b,t) {
   out.sprint=a.sprint+(b.sprint-a.sprint)*t;
   out.motion=a.motion+(b.motion-a.motion)*t;
   out.turn=a.turn+(b.turn-a.turn)*t;
+  out.wallRoom=a.wallRoom+(b.wallRoom-a.wallRoom)*t;
   out.brace=a.brace+(b.brace-a.brace)*t;
   out.over=a.over+(b.over-a.over)*t;
   const turn=b.wallYaw-a.wallYaw;
@@ -124,23 +125,6 @@ export function clearOffset(x,y,z,yaw,offset,
   return side*Math.max(0,room-margin);
 }
 
-// Leave enough time to release the prop before its leading edge
-// reaches a solid. Only consider the band at hand height, so stairs,
-// the walkable deck and the rail can still pass under it.
-function closeToWall(w,item,parts,surfaces) {
-  const dx=Math.sin(w.yaw), dz=Math.cos(w.yaw);
-  const feet=w.groundY+w.y, y=feet+1.22-.43*crouchBlend(w.crouch)-.25*crouchBlend(w.slide);
-  const reach=.49+weapons[item-1].tip+.07*Math.max(0,w.vx*dx+w.vz*dz);
-  for(const p of surfaces) {
-    if (p.kind!=='landing' || p.frontY<y-.13) continue;
-    if (deckHit(p,w.x,w.z,dx,dz,.185)<reach) return true;
-  }
-  for(const p of parts) {
-    if(partHit(p,w.x,y,w.z,dx,0,dz,.185,.13)<reach) return true;
-  }
-  return false;
-}
-
 function runnerDistance(other,x,y,z,dx,dy,dz){
   const base=other.groundY+other.y,h=focusHeight(other)-base;
   return Math.min(
@@ -155,7 +139,7 @@ function trace(k,w,yaw,pitch,index,
     parts,surfaces,blind=false) {
   const c=Math.cos(yaw),s=Math.sin(yaw),flat=Math.cos(pitch);
   const y=blind ? k.carry.blindY : focusHeight(w,k.carry.side),desired=k.sightOffset*k.carry.side;
-  const offset=blind ? 0 : k.cover || k.opponent || k.enemies ? clearOffset(w.x,y,w.z,yaw,desired,parts,surfaces) : desired;
+  const offset=blind ? 0 : clearOffset(w.x,y,w.z,yaw,desired,parts,surfaces);
   const x=w.x+(blind?k.carry.blindX:c*offset),z=w.z+(blind?k.carry.blindZ:-s*offset);
   const dx=-s*flat,dy=-Math.sin(pitch),dz=-c*flat;
   const fleet=k.fleet;
@@ -193,7 +177,9 @@ function trace(k,w,yaw,pitch,index,
   const aimed=fleet?.rayCar;
   const extent=obstruction(w.x,origin,w.z,ex-w.x,ey-origin,ez-w.z,1,parts,surfaces,fleet);
   if(fleet && fleet.rayCar<0 && extent>=.999 && hit===-1)fleet.rayCar=aimed;
-  if(index<0) k.range=Math.max(2,Math.hypot(offset,d*flat));
+  // At arm's length there is no distant target for a shoulder swap to
+  // orbit. Preserve the player's facing as the camera crosses the body.
+  if(index<0) k.range=hit===-1 && d<wallReach ? 0 : Math.max(2,Math.hypot(offset,d*flat));
   if(index>=0) {
     k.endX[index]=w.x+extent*(ex-w.x);
     k.endY[index]=origin+extent*(ey-origin);
@@ -356,6 +342,7 @@ function stepShoulder(k,input,dt) {
   // Finish the hand gesture before exchanging the supporting wrist.
   if(!k.reload || Math.abs(k.shift)<1) k.shift=approach(k.shift,k.side,dt*5.5);
   a.side=k.shift*(1.5-.5*k.shift*k.shift);
+  if(!k.pivot){k.pan=0;a.pitch=input.pitch;return;}
   k.pan=(input.focus || input.held) && a.focus>.6 ?
     Math.asin(shoulder*a.side/k.pivot)-Math.asin(shoulder*old/k.pivot) : 0;
   const depth=Math.sqrt(k.pivot*k.pivot-shoulder*shoulder);
@@ -424,7 +411,7 @@ export function stepEquipment(k,w,input,dt,
   a.peek=approach(a.peek,atWall && cover.aiming ? 1 : 0,dt*6);
   a.dash=approach(a.dash,cover?.dashing ? 1 : 0,dt*6);
   a.skid=approach(a.skid,cover?.skid ? 1 : 0,dt*6);
-  k.busy=handsBusy || drawLimit===0 || needsHands(w) || (!!k.selected && !(atWall && cover.low) && closeToWall(w,k.selected,parts,surfaces));
+  k.busy=handsBusy || drawLimit===0 || needsHands(w);
   const allowed=!!k.selected && !k.holstered && !k.busy;
   if(!allowed || old!==k.selected)k.reload=0;
   if(old!==k.selected || (!allowed && !cover))k.request=0;
@@ -487,6 +474,13 @@ export function stepEquipment(k,w,input,dt,
   else a.blind=approach(a.blind,0,dt*5.5);
   const delta=yaw+Math.PI-w.yaw;
   a.turn=approach(a.turn,Math.max(-.66,Math.min(.66,Math.atan2(Math.sin(delta),Math.cos(delta)))),dt*10);
+  // Follow the hands up from low ready so raising the sights over a
+  // sill restores the normal aim. The brace takes over on reaching cover.
+  const heading=w.yaw+a.turn;
+  const handY=focusHeight(w)-.24*(1-Math.max(a.focus,a.hip));
+  const room=drawing && (!cover || (!cover.low && a.brace<1)) ?
+    obstruction(w.x,handY,w.z,Math.sin(heading),0,Math.cos(heading),wallReach,parts,surfaces) : wallReach;
+  a.wallRoom=damp(a.wallRoom,room,26,dt);
   k.target=clear && (ready || (focusing && a.focus>=.65)) ? trace(k,w,yaw,a.pitch,-1,parts,surfaces) : -1;
   if(clear && (k.request || repeat) && !k.reload && k.cooldown<1e-6 && a.draw===1 && (!cover || a.focus===1) && drawing && k.ammo[r.id] &&
     !(r.id===LAUNCHER && k.rocket) && Math.cos(w.yaw-yaw-Math.PI)>.90)

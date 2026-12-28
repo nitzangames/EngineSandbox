@@ -58,6 +58,7 @@ This covers core player movement and common traversal devices. It excludes tempo
 | --- | --- | --- |
 | Walk, jog, sprint | Vary input strength, start, stop, turn, change speed | Available with keyboard and stick. Sprint has no energy cost or recovery. |
 | Strafe, backpedal, aim | Keep facing the camera heading while changing direction | Available with a weapon or manual strafe. Test hip fire, aim and pivots. |
+| Close-wall shooting (The Pit) | Approach the upper deck in the weapon range. Aim along the wall, turn toward it, fire, then back away. | The runner draws both hands closer and keeps the weapon ready. Shots stop at the wall. Backing away restores the normal grip. |
 | Crouch and stand | Crouch at low speed, stand when clear | Available with headroom checks. |
 | Slide and slide jump | Crouch at speed, jump to leave a slide | Available with clearance checks. In Explorer, the [downhill drill](http://127.0.0.1:5190/?start=passages&stage=slide) adds sustained sliding with steering, gravity and braking on a marked slope. |
 | Slide kick | Slide into a player and push them away | Missing player knockback from sliding. |

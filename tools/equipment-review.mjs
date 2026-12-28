@@ -3,7 +3,9 @@
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { weapons,labDeck,targets,shoulder,focusHeight } from '../src/walking/equipment.js';
+import { weapons,labDeck,labParts,targets,shoulder,focusHeight } from '../src/walking/equipment.js';
+import { RADIUS } from '../src/walking/course.js';
+import { surfacePadding } from '../src/walking/ground.js';
 import { WALL,SWING,HANG } from '../src/walking/traversal.js';
 import { VAULT_END } from '../src/walking/vault.js';
 
@@ -121,6 +123,41 @@ async function keyboard() {
     console.log('PASS all five slots, reload, held actions, six targets, vault, climb, stow, reset, orbit and both rigs');
   }catch(e){console.error('state',await read().then(s=>[s.x,s.z,s.groundY,s.action,s.vaultTime,s.viewAngle,s.viewPitch,s.equipment]));await shot('failure');throw e;}
   finally{await p.close();}
+}
+
+async function wall() {
+  const {p,load,shot,read,wait}=await create();
+  const key=p.keyboard;
+  try {
+    await load();
+    await key.press('2');
+    await wait(()=>window.__walking.sample().equipment.draw===1);
+    await key.down('Shift');await key.down('w');
+    await wait(()=>window.__walking.sample().z< -2.15);
+    await key.press('Space');
+    await wait(()=>window.__walking.sample().z< -5.65);
+    await key.up('Shift');
+    await p.mouse.move(670,410);await p.mouse.down({button:'right'});
+    await wait(front=>window.__walking.sample().z<front+.4,labDeck.front);
+    await key.up('w');
+    await wait(()=>window.__walking.sample().equipment.focus===1);
+    await p.mouse.down();
+    await wait(()=>window.__walking.sample().equipment.shots>=3);
+    await p.mouse.up();
+    await shot('wall-fire');
+    const {equipment:e}=await read();
+    assert.ok(!e.holstered && !e.busy && e.visible===1 && e.draw===1);
+    assert.ok(Math.abs(e.shotZ-labDeck.front-surfacePadding)<.001 && !e.hits);
+    await key.press('v');
+    await wait(()=>window.__walking.sample().equipment.side===-1);
+    assert.ok(Math.abs((await read()).viewAngle)<.01);
+    await shot('wall-left');
+    await key.down('s');
+    await wait(()=>window.__walking.sample().z> -7.9);
+    await key.up('s');await p.mouse.up({button:'right'});
+    assert.equal((await read()).equipment.draw,1);
+    console.log('PASS close-wall burst, impact, shoulder swap and retreat');
+  } finally {await p.close();}
 }
 
 async function gamepad() {
@@ -245,6 +282,10 @@ async function movement() {
     await wait(()=>window.__walking.sample().equipment.shots>0);
     await shot('low-strafe');
     await p.keyboard.press('c');await wait(()=>window.__walking.sample().crouch===0);
+    // Clear the rail before testing acceleration. Screenshot timing can
+    // otherwise leave too little runway for the second sprint.
+    const rail=labParts.find(p=>p.kind==='rail');
+    await wait(edge=>window.__walking.sample().x>edge,rail.x+rail.w/2+RADIUS);
     await up('d');await down('w');await p.mouse.up({button:'right'});
     await sprint();await up('w');await up('Shift');
     assert.equal((await read()).equipment.focus,0);
@@ -277,6 +318,6 @@ async function traversal() {
   await p.close();
 }
 try{
-  for(const f of [keyboard,gamepad,mobile,movement,traversal]) if(process.argv.length===2 || process.argv.includes(f.name)) await f();
+  for(const f of [keyboard,wall,gamepad,mobile,movement,traversal]) if(process.argv.length===2 || process.argv.includes(f.name)) await f();
   assert.deepEqual(errors,[]);
 }finally{await browser.close();}

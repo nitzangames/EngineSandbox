@@ -1,3 +1,4 @@
+import { createSlingSampler } from './sling.js';
 import { shoeSupport } from './ground.js';
 import { SkinnedMesh, Vector3 } from 'three';
 
@@ -20,6 +21,7 @@ export function contactSamples(mesh) {
   if (cached) return cached;
   const point = new Vector3();
   const cells = new Map(), occupied = new Set();
+  const sling = createSlingSampler(mesh);
   const hull = [], shoes = [[], []];
   const count = rollDirections.length;
   const depth = new Float64Array(2 * count).fill(Infinity);
@@ -29,7 +31,9 @@ export function contactSamples(mesh) {
     ['foot_R','toe_R','RightFoot','RightToe'].includes(name) ? 1 : -1);
   for (let id = 0; id < mesh.geometry.attributes.position.count; id++) {
     mesh.getVertexPosition(id, point).applyMatrix4(mesh.matrixWorld);
-    const side = sides[mesh.geometry.attributes.skinIndex.getX(id)];
+    const bone = mesh.geometry.attributes.skinIndex.getX(id);
+    sling.sample(bone, point);
+    const side = sides[bone];
     if (side >= 0) {
       shoes[side].push(id);
       for (let i = 0; i < count; i++) {
@@ -57,7 +61,7 @@ export function contactSamples(mesh) {
     soles[left ? 'L' : 'R'].push(id);
   }
   const toeRoll = tips.map((indices,i) => shoes[i].length ? [...new Set(indices)] : []);
-  const result = { hull, shoes, soles, toeRoll };
+  const result = { hull, shoes, soles, toeRoll, sling: sling.finish() };
   samples.set(mesh.geometry, result);
   return result;
 }

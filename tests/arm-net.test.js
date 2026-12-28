@@ -199,6 +199,9 @@ test('a vault caught in the middle of a fade starts from the arms on screen',()=
     for(let i=0;i<150 && (!caught || i<caught+8);i++){
       const near=-3-w.z<1.02;
       const jump=!jumped ? i>40 && near : i===jumped+17;
+      // Trigger the fade with a manual stow on the second tap. Proximity
+      // alone now keeps the pistol drawn until the vault takes the hands.
+      input.toggle=jump && !!jumped;
       if(jump && !jumped)jumped=i;
       const flying=w.vaultTime===VAULT_END, mid=actor.armNet.fading();
       stepWalker(w,dx,dz,STEP,'jog',jump,yaw+Math.PI,false,parts,decks,false,false,jump,'combat');
