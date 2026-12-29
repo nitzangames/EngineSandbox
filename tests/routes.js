@@ -45,6 +45,19 @@ export const routes = {
   'climb-over': ['climb', { 0: '+w', 59: 'Space', 210: '-w' }, 132],
   // Take-off, and a walk on from a step.
   step: ['step', { 0: '+w', 16: 'Space', 97: '-w' }, 105],
+  // Flights: standing, side and drop jumps, pads, bars and lines.
+  jump: ['footwork', { 10: 'Space', 95: '+w +Shift', 154: 'Space', 198: '-w -Shift' }, 210],
+  'jump-side': ['footwork', { 0: '+d', 30: 'Space', 90: '-d +s', 120: 'Space', 190: '-s' }, 182],
+  'soft-landing': ['platform', { 0: '+w', 20: 'Space', 200: '-w' }, 200],
+  drop: ['hard', { 0: '+w', 190: '-w' }, 258],
+  hard: ['hard', { 0: '+Shift +w', 96: '-w -Shift' }, 225],
+  precision: ['precision', { 0: '+Shift +w', 56: 'Space', 92: '-w -Shift' }, 138],
+  rebound: ['rebound', { 0: '+Shift +w', 56: 'Space', 96: 'Space', 181: '-w -Shift' }, 180],
+  swing: ['swing', { 0: '+Shift +w', 57: 'Space', 103: '-w -Shift', 173: '+s', 193: '-s +w', 202: 'Space', 226: '-w' }, 240],
+  chain: ['chain', { 0: '+Shift +w', 56: 'Space', 98: 'Space', 158: 'Space', 216: 'Space', 306: '-w -Shift' }, 310],
+  momentum: ['momentum', { 0: '+Shift +w', 64: 'Space', 162: 'c', 216: 'Space', 297: '-w -Shift' }, 320],
+  zip: ['ruins&stage=zip&finish=bell', { 0: '+Shift +w', 71: 'Space', 249: 'Space', 339: '-w -Shift' }, 340],
+  'deep-landing': ['roll', { 0: '+Alt +w', 341: '-w -Alt' }, 330],
   'jump-run': ['footwork', { 0: '+Shift +w', 45: 'Space', 130: '-w -Shift' }, 122],
   // Ground transitions. 'pan:n' is a camera drag of n pixels a tick, 'c' the crouch key.
   walk: ['footwork', { 0: '+Alt +w', 96: '-w -Alt' }, 130],

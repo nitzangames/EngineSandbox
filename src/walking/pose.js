@@ -405,6 +405,15 @@ function jumpActions(mixer, clips) {
   return { jump: oneShot('jump'), leap: oneShot('leap'), rightLeap: oneShot('leap', true) };
 }
 
+// The arm tracks of a take, so the arms can be blended apart from the legs.
+function armTracks(action, joints) {
+  if (!action) return [];
+  return joints.flatMap(joint => {
+    const track = action.getClip().tracks.find(t => t.name === joint.name + '.quaternion');
+    return track ? [{ joint, sample: track.createInterpolant(new Float32Array(4)) }] : [];
+  });
+}
+
 function playStep(action, direction, phase, weight) {
   if (!action) return;
   action.time = phase * action.getClip().duration;
@@ -458,6 +467,14 @@ function createGroundedPose(model, mixer,
   // Ease the arm swings across changes of speed and direction.
   // Filter the arm swing only. Contact IK still owns the final wrist positions.
   const upperBody = [...upperArms, ...elbows, ...hands];
+  const takeJoints = [...upperArms.map(joint => joint.parent).filter(joint => joint !== chest), ...upperArms, ...elbows];
+  const jumpArms = armTracks(jump, takeJoints), leapArms = armTracks(leap, takeJoints),
+    rightLeapArms = armTracks(rightLeap, takeJoints);
+  const takeArm = new THREE.Quaternion();
+  function blendArms(tracks, time, amount) {
+    if (amount <= 0) return;
+    for (const { joint, sample } of tracks) joint.quaternion.slerp(takeArm.fromArray(sample.evaluate(time)), amount);
+  }
   const carried = upperBody.map(joint => joint.quaternion.clone());
   let haveMotion = false;
   const face = model.getObjectByName('studio-runner');
@@ -1406,8 +1423,16 @@ function createGroundedPose(model, mixer,
       THREE.MathUtils.smootherstep(state.jumpTime, 0, .15);
     const exit = runningJump ? THREE.MathUtils.smoothstep(state.jumpTime, JUMP_LAND, JUMP_LAND + .16) :
       THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LAND + (sprintLeap ? .025 : .14), JUMP_END);
-    const jumpWeight = jumping ? (1 - crouchBlend(beamStep)) * (1-settle) * loadWeight
-      * (1 - exit) * (1 - .82 * prepare * state.leap) : 0;
+    const takeWeight = jumping ? (1 - crouchBlend(beamStep)) * (1-settle) * loadWeight * (1 - exit) : 0;
+    // The legs hand over to the stride ahead of contact. The arms keep the take
+    // until they are down, or both hands arrive side by side.
+    const handover = .82 * prepare * state.leap;
+    const jumpWeight = takeWeight * (1 - handover);
+    const armRestore = takeWeight && handover ?
+      takeWeight * handover / (1 - takeWeight + takeWeight * handover) : 0;
+    // A step up is the same drive, scaled to the small rise.
+    const stepUp = jumping && state.vaultOnto === STEP_VAULT && state.vaultStyle !== SPRINT_HURDLE &&
+      state.vaultTime < VAULT_END;
     heldJump = jumpWeight;
     if (jump && leap && rightLeap) {
       jump.time = jumpClipTime(clipTime, JUMP_TAKES.jump);
@@ -1445,6 +1470,11 @@ function createGroundedPose(model, mixer,
     mixer.update(0);
     sampledPelvis.copy(pelvis.position);
     for (let i = 0; i < joints.length; i++) sampled[i].copy(joints[i].quaternion);
+    if (armRestore) {
+      const mirrored = runningJump && state.launchFoot < 0;
+      blendArms(mirrored ? rightLeapArms : leapArms, leap.time, armRestore);
+    }
+    if (stepUp) blendArms(jumpArms, 0, .75 * jumpWeight);
     const follow = haveMotion && state.vaultTime === VAULT_END ? 1 - Math.exp(-dt * 30) : 1;
     for (let i = 0; i < upperBody.length; i++) {
       const rotation = upperBody[i].quaternion;
@@ -1502,9 +1532,10 @@ function createGroundedPose(model, mixer,
         rightAxis.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
         strideAxis.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
         trail.ankle.getWorldPosition(trail.target);
-        to.set(state.x, model.position.y + .45 - .14 * prepare, state.z)
+        const through = THREE.MathUtils.smoothstep(state.jumpTime, .44, .74);
+        to.set(state.x, model.position.y + .45 - .1 * through - .14 * prepare, state.z)
           .addScaledVector(rightAxis, state.launchFoot * .145)
-          .addScaledVector(strideAxis, -.43);
+          .addScaledVector(strideAxis, -.43 + .22 * through);
         trail.target.lerp(to, tuck);
         tipAround(trail.ankle, rightAxis, .64 * tuck);
         placeFoot(trail, tuck, state.yaw);
@@ -2634,6 +2665,7 @@ function createGroundedPose(model, mixer,
     blockPlanted = false;
     blockContact = -Infinity;
     heldJump = 0;
+    traversalPose.reset();
     shownPose = false; chainAge = CHAIN_STRIDE; lastJumpTime = JUMP_END; braced = false;
     lastBrace = 0; unbracing = chainLoose = false;
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
