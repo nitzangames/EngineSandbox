@@ -42,6 +42,10 @@ export const routes = {
   stumble: ['ruins&stage=bell&finish=bell', { 0: '+Shift +w', 289: '-w -Shift' }, 285],
   'vault-angle': ['vault-angle', { 0: '+Shift +w', 48: 'Space', 109: '-w -Shift' }, 112],
   // Other catches that share the climb's shoe correction.
+  'wall-pull': ['vertical', { 0: '+Shift +w', 136: '-w -Shift' }, 140],
+  'climb-hang': ['vertical', { 0: '+w', 110: '-w', 181: '+w Space', 219: '-w' }, 225],
+  'ledge-lower': ['lower', { 10: 'f', 174: '+d', 476: '-d', 507: 'Space' }, 600],
+  ladder: ['ladder', { 0: '+w', 77: '+Space', 79: '-w', 159: '+Shift', 289: '-Space -Shift' }, 296],
   'climb-over': ['climb', { 0: '+w', 59: 'Space', 210: '-w' }, 132],
   // Take-off, and a walk on from a step.
   step: ['step', { 0: '+w', 16: 'Space', 97: '-w' }, 105],
@@ -127,7 +131,7 @@ export function playRoute(name, seen, nudge = 0) {
   const crouch = createCrouchControl();
   const previous = { ...w }, display = { ...w };
   const keys = new Set();
-  let tap = false, crouchTap = false, pan = 0;
+  let tap = false, crouchTap = false, lowerTap = false, pan = 0;
   for (let tick = -SETTLE; tick <= last; tick++) {
     for (const key of events[tick]?.split(' ') ?? []) {
       if (key[0] === '-') { keys.delete(key.slice(1)); continue; }
@@ -135,6 +139,7 @@ export function playRoute(name, seen, nudge = 0) {
       if (key[0] === '+') keys.add(down);
       if (down === 'Space') tap = true;
       if (down === 'c') crouchTap = true;
+      if (down === 'f') lowerTap = true;
       if (down.startsWith('pan:')) pan = Number(down.slice(4));
       if (PISTOL_KEYS.test(down)) input.slot = Number(down);
     }
@@ -151,7 +156,7 @@ export function playRoute(name, seen, nudge = 0) {
     const z = -side * Math.sin(angle) - forward * Math.cos(angle);
     Object.assign(previous, w);
     const low = crouch.update(w, crouchTap, pace === 'run', tap, -forward, side);
-    stepWalker(w, x, z, STEP, pace, tap, angle + Math.PI, low, parts, surfaces, false, false, keys.has('Space'), mode);
+    stepWalker(w, x, z, STEP, pace, tap, angle + Math.PI, low, parts, surfaces, false, lowerTap, keys.has('Space'), mode);
     if (ruins) stepRuins(ruins, w, STEP);
     // The camera follows a wall round its corner, and the keys follow the camera.
     steering += wallSteering(previous, w) + (kit?.pan ?? 0);
@@ -162,7 +167,7 @@ export function playRoute(name, seen, nudge = 0) {
       input.yaw = angle;
       stepEquipment(kit, w, input, STEP, parts, surfaces);
     }
-    tap = crouchTap = false;
+    tap = crouchTap = lowerTap = false;
     // The app shows a blend of the last two steps, which also carries its rules for the joins.
     interpolateWalker(previous, w, .999, display);
     if (seen(tick, display, shoes, kit?.carry) === false) break;
