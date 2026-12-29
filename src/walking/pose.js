@@ -2014,6 +2014,31 @@ function createGroundedPose(model, mixer,
   let transition = 0, lastAction = 0, wasFlying = false, oldGround = 0, transitionY = 0, blockPlanted = false;
   let lastVaultTime = VAULT_END, lastFeet = NaN, catchRoot = 0, blendingCatch = false;
   const fallPose=face?.isSkinnedMesh ? createFallPose(model,face,pelvis,spine,chest,neck,head,upperArms,legs,traversalPose.seat,placeFoot,vault) : null;
+  // Take a beam landing in the knees and trunk while the shoes stay put.
+  let beamAt = -Infinity, beamGive = 0, airFall = 0, beamFooted = false;
+  const beamFeet = legs.map(() => new THREE.Vector3());
+  function beamReceive(state) {
+    const t = poseTime - beamAt;
+    if (t >= .43 || !state.narrow || state.action || state.y > .02 || state.impact || state.vaultTime < VAULT_END) return;
+    const give = beamGive * THREE.MathUtils.smootherstep(t, -.02, .085) *
+      (1 - THREE.MathUtils.smootherstep(t, .13, .43)) *
+      (state.jumpTime < JUMP_LOAD ? 1 - state.jumpTime / JUMP_LOAD : 1);
+    rightAxis.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+    for (let i = 0; i < legs.length; i++) {
+      // The outgoing leap still has a shoe below the beam part way through its fade.
+      const lift = Math.max(0, state.groundY - (airSoles[i]?.() ?? state.groundY));
+      legs[i].ankle.getWorldPosition(beamFeet[i]).y += lift;
+    }
+    pelvis.position.y -= .14 * give;
+    tipAround(spine, rightAxis, .18 * give);
+    tipAround(chest, rightAxis, .12 * give);
+    tipAround(neck, rightAxis, -.1 * give);
+    for (let i = 0; i < upperArms.length; i++) tipAround(upperArms[i], rightAxis, -(i ? .35 : .55) * give);
+    for (let i = 0; i < legs.length; i++) {
+      legs[i].target.copy(beamFeet[i]);
+      placeFoot(legs[i], give, state.yaw);
+    }
+  }
   let resting=false;
   function pose(state, dt, surfaces = flatGround, equipment, hit) {
     if(resting && hit?.fall===SETTLED && !armNet.fading())return;
@@ -2032,7 +2057,14 @@ function createGroundedPose(model, mixer,
     const linked = lastAction === PASSAGE || ((lastAction === UP || lastAction === CLIMB) && wallPull) || state.action === LEDGE_JUMP || lastAction === LEDGE_JUMP ||
       (lastAction === UP && state.wallRise && state.action === REACH) ||
       ((lastAction === REACH || lastAction === HANG) && state.vaultTime < VAULT_END);
-    if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action ||
+    // A jump onto a beam has no landing: the walk takes over on contact.
+    // The feet settle a fraction of a tick before the drawn height reaches zero.
+    const settled = !!state.narrow && state.y < .02;
+    const onBeam = settled && !beamFooted && wasFlying && !state.action && !state.impact;
+    beamFooted = settled;
+    if (onBeam) { beamAt = poseTime; beamGive = THREE.MathUtils.clamp(airFall / 2.6, .4, 1); }
+    if (flying) airFall = Math.max(0, -state.verticalVelocity);
+    if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action || onBeam ||
         (wasFlying && !flying && state.impact > 0))) {
       for (let i=0;i<joints.length;i++) outgoingPose[i].copy(joints[i].quaternion);
       outgoingHip.copy(pelvis.position);
@@ -2044,6 +2076,7 @@ function createGroundedPose(model, mixer,
       // Release the outgoing leap before the shoulder takes weight.
       if (state.impact === SHOULDER && state.combatMoves) transitionDuration = .06;
       if (landingStride(state)) transitionDuration = Math.min(transitionDuration, .24 / state.speed);
+      if (onBeam) transitionDuration = .2;
       transition = 1;
     }
     wasFlying = flying;
@@ -2196,6 +2229,7 @@ function createGroundedPose(model, mixer,
       tipAround(neck,vertical,-.56*hit.turn);
     }
     chainBlend(state, dt, cut);
+    beamReceive(state);
     if (equipment) carry.solve(state,equipment,hit?.fall);
     if(hit?.fall && fallPose){
       fallPose(state,hit);
@@ -2316,6 +2350,7 @@ function createGroundedPose(model, mixer,
   function releaseContacts() {
     resting=false;
     poseTime=0;
+    beamAt=-Infinity;beamGive=airFall=0;beamFooted=false;
     openedAt=-1;fallAt=NaN;trail=trailRate=0;
     carry.reset();
     coverPose.reset();

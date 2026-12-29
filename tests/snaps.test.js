@@ -80,5 +80,20 @@ still([
   ['releasing a jogging backpedal keeps the backward step', 'backpedal-jog', 82, 114, .09, 14, /thigh|calf/],
   ['a roll lets the palms leave with their forearms', 'roll', 120, 146, .24, 42, /forearm/],
   ['a long roll lets the palms leave with their forearms', 'roll-long', 126, 156, .24, 42, /forearm/],
-  ['a roll off a ledge lets the palms leave with their forearms', 'ledge-roll', 168, 196, .24, 42, /forearm/]
+  ['a roll off a ledge lets the palms leave with their forearms', 'ledge-roll', 168, 196, .24, 42, /forearm/],
+  ['a leap onto a beam fades into the walk', 'beam-jump', 98, 140, .18, 28, /thigh|calf/]
 ]);
+
+test('the knees take a landing on a beam', () => {
+  for (const { actor, hips, name } of actors) {
+    const height = {};
+    actor.releaseContacts();
+    playRoute('beam-jump', (tick, w, surfaces, carry) => {
+      actor.pose(w, STEP, surfaces, carry);
+      actor.model.updateMatrixWorld(true);
+      height[tick] = hips.getWorldPosition(new Vector3()).y - w.groundY - w.y;
+      return tick < 140;
+    });
+    assert.ok(height[140] - height[111] > .06, `${name} hips gave ${(height[140] - height[111]).toFixed(3)} m`);
+  }
+});
