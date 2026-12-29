@@ -830,6 +830,16 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     return sag;
   }
 
+  // Hold a shoe out from the face under the lip at handX, handZ. fx, fz
+  // point into that face.
+  function clearFace(target, fx, fz, handX, handZ, top, weight) {
+    const out = (handX - target.x) * fx + (handZ - target.z) * fz - CLIMB_GRIP_INSET;
+    if (out >= .26) return;
+    const push = (.26 - out) * (1 - ease(target.y - top, -.06, .14)) * weight;
+    target.x -= fx * push;
+    target.z -= fz * push;
+  }
+
   function climb(w, t, surfaces) {
     const jumping = w.action === LEDGE_JUMP;
     const windup = jumping ? ease(w.actionTime, 0, LEDGE_LOAD) : 0;
@@ -1068,10 +1078,18 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       }
       if (dead) {
         // Keep a rising toe outside the face until the ankle clears the lip.
-        const out = (w.vaultHandX - foot.target.x) * forward.x + (w.vaultHandZ - foot.target.z) * forward.z
-          - CLIMB_GRIP_INSET;
-        const below = 1 - ease(foot.target.y - w.vaultTop, -.06, .14);
-        if (out < .26) foot.target.addScaledVector(forward, -(.26 - out) * below * dead);
+        // A jump back leaves that face behind as it turns: measured against
+        // it then, the far wall would push both legs out flat.
+        const back = jumping && !w.jumpSide;
+        clearFace(foot.target, forward.x, forward.z, w.vaultHandX, w.vaultHandZ, w.vaultTop,
+          back ? dead * (1 - ease(flight, 0, .18)) : dead);
+        // The far face is met as the hang there will measure it.
+        const arrive = back ? ease(flight, .55, .9) : 0;
+        if (arrive) {
+          const reach = GRIP_DISTANCE + CLIMB_GRIP_INSET;
+          clearFace(foot.target, -w.nx, -w.nz, w.gripX - w.nx * reach, w.gripZ - w.nz * reach,
+            faceAt(surfaces, w.jumpFace).frontY, dead * arrive);
+        }
       }
       const minDrop = legLength * 0.37;
       const maxDrop = Math.sqrt(Math.max(minDrop ** 2, (legLength * 0.93) ** 2 - lateralReach ** 2));
