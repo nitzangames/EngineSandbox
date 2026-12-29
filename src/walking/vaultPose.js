@@ -91,6 +91,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     owed[i] = left - step;
     pole.copy(held[i].applyAxisAngle(axis, step));
   }
+  let rolling = false;
   function positionArm(i, target, blend, lift = 0, elbowY = 0.84, elbowGuide, elbowForward = -1, slack = .035) {
     if (blend === 0) return;
     hands[i].getWorldPosition(goal).lerp(target, blend);
@@ -114,7 +115,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       sampledPole.applyQuaternion(redirect.setFromUnitVectors(sampledAxis, axis));
       pole.lerp(sampledPole, 1 - elbowGuide);
       // Opposite elbows would cancel half way. Turn round the arm instead.
-      if (catching) pole.addScaledVector(sideways.crossVectors(axis, sampledPole),
+      if (catching || rolling) pole.addScaledVector(sideways.crossVectors(axis, sampledPole),
         (i ? -1.2 : 1.2) * Math.sin(Math.PI * elbowGuide));
       pole.normalize();
     }
@@ -1543,7 +1544,10 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   function rollArm(i, w, point, blend, slack) {
     across.set(Math.cos(w.yaw),0,-Math.sin(w.yaw)); forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
     // The elbow leads the shoulder while the hand sweeps in underneath it.
+    // The arm can arrive with its elbow on the far side from the roll's.
+    rolling = true;
     solveArm(i,point,blend,0,-.25,blend,.9,slack);
+    rolling = false;
   }
   // The roll's two palms on the floor: the side each forearm turns, and what
   // it held when it began to leave.
