@@ -1253,7 +1253,7 @@ function createGroundedPose(model, mixer,
       !state.launchPad && !state.slideJump && !state.crouch;
     const clipTime = !armedTakeoff ? state.jumpTime : state.jumpTime - .07 *
       THREE.MathUtils.smootherstep(state.jumpTime, .13, .22) *
-      (1 - THREE.MathUtils.smootherstep(state.jumpTime, .25, .6));
+      (1 - THREE.MathUtils.smootherstep(state.jumpTime, .22, .34));
     // A pad's short load starts partway through the clip, so ease a walking
     // body into it. A bounce out of a fall already holds that weight.
     const loadWeight = state.launchPad && state.jumpTime < JUMP_LOAD ?
@@ -1513,7 +1513,8 @@ function createGroundedPose(model, mixer,
     crouchPelvis(state);
     // A climb ends standing: take the stance in as the feet arrive, or it
     // switches on in one tick when the height reaches zero.
-    const arriving = vaultT < 1 ? THREE.MathUtils.smoothstep(vaultT, .84, .93) : Number(!state.y);
+    const arriving = state.vaultOnto && vaultT > .5 && vaultT < 1 ?
+      THREE.MathUtils.smoothstep(vaultT, .84, .93) : Number(!state.y);
     if (rest * arriving > 0 && !state.action && !state.impact) stand(state, rest * arriving, draw);
     if (state.guard || plant || state.curveLean) {
       rightAxis.set(Math.cos(state.yaw),0,-Math.sin(state.yaw));
@@ -2042,7 +2043,7 @@ function createGroundedPose(model, mixer,
     const held = 1 - THREE.MathUtils.smootherstep(t, .26, .40), planted = beamFeet[beamSupport];
     planted.x += (beamSpot.x - planted.x) * held;
     planted.z += (beamSpot.z - planted.z) * held;
-    pelvis.position.y -= .14 * give;
+    pelvis.position.y -= .10 * give;
     tipAround(spine, rightAxis, .18 * give);
     tipAround(chest, rightAxis, .12 * give);
     tipAround(neck, rightAxis, -.1 * give);

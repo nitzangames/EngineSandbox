@@ -6,7 +6,7 @@ import { createArmHinge } from './armHinge.js';
 import { WALL_STEP, wallOffset, wallStroke } from './highClimb.js';
 import * as THREE from 'three';
 import { faceAt, groundAt } from './ground.js';
-import { CLIMB_GRIP_INSET, CLIMB_ONTO, CLIMB_OVER, climbPhase, KONG_VAULT, WINDOW_VAULT, STAIR_MANTLE, LAZY_VAULT, WALL_PULL, VAULT_END } from './vault.js';
+import { CLIMB_GRIP_INSET, CLIMB_ONTO, CLIMB_OVER, climbPhase, KONG_VAULT, WINDOW_VAULT, STAIR_MANTLE, LAZY_VAULT, SPRINT_HURDLE, WALL_PULL, VAULT_END } from './vault.js';
 
 const ease = THREE.MathUtils.smootherstep;
 const RUNG_SETBACK = .048;
@@ -167,17 +167,18 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const t = w.vaultTime / VAULT_END;
     const lift = w.vaultOnto ? .25 : .20 + (hasKnuckles ? .112 : .08) * ease(t,.50,.60);
     solveArm(1, palm, plant, lift, elbowY);
-    // As the hips pass the rail, stop chasing it and let the palm leave with
-    // its forearm, or the forearm winds up and unwinds in two frames.
-    if (w.vaultOnto || w.vaultStyle === LAZY_VAULT) {
-      const press = w.vaultOnto ? plant : plant * (1 - ease(t, .59, .72));
+    // As the hips pass the rail, the palm lets go and leaves with its forearm.
+    const press = w.vaultOnto ? plant : plant * (1 - ease(t, .59, .72));
+    if (w.vaultStyle !== SPRINT_HURDLE) {
       orientPalm(w, 1, press, 'ledge', w.yaw + (w.vaultOnto ? 0 : .34));
       return;
     }
+    // A hurdle is over in a few frames. Stop chasing the rail there, or the
+    // forearm winds up and unwinds in two of them.
     const held = t > .42 ? railGrip : undefined;
-    const keep = t > .52 && railGrip.at >= 0 && railGrip.at <= t && t - railGrip.at < .2;
+    const keep = t > .59 && railGrip.at >= 0 && railGrip.at <= t && t - railGrip.at < .2;
     if (held) railGrip.at = t;
-    orientPalm(w, 1, keep ? 1 - ease(t, .55, .92) : plant, 'ledge', w.yaw + .34, 0, 0, w.poleZ, held, keep);
+    orientPalm(w, 1, keep ? 1 - ease(t, .59, .92) : plant, 'ledge', w.yaw + .34, 0, 0, w.poleZ, held, keep);
   }
 
   // A bar needs an overhand grip, with the knuckles above the cylinder.
