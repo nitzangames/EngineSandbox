@@ -1484,6 +1484,13 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       // A freed arm keeps its elbow by the ribs, not out like a wing.
       if (!stair) across.multiplyScalar(1 - .65 * ease(t, left ? .54 : .6, left ? .7 : .76));
       across.multiplyScalar(1 - .6 * tuck);
+      // Off a wall pull the right elbow draws back and in as that hand comes to
+      // leave, or the wrist folds hard over the lip.
+      if (!left && pulling) {
+        const draw = ease(t, .34, .44) * (1 - ease(t, .56, .66));
+        ahead -= 1.4 * draw;
+        across.multiplyScalar(1 - .6 * draw);
+      }
       // Elbows drive down and back through the pull.
       hangArm(i, palm, dead, THREE.MathUtils.lerp(-.60-.45*transfer - .28*drive, -1.6, tuck), guide,
         THREE.MathUtils.lerp(ahead, -.45, tuck), .035*(1-transfer));
@@ -1499,7 +1506,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       // push. Let the fingers trail as the arm swings away.
       // The palm turns down onto the lip as it gets there, not on the way. Off
       // a run the fingers meet it first and the palm settles just after.
-      const press = (left ? grip : grip * (1 - ease(t,.45,.57)))
+      const press = (left ? grip : grip * (1 - ease(t, pulling ? .37 : .45, pulling ? .55 : .57)))
         * (kick ? THREE.MathUtils.smoothstep(t, .09, .27) : wall || pulling || stair || brisk ? 1
           : THREE.MathUtils.smoothstep(approach, .14, 1));
       orientPalm(w, i, press, 'ledge', w.yaw - side * .52 * hanging);

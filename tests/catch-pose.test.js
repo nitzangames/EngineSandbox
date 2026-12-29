@@ -206,3 +206,15 @@ test('a running catch takes the lip from below, elbows down', () => {
     }
   }
 });
+
+test('the right wrist leaves a wall pull without folding over the lip', () => {
+  const limits = { 'high-wall': 74.6, bridge: 72, 'climb-top': 74.7, 'tower-climb': 76.4 };
+  const rig = actors[0];
+  for (const [route, most] of Object.entries(limits)) {
+    // From the press to the hand leaving: progress .40 to .48 of the pull.
+    const frames = replay(rig, route, w => w.vaultStyle === WALL_PULL && w.vaultOnto === CLIMB_ONTO &&
+      w.vaultTime > VAULT_END * .40 && w.vaultTime < VAULT_END * .48);
+    const worst = Math.max(...frames.map(f => f.wrists[1]));
+    assert.ok(worst < most, `${route}: wrist ${worst.toFixed(1)} deg`);
+  }
+});
