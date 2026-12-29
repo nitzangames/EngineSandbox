@@ -1235,7 +1235,7 @@ async function start() {
       if (entry === 'gardens' && !state.y && previous.y && !state.action && state.vaultTime === VAULT_END)
         gardensCleared = advanceGardens(gardensCleared, state.x, state.z, state.groundY);
       if (momentum) runStage = momentumStep(runStage,state);
-      const cue = momentum && atMomentumMark(runStage,state.z) ? 'ready' : linkCue(state, entry);
+      const cue = momentum && atMomentumMark(runStage,state.z) ? 'ready' : linkCue(state, entry, route?.approachX);
       const touch=coarse.matches && !pad.active;
       const next = ruins ? padCue(ruinsHint(ruins,state,touch) ?? instruction(state,'',surfaces,touch,'climbing')) :
         passages ? padCue(passageHint(state,passages,touch)) : momentum ? padCue(momentumCue(runStage,coarse.matches && !pad.active)) :

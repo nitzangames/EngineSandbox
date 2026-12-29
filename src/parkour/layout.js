@@ -24,9 +24,9 @@ export const chainLanding = chainLip + swingGap;
 export function swingIndex(poleZ, lip = chainLip) {
   return 1 + Math.round((-poleZ - lip - swingLine.entry) / swingLine.spacing);
 }
-function addSwings(parts, x, lip, y) {
+function addSwings(parts, x, lip, y, width) {
   for (let i = 0; i < swingLine.count; i++)
-    crossbar(parts, x, lip + swingLine.entry + i * swingLine.spacing, y, 'pole');
+    crossbar(parts, x, lip + swingLine.entry + i * swingLine.spacing, y, 'pole', width);
 }
 
 export const beamWidth = .23;
@@ -143,13 +143,19 @@ const east = yardX + yardLane, west = yardX - yardLane;
 export const yardGaps = [yardLip, 44.3];
 const returnSlope = { ...deck(yardX + 10, 3, -1, 15.65, 0),
   kind: 'ramp', backY: yardHeight, travelBack: yardHeight };
+// Sprint down the right side of the landing and cut left at the stripe.
+// The low rail and its approach are shared by the yard and Skyline Run.
+export const lazyLine = { shift:2.85, stripe:41.5, begin:40, end:46.5, rail:43 };
+export function lazyDeck(x, end=lazyLine.end) {
+  return deck(x-lazyLine.shift/2, 5.05, lazyLine.begin, end, yardHeight);
+}
 export const yardSurfaces = [
   deck(yardX, 4, -4, wallLip, canyonBase), ...canyonWalls, yardPlaza,
   deck(yardX, 4.3, 23.5, 30.7, yardHeight),
   balanceBeam(west, 23.5, 30.7, yardHeight),
   deck(east, 4.3, 23.5, 30.7, yardHeight),
   deck(yardX, 17, 30.7, yardLip, yardHeight),
-  deck(yardX, 4.3, yardLip, yardExit, yardHeight),
+  deck(yardX, 4.3, yardLip, lazyLine.begin, yardHeight), lazyDeck(yardX, yardExit),
   deck(east, 3.6, yardGaps[0]+2.32, yardGaps[1], yardHeight),
   deck(east, 3.6, yardGaps[1]+2.54, yardExit, yardHeight),
   deck(yardX, 17, yardExit, yardExit+7, yardHeight),
@@ -175,7 +181,7 @@ for (let i=-3; i<=3; i++) {
 yardSurfaces.push(...canyonRim);
 export const yardRails = [
   { kind: 'rail', x: yardX, z: -27, y: yardHeight+.60, h: .16, w: 3.8, d: .16 },
-  { kind: 'rail', x: yardX, z: -43, y: yardHeight+.50, h: .16, w: 3.8, d: .22 }
+  { kind: 'rail', x: yardX-lazyLine.shift/2, z: -lazyLine.rail, y: yardHeight+.50, h: .16, w: 4.92, d: .22 }
 ];
 export const yardFinish = yardExit + 2;
 export const yardGantry = {kind:'bar', x:yardX, z:-yardFinish, y:yardHeight+3.3, w:16.8, h:.58, d:.28};
@@ -193,10 +199,11 @@ for (const rail of yardRails) if (rail.y > yardHeight) for (const sign of [-1, 1
     h: rail.y - yardHeight, w: .18, d: rail.d });
 }
 export const yardParts = [...yardVaultParts, yardGantry, ...yardPalms];
-for (const dx of [-8.25,-3,3,8.25]) yardParts.push({kind:'post', x:yardX+dx, z:yardGantry.z,
+for (const dx of [-8.25,-4.39,3,8.25]) yardParts.push({kind:'post', x:yardX+dx, z:yardGantry.z,
   y:yardHeight, w:.24, h:yardGantry.y-yardHeight, d:yardGantry.d});
 crossbar(yardParts, east, 27, yardHeight, 'bar', 4);
-addSwings(yardParts, west, yardLip, yardHeight);
+// Leave a full shoulder of clearance along the diagonal landing.
+addSwings(yardParts, west, yardLip, yardHeight, 3.24);
 // A two-sided ladder and a solid wall share a narrow walkable link.
 // The collision box spans the outside of the rails and both sets of rungs.
 const ladder = { kind: 'ladder', x: -304, y: 0, z: -3, w: 1.5, h: 6.6, d: .84,

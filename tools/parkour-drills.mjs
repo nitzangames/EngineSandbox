@@ -368,11 +368,13 @@ const run = async (drill) => {
         assert.equal((await sample()).groundY,yardHeight);
         for (const [i,r] of yardRails.entries()) {
           await at(-r.z-1.58);
+          if (i===1) await p.keyboard.down('a');
           await jump();
           await p.waitForFunction(style=>{
             const w=window.__walking.sample();
             return w.vaultStyle===style && w.vaultTime>.32 && w.vaultTime<.81;
           },[SPEED_VAULT,LAZY_VAULT][i]);
+          if (i===1) await p.keyboard.up('a');
           captureDuringPlay(['yard-speed','yard-lazy'][i]);
         }
       } else if (yardSide<0) {

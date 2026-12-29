@@ -6,7 +6,7 @@ import {blockDrills} from './block.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { practiceSurfaces, practiceParts, drills, scrambleDeck, momentumDeck, momentumGate, momentumMarks, momentumStart, chainLanding, swingLine, swingIndex, isWallPanel, wallCue, wallLip, wallGap,
-  turnLips, turnWall, turnExit, turnStart, kickStart, kickEnd, canyonWalls, ascentLedges, ascentWalls, canyonBase, yardX, yardLane, yardHeight, yardLip, yardGaps, yardFinish, yardParts, yardPlaza, yardRails, yardPalms, yardSurfaces,
+  turnLips, turnWall, turnExit, turnStart, kickStart, kickEnd, canyonWalls, ascentLedges, ascentWalls, canyonBase, yardX, yardLane, yardHeight, lazyLine, yardLip, yardGaps, yardFinish, yardParts, yardPlaza, yardRails, yardPalms, yardSurfaces,
   jumpDrills, entryWall, wallJumpStripe, gardenDecks, gardenBeds, gardenTrunks, gardenStripe } from '../parkour/layout.js';
 import { paintWall } from '../parkour/wallPaint.js';
 import { coverSpawn, rivalSpawn } from './rivalYard.js';
@@ -43,14 +43,14 @@ function gardenStep(w) {
   return gardenDecks.length - 1;
 }
 
-export function linkCue(w, entry) {
+export function linkCue(w, entry, approachX=yardX) {
   if ((entry==='traversal' || entry==='vertical') && w.combatMoves && !w.action && !w.y && w.vaultTime===VAULT_END) {
     const dz = w.z - (w.groundY ? scrambleDeck.back : scrambleDeck.front);
     return dz>0 && dz<(w.groundY ? 1.03 : 1.5) ? 'ready' : '';
   }
   if ((entry === 'canyon' || entry === 'playground') && !w.action && !w.y && w.vaultTime === VAULT_END &&
       w.groundY === yardHeight && w.jumpTime >= JUMP_LAND && w.vz < -3.75 && !w.slide) {
-    const s=-w.z, x=w.x-yardX;
+    const s=-w.z, x=w.x-approachX;
     if (Math.abs(x)<1.31) {
       for (const p of yardRails) {
         const toFace = -p.z-s-p.d*.5;
@@ -246,8 +246,12 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
       if (w.vaultFromWall) return 'Choose a lane on the roof';
       if (w.vaultTime < VAULT_END && !w.vaultOnto) {
         if (w.vaultStyle === SPEED_VAULT) return 'Speed vault';
-        if (w.vaultStyle === LAZY_VAULT) return 'Lazy vault';
+        if (w.vaultStyle === LAZY_VAULT) return touch ? 'Lazy vault   ·   Push forward' : 'Lazy vault   ·   Release A and keep running';
         return 'Rail vault';
+      }
+      if (forward && distance>30.7 && distance<lazyLine.rail && Math.abs(x)<2.3) {
+        if (cue==='ready') return touch ? 'Up-left + '+jump+' now' : 'W + A + Space now';
+        return touch ? 'Sprint forward   ·   Up-left + Jump at gold' : 'Lazy vault   ·   Shift + W   ·   Add A + Space at gold';
       }
       if (cue==='ready') {
         if (x>4 && distance<27) return touch ? 'Crouch to slide' : 'C   ·   Slide';
@@ -258,10 +262,9 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
       if (!forward || x > 8.5) fallback = 'Return lane   ·   Cross over at any plaza';
       else if (distance >= yardFinish && w.groundY === yardHeight)
         fallback = touch ? 'Finished   ·   Tap here to restart' : 'Across!   ·   Turn around or take the return lane';
-      else if (distance > 21 && Math.abs(x) < 2.3) {
-        const next = yardRails.findIndex(rail => distance < -rail.z);
-        if (next >= 0) fallback = (next === 0 ? 'Speed' : 'Lazy') + ' vault   ·   Sprint and tap ' + jump + ' at the stripe';
-        else fallback = 'Run through the finish';
+      else if (distance > 21 && x < 2.3 && x > (distance>=lazyLine.rail ? -4 : -2.3)) {
+        if (distance < -yardRails[0].z) fallback = 'Speed vault   ·   Sprint and tap ' + jump + ' at the stripe';
+        else fallback = distance<lazyLine.rail ? 'Keep running to the gold stripe' : 'Run through the finish';
       } else if (x < -yardLane + 2 && distance < yardLip)
         fallback = distance < 29 ? 'Stay centred on the beam' : jump + ' at the stripe   ·   Release on each upswing';
       else if (Math.abs(x - yardLane) < 2.35) fallback = distance < 27.5

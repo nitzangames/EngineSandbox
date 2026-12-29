@@ -213,7 +213,11 @@ async function record(name) {
       }
       if (kicks === 2 && -w.z >= 16) { await key.up('Space'); kicks++; }
       if(dir===1 && !slide && -w.z>=25.15) { await key.press('c'); slide=true; }
-      if (-w.z>=marks[tap]) { await key.press('Space'); tap++; }
+      if (-w.z>=marks[tap]) {
+        if (!dir && tap===1) await key.down('a');
+        await key.press('Space'); tap++;
+      }
+      if (!dir && tap===2 && w.vaultTime<.9) { await key.up('a'); tap++; }
       if (w.action===SWING && w.swingAngle>.38 && w.swingRate>0) await key.press('Space');
       if (!stop && -w.z>yardFinish+.19 && !w.y && w.groundY===yardHeight) {
         await key.up('w'); await key.up('Shift'); stop=count+54;

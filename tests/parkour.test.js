@@ -91,7 +91,8 @@ function tick(
     practiceSurfaces,
     false,
     options.lower,
-    options.held
+    options.held,
+    options.mode
   );
 }
 
@@ -1618,14 +1619,18 @@ test('width, approach, overhead room and the exit govern vault selection from ei
   }
 });
 
-test('the second yard rail triggers a lazy vault from either direction at speed', () => {
+test('one low rail gives a speed vault straight on and a lazy vault on a diagonal', () => {
   const rail=yardRails[1];
-  for (const side of [-1,1]) for (const speed of [1.4,2.5,RUN_SPEED]) {
+  for (const side of [-1,1]) for (const [x,speed,style] of [
+    [0,RUN_SPEED,SPEED_VAULT],[.1,RUN_SPEED,SPEED_VAULT],[0,2.5,0],[-1,1.4,0],
+    [-1,2.5,LAZY_VAULT],[1,RUN_SPEED,LAZY_VAULT],[-1,RUN_SPEED,LAZY_VAULT]
+  ]) {
     const w=start('playground');
-    w.z=rail.z-side*.99; w.yaw=side>0 ? 0 : Math.PI;
-    w.speed=speed; w.vz=side*speed;
-    assert.ok(checkVault(w,0,side,[rail],true,practiceSurfaces));
-    assert.equal(w.vaultStyle,speed>1.4 ? LAZY_VAULT : 0);
+    w.x=rail.x-x*.99; w.z=rail.z-side*.99; w.yaw=Math.atan2(x,side);
+    w.speed=speed; w.vz=side*speed/Math.hypot(x,side); w.vx=x*Math.abs(w.vz);
+    assert.ok(checkVault(w,x,side,practiceParts,true,practiceSurfaces));
+    assert.equal(w.vaultStyle,style);
+    assert.ok(Math.abs(w.vaultEndX-w.x-x*side*(w.vaultEndZ-w.z))<1e-6);
   }
 });
 
@@ -1658,12 +1663,13 @@ test('all nine line choices can be reached on foot, including opposite crossover
       } else if (mode==='first' && s>=30.96) mode='brake';
       else if (mode==='brake') { if (!w.speed) mode='cross'; }
       else z=-1;
+      if (!to && s>=-yardRails[1].z-1.4 && s<-yardRails[1].z) x=-1;
       const jump=s>=marks[tap] || (w.action===SWING && w.swingAngle>.39);
       if (s>=marks[tap]) tap++;
       const crouch=from===1 && !slid && s>25.2;
       slid ||= crouch;
       Object.assign(prev,w);
-      tick(w,{x,z,jump,crouch});
+      tick(w,{x,z,jump,crouch,mode:'adventure'});
       advanceYardRun(run,prev,w);
     }
     assert.deepEqual([run.finished,run.first,run.second],[true,from+1,to+1]);

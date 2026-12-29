@@ -42,6 +42,7 @@ export function yardLine(seed) {
       if (!inLane && lane*(w.x-yardX)>=strafe) inLane=true;
       if (!inLane) { ix=lane; iz=0; }
       if (lane===1 && !slid && s>=slideAt) crouch=true;
+      if (!lane && s>=jumps[1] && s<-yardRails[1].z) ix=-1;
       if (s>=jumps[tap]) { jump=true; tap++; }
       if (w.action===SWING && w.swingRate>0 && w.swingAngle>=releases[released]) { jump=true; released++; }
     }

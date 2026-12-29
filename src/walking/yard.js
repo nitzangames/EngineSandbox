@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canyonBase, canyonRim, canyonWalls, yardX, yardLane, yardHeight, yardGaps, yardLip,
-  yardExit, yardPalms, yardGantry, yardSurfaces, yardRails, yardPlaza } from '../parkour/layout.js';
+  lazyLine, yardExit, yardPalms, yardGantry, yardSurfaces, yardRails, yardPlaza } from '../parkour/layout.js';
 import { paintWall } from '../parkour/wallPaint.js';
 import { applyGrid } from './floor.js';
 import { isBeam } from './ground.js';
@@ -149,7 +149,7 @@ export function buildYard(grid) {
   const banner = yardGantry;
   box(paint,banner.x,banner.y+.04,banner.z,banner.w,.068,banner.d+.018);
   for (let i=-1; i<=1; i++) {
-    const x=yardX+i*yardLane;
+    const x=yardX+(i ? i*yardLane : -lazyLine.shift/2);
     lettering('FINISH',x,banner.y+.313,banner.z+banner.d*.5+.008,2.14,.44,false);
     for (const side of [-1,1]) for(let row=0;row<3;row++) for(let j=0;j<6;j++) {
       if ((j+row)%2) box(white,x+side*(1.32+j*.146),banner.y+.17+row*.145,banner.z+banner.d*.5+.006,.145,.145,.009);
@@ -167,15 +167,23 @@ export function buildYard(grid) {
     box(paint,x,yardHeight+.002,-s,width,.003,.18);
     box(ink,x,yardHeight+.002,-s+.19,width,.003,.042);
   };
-  for (const r of yardRails) line(r.x,-r.z-1.27,3.44);
+  line(yardX,-yardRails[0].z-1.27,3.44);
+  line(yardX-.25,lazyLine.stripe,2.06);
+  lettering('↖  LAZY',yardX-1.65,yardHeight+.008,-lazyLine.stripe+.87,2.18,.72);
+  for (const side of [-1,1]) for (const step of [.61,.92]) {
+    const dx=side*.155;
+    const chevron=new THREE.BoxGeometry(.44,.008,.13).rotateY(Math.PI/4-side*.57);
+    batch(chevron.translate(yardX-step+dx,yardHeight+.006,-lazyLine.stripe-step-dx),paint);
+  }
   for (const s of yardGaps) line(yardX+yardLane,s-.82,3.03);
   line(yardX-yardLane,yardLip-.82,3.12);
   line(yardX+yardLane,25.3,3.44);
   for (const [i,label] of ['BALANCE','SPEED','SLIDE'].entries()) {
     const x = yardX+(i-1)*yardLane;
+    const finishX = i===1 ? x-lazyLine.shift/2 : x;
     lettering(label,x,yardHeight+.004,-22.15,3.5,.9);
     lettering(['SWING','LAZY','JUMPS'][i],x,yardHeight+.004,-32,2.9,.68);
-    for (let n=0;n<16;n++) box((n%2) ? ink : white,x-1.875+n*.25,yardHeight+.002,banner.z,.25,.003,.25);
+    for (let n=0;n<16;n++) box((n%2) ? ink : white,finishX-1.875+n*.25,yardHeight+.002,banner.z,.25,.003,.25);
   }
   lettering('RETURN',yardX+10,yardHeight+.004,-yardExit-2,2.38,.66);
   for (const [material,list] of batches) {

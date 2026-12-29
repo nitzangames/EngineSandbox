@@ -1,6 +1,6 @@
 import {HANG,SWING,WALL} from '../traversal.js';
 import {TURN_END} from '../wallTurn.js';
-import {kickStart,kickEnd} from '../../parkour/layout.js';
+import {kickStart,kickEnd,lazyLine} from '../../parkour/layout.js';
 
 export function stagesMenu(route,parent) {
   const menu=document.createElement('select');
@@ -40,7 +40,16 @@ export function routeHint(r,w,k,match,move,pad,tap,learned){
       return 'Shimmy '+left+'   ·   Hold '+left+' + '+jump+' to leap and climb';
     }
     switch(id){
-      case 'speed':case 'lazy':return atGold;
+      case 'speed':return atGold;
+      case 'lazy':
+        if(move==='Lazy vault')return pad || tap ? 'Straighten the stick for the slide' : 'Release A   ·   Keep holding Shift + W';
+        if(move==='Speed vault' || move==='Vault' || -w.z>lazyLine.rail)
+          return 'Steer '+left+' toward the slide gate';
+        if(-w.z>=lazyLine.stripe-.35)return pad || tap ? 'Up-left + '+jump+' now' : 'W + A + Space now';
+        return pad || tap ? 'Sprint forward   ·   Aim up-left + '+jump+' at gold' : 'Shift + W   ·   Add A + Space at gold';
+      case 'slide':
+        if(w.x>r.x+1.5)return 'Steer '+left+' toward the slide gate';
+        break;
       case 'balance':return 'Line up with the beam   ·   Hold '+forward+' to balance';
       case 'swing':return w.action===SWING?jump+' on the upswing to release':atGold;
       case 'precision':return -w.z>85?jump+' again from the small block':atGold;

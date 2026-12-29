@@ -2038,10 +2038,11 @@ function createGroundedPose(model, mixer,
     previousZ = state.z;
     oldGround = state.y + state.groundY;
     const climbing = state.vaultOnto === CLIMB_OVER || state.vaultOnto === CLIMB_ONTO;
-    // The extended lead foot on a low rail must clear the near edge
-    // earlier than the tucked feet on a higher obstacle.
+    // A close plant needs the lead foot up early. A running leap already
+    // has height, so give the hips time to turn into the diagonal plant.
     const blendEnd = state.vaultFromWall ? .162 : state.movingClimb ? .158 : climbing ? .08 :
-      state.vaultOnto === HAND_VAULT ? .185 : state.vaultStyle === LAZY_VAULT ? .154 : .24;
+      state.vaultOnto === HAND_VAULT ? .185 : state.vaultStyle === LAZY_VAULT ?
+        .154 + .126 * THREE.MathUtils.smoothstep(state.vaultJumpTime, .15, .30) : .24;
     if (state.vaultTime < lastVaultTime) {
       blendingCatch = !wallPull && !state.wallRise && state.vaultJumpTime > 0 && Number.isFinite(lastFeet);
       if (blendingCatch) {

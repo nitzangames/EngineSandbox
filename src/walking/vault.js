@@ -222,7 +222,8 @@ export function checkVault(w, dx, dz, course, start, surfaces) {
     const modern = w.traversalVersion >= 14;
     const kong = rail.d > .26;
     if (kong && (!modern || normal < .94 || (rail.cargo ? rail.d > 1.1 : rail.d > .64 || w.speed < 2.1))) continue;
-    const lazy = modern && !kong && height < .71 && w.speed > 1.4;
+    // A side sweep needs lateral travel. A square sprint over the same low rail stays a speed vault.
+    const lazy = modern && !kong && height < .71 && normal < .94 && w.speed > 1.4;
     const fast = modern && !kong && !lazy && normal >= .94 && w.speed > 3.7;
     if (w.y > 0 && top - (w.groundY + w.y) < 0.22) continue;
     const toRail = (rail.z - w.z) / dz;

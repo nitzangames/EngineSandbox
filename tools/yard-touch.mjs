@@ -33,8 +33,8 @@ try {
   await snap('canyon');
   const stick=await point('#stick',0,-33);
   const button=await point('#jump',1);
-  const tap=async()=>{
-    await send('touchStart',stick,button);
+  const tap=async(direction=stick)=>{
+    await send('touchStart',direction,button);
     await send('touchEnd',button);
   };
   const captures=[];
@@ -61,11 +61,14 @@ try {
       return -w.z>s && document.getElementById('lesson').classList.contains('release');
     },-r.z-1.72);
     capture('yard-cue-'+(i+1));
-    await tap();
+    const direction=i===1 ? {...stick,x:stick.x-33} : stick;
+    if (i===1) await send('touchMove',direction);
+    await tap(direction);
     await page.waitForFunction(style=>{
       const w=window.__walking.sample();
       return w.vaultStyle===style && w.vaultTime>.31 && w.vaultTime<.80;
     },[SPEED_VAULT,LAZY_VAULT][i]);
+    if (i===1) await send('touchMove',stick);
     capture('yard-contact-'+(i+1));
   }
   await page.waitForFunction(end=>-window.__walking.sample().z>end+.12,yardFinish);

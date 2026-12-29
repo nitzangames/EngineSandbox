@@ -4,12 +4,12 @@ import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { HANG, LEDGE_JUMP, WALL, SWING } from '../src/walking/traversal.js';
-import { STEP_VAULT } from '../src/walking/vault.js';
+import { STEP_VAULT, LAZY_VAULT, SPEED_VAULT } from '../src/walking/vault.js';
 import { FINISHED } from '../src/parkour/race.js';
 import { TURN_END } from '../src/walking/wallTurn.js';
 import { WHEEL, WHEEL_STOP } from '../src/walking/tideData.js';
 import { cliffsideRuins } from '../src/walking/ruins.js';
-import { turnLips, kickStart, kickEnd, ascentLedges, BEAM, GAP, POLE, RAIL, SLIDE, WALL as WALL_LEG, swingLine, wallJumpStripe } from '../src/parkour/layout.js';
+import { lazyLine, turnLips, kickStart, kickEnd, ascentLedges, BEAM, GAP, POLE, RAIL, SLIDE, WALL as WALL_LEG, swingLine, wallJumpStripe } from '../src/parkour/layout.js';
 const base = process.env.SANDBOX_URL || 'http://127.0.0.1:5190/';
 const out = process.env.SHOTS || 'artifacts/parkour';
 await mkdir(out,{recursive:true});
@@ -431,6 +431,28 @@ async function canyon(){
   }
   console.log('PASS two wall kicks, hanging, shuffling, pulling up and holding through a catch');
 }
+async function lazyVault(){
+  for (const diagonal of [false,true]) {
+    await page.goto(new URL('walking/?start=canyon&play=1&checkpoint=lazy',base).href);
+    await wait(()=>window.__walking?.sample().gamepad);
+    await tap(10,forward);
+    await wait(s=>-window.__walking.sample().z>=s,lazyLine.stripe-.14);
+    await set(diagonal ? [-.71,-.71] : forward,[0]);
+    await wait(()=>window.__walking.sample().vaultTime<.8);
+    assert.equal((await walk()).vaultStyle,diagonal ? LAZY_VAULT : SPEED_VAULT);
+    await set(diagonal ? forward : []);
+    await wait(()=>window.__walking.sample().vaultTime>.32);
+    await snap(diagonal ? 'lazy' : 'straight');
+    if (diagonal) {
+      await wait(()=>window.__walking.sample().route.stage==='slide');
+      await wait(()=>-window.__walking.sample().z>=49);
+      await tap(11,forward);
+      await wait(()=>window.__walking.sample().slide>.65);
+      await set();
+    }
+  }
+  console.log('PASS gamepad straight and diagonal approaches to the low rail, then slide');
+}
 async function rooftops(){
   const url=new URL('parkour/?walls=1&seed=1',base).href;
   await page.goto(url);
@@ -501,7 +523,7 @@ async function rooftops(){
   console.log('PASS full rooftop course, checkpoint, menus, analog save and replay');
 }
 try {
-  for (const run of [studio,drills,climbs,explorer,jumpWall,corner,ledgeDrop,ruinsMovement,waterwheel,ledges,canyon,rooftops]) if(process.argv.length===2 || process.argv.includes(run.name)) await run();
+  for (const run of [studio,drills,climbs,explorer,jumpWall,corner,ledgeDrop,ruinsMovement,waterwheel,ledges,canyon,lazyVault,rooftops]) if(process.argv.length===2 || process.argv.includes(run.name)) await run();
   assert.deepEqual(errors,[]);
 } catch (e) {
   await snap('failure');

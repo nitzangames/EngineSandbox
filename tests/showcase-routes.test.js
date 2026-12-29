@@ -8,6 +8,7 @@ import {createEquipment} from '../src/walking/equipment.js';
 import {moveInCover} from '../src/walking/cover.js';
 import {createSquad,stepSquad} from '../src/walking/squad.js';
 import {WALL,HANG,SWING,HARD,SHOULDER} from '../src/walking/traversal.js';
+import {lazyLine} from '../src/parkour/layout.js';
 import {wallSteering,TURN_END} from '../src/walking/wallTurn.js';
 
 const home='https://nitzan.games/engine-sandbox/walking?checkpoint=corner&character=hana';
@@ -59,7 +60,7 @@ test('Skyline Run connects all Adventure moves ending with three wall runs',()=>
   assert.deepEqual(r.stages.slice(0,3).map(s=>s.id),['speed','lazy','slide']);
   assert.deepEqual(moves.adventure.slice(0,3).map(([name])=>name),['Speed vault','Lazy vault','Slide']);
   assert.equal(r.parts.filter(p=>p.kind==='rail').length,2);
-  const jumps=[25.45,41.45,69.85,82.85,87,95.85,99.2];
+  const jumps=[25.45,lazyLine.stripe,69.85,82.85,87,95.85,99.2];
   let yaw=0,kicks=0,slide=false,released=false,corner=false,lowered=false,leap=false;
   const stages=new Set();
   for(let i=0;i<2900 && !r.finished;i++){
@@ -67,6 +68,7 @@ test('Skyline Run connects all Adventure moves ending with three wall runs',()=>
     const s=-w.z;
     let jump=s>=jumps[0],lower=false,side=0;
     if(jump)jumps.shift();
+    if(s>=lazyLine.stripe && s<lazyLine.rail)side=-1;
     const finale=r.stages[r.index].id==='canyon';
     if(finale && w.action===WALL && w.actionTime>.26 && kicks<2){jump=true;kicks++;}
     if(!released && w.action===SWING && w.swingAngle>.38)jump=released=true;

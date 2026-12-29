@@ -1986,19 +1986,20 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
     }
     const [narrow,lazy]=yardRails, wide={...narrow,y:yardHeight,h:.78,d:.54};
     const cases=[[narrow,SPEED_VAULT],[wide,KONG_VAULT],[lazy,LAZY_VAULT]];
-    for (const [rail,style] of cases) for (const distance of style===LAZY_VAULT ? [.54,1.03,1.48,2.55] : [1.03,1.48,2.55]) {
+    for (const [rail,style] of cases) for (const distance of style===LAZY_VAULT ? [.54,1.03,1.48,2.15,2.55] : [1.03,1.48,2.55]) {
       const knees=actor.feet.map(()=>new Vector3()), ankles=actor.feet.map(()=>new Vector3());
       const hip=new Vector3(), shin=new Vector3(), root=new Vector3();
       let haveStride=false;
       const obstacles=rail===wide ? [wide] : practiceParts;
-      const w=Object.assign(createWalker(Math.PI,{profile:'adventure'}),{x:rail.x,z:rail.z+7,groundY:yardHeight});
+      const w=Object.assign(createWalker(Math.PI,{profile:'adventure'}),{x:style===LAZY_VAULT ? narrow.x : rail.x,z:rail.z+7,groundY:yardHeight});
       const top=rail.y+rail.h;
       const contact=[new Vector3(),new Vector3()];
       let pressed=false, samples=0, feet=0;
       for(let frame=0;frame<190;frame++) {
         const jump=!pressed && w.z-rail.z<distance;
         pressed ||= jump;
-        stepWalker(w,0,-1,STEP,'run',jump,Math.PI,false,obstacles,practiceSurfaces);
+        const cut=style===LAZY_VAULT && pressed && w.vaultTime===VAULT_END;
+        stepWalker(w,cut ? -1 : 0,-1,STEP,'run',jump,Math.PI,false,obstacles,practiceSurfaces,false,false,false,'adventure');
         actor.pose(w,STEP,practiceSurfaces);
         if (w.vaultTime===VAULT_END) { if(samples) break; continue; }
         assert.equal(w.vaultStyle,style);

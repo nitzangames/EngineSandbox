@@ -224,12 +224,13 @@ export function gamepadCue(input) {
         Space:l.jump, C:l.crouch, F:l.lower, R:l.retry, Backspace:l.retry, Shift:l.run, Alt:'Light tilt', E:l.jump, Q:l.strafe,
         'Hold Shift + W':`Stick up + ${l.run}`, 'Shift + W':`Stick up + ${l.run}`,
         'S or C':'Stick fully down or '+l.crouch,
+        'Add A':'Aim up-left', 'W + A':'Stick up-left', 'Release A':'Push forward',
         W:'stick up', S:'stick down', A:'stick left', D:'stick right',
         'A / D':'Stick ← / →', 'A/D':'Stick ← / →', 'W / S':'Stick ↑ / ↓',
         'Drag':'Right stick', 'Drag to pivot':'Right stick to pivot',
         'Drag to orbit':'Right stick to orbit'
       };
-      result = text.replace(/\b(?:(?:Hold )?Shift \+ W|S or C|Drag to (?:pivot|orbit)|A ?\/ ?D|W \/ S|Drag|Space|Backspace|Shift|Alt|[CFRWASDEQ])\b/g,
+      result = text.replace(/\b(?:(?:Hold )?Shift \+ W|S or C|Add A|W \+ A|Release A|Drag to (?:pivot|orbit)|A ?\/ ?D|W \/ S|Drag|Space|Backspace|Shift|Alt|[CFRWASDEQ])\b/g,
         key => names[key] ?? key);
     }
     return result;
