@@ -156,16 +156,28 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     foot.toe.quaternion.slerp(foot.restToe, weight);
   }
 
+  // A vault's palm: the side its forearm turns, and what it held on leaving.
+  const gripMemory = (i, way) => ({ way, angle: 0, wrist: new THREE.Quaternion(), at: -1,
+    fingers: palms[i].fingers.flatMap(() => [new THREE.Quaternion(), new THREE.Quaternion()]) });
+  const railGrip = gripMemory(1, -1);
+  railGrip.level = true;
   function plantHand(w, plant, elbowY = 0.84) {
     palm.set(w.vaultHandX, w.vaultTop + palms[1].thickness, w.vaultHandZ).addScaledVector(forward, -0.005);
     // Lift a full hand length on release before the fingers turn down.
     const t = w.vaultTime / VAULT_END;
     const lift = w.vaultOnto ? .25 : .20 + (hasKnuckles ? .112 : .08) * ease(t,.50,.60);
     solveArm(1, palm, plant, lift, elbowY);
-    // As the hips pass the rail, let the fingers peel off before the
-    // forearm swings back. Keep full contact through the loaded interval.
-    const press = w.vaultOnto ? plant : plant * (1 - ease(t, .59, .72));
-    orientPalm(w, 1, press, 'ledge', w.yaw + (w.vaultOnto ? 0 : .34));
+    // As the hips pass the rail, stop chasing it and let the palm leave with
+    // its forearm, or the forearm winds up and unwinds in two frames.
+    if (w.vaultOnto || w.vaultStyle === LAZY_VAULT) {
+      const press = w.vaultOnto ? plant : plant * (1 - ease(t, .59, .72));
+      orientPalm(w, 1, press, 'ledge', w.yaw + (w.vaultOnto ? 0 : .34));
+      return;
+    }
+    const held = t > .42 ? railGrip : undefined;
+    const keep = t > .52 && railGrip.at >= 0 && railGrip.at <= t && t - railGrip.at < .2;
+    if (held) railGrip.at = t;
+    orientPalm(w, 1, keep ? 1 - ease(t, .55, .92) : plant, 'ledge', w.yaw + .34, 0, 0, w.poleZ, held, keep);
   }
 
   // A bar needs an overhand grip, with the knuckles above the cylinder.
@@ -187,8 +199,16 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     worldQ.premultiply(parentQ);
     if (grip === 'ledge' && w.vaultHandPitch) worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(1, 0, 0), w.vaultHandPitch));
     arms[i].turn(worldQ, held ? plant : 1 - (1 - plant) ** 2, held, keep);
-    // A hand letting go of the floor opens ahead of its forearm.
-    if (keep) plant *= plant * plant;
+    // A hand letting go opens ahead of its forearm, from the shape it held
+    // rather than toward a surface the palm no longer follows.
+    if (keep) {
+      const share = plant * plant * plant;
+      contact.fingers.forEach((joint, k) => {
+        joint.quaternion.slerp(held.fingers[2 * k], share);
+        joint.children[0].quaternion.slerp(held.fingers[2 * k + 1], share);
+      });
+      return;
+    }
     for (const joint of contact.fingers) {
       const child = joint.children[0];
       joint.getWorldPosition(hips);
@@ -246,6 +266,10 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       fingerDirection.lerp(goal.normalize(), (swing || rope) ? plant*(1-open) : plant).normalize();
       aim(joint, child, fingerGoal.copy(hips).add(fingerDirection));
     }
+    if (held) contact.fingers.forEach((joint, k) => {
+      held.fingers[2 * k].copy(joint.quaternion);
+      held.fingers[2 * k + 1].copy(joint.children[0].quaternion);
+    });
   }
 
   const neutralShoes = feet.map(f => model.getWorldQuaternion(parentQ).invert().multiply(f.ankle.getWorldQuaternion(worldQ)).clone());
@@ -1522,7 +1546,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   }
   // The roll's two palms on the floor: the side each forearm turns, and what
   // it held when it began to leave.
-  const floorGrips = [1, -1].map(way => ({ way, angle: 0, wrist: new THREE.Quaternion(), at: -1 }));
+  const floorGrips = [gripMemory(0, 1), gripMemory(1, -1)];
   function rollPalm(i, w, t, blend) {
     // Set the palm in the floor frame after the body has pitched over it.
     // It then leaves with its forearm: a quick release spins the wrist, and a
@@ -1621,6 +1645,6 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
   }
   const reachLimit=armReach.map(length=>length*.935);
-  function releaseCatch() { catchClock = NaN; floorGrips[0].at = floorGrips[1].at = -1; kneeFrom.fill(NaN); elbowFrom.fill(NaN); }
+  function releaseCatch() { catchClock = NaN; floorGrips[0].at = floorGrips[1].at = -1; kneeFrom.fill(NaN); elbowFrom.fill(NaN); railGrip.at = -1; }
   return { releaseCatch, pose, arms, reach, reachFree, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, orientPalm, rollArm, rollPalm };
 }

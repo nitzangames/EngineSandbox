@@ -89,7 +89,9 @@ still([
   ['a tower climb hands its feet to the pull up', 'tower-climb', 604, 625, .18, 34, /thigh|calf/],
   ['a rope swing lands without the legs tucking up again', 'rope', 160, 176, .16, 24, /thigh|calf/],
   ['a hoist jump lands without the legs tucking up again', 'hoist', 270, 286, .16, 24, /thigh|calf/],
-  ['a wheel jump lands without the legs tucking up again', 'wheel', 322, 339, .16, 24, /thigh|calf/]
+  ['a wheel jump lands without the legs tucking up again', 'wheel', 322, 339, .16, 24, /thigh|calf/],
+  ['a sprint hurdle palm leaves the rail with its forearm', 'stumble', 60, 136, .42, 44, /forearm_R/],
+  ['an angled vault palm leaves the rail with its forearm', 'vault-angle', 70, 100, .18, 38, /forearm_R/]
 ]);
 
 test('the forearms keep their roll as a wall pull up ends', () => {
