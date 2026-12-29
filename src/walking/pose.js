@@ -2019,7 +2019,8 @@ function createGroundedPose(model, mixer,
   const fallPose=face?.isSkinnedMesh ? createFallPose(model,face,pelvis,spine,chest,neck,head,upperArms,legs,traversalPose.seat,placeFoot,vault) : null;
   // Take a beam landing in the knees and trunk while the shoes stay put.
   let beamAt = -Infinity, beamGive = 0, airFall = 0, beamFooted = false;
-  const beamFeet = legs.map(() => new THREE.Vector3());
+  const beamFeet = legs.map(() => new THREE.Vector3()), beamSpot = new THREE.Vector3();
+  let beamSupport = -1;
   function beamReceive(state) {
     const t = poseTime - beamAt;
     if (t >= .43 || !state.narrow || state.action || state.y > .02 || state.impact || state.vaultTime < VAULT_END) return;
@@ -2032,6 +2033,15 @@ function createGroundedPose(model, mixer,
       const lift = Math.max(0, state.groundY - (airSoles[i]?.() ?? state.groundY));
       legs[i].ankle.getWorldPosition(beamFeet[i]).y += lift;
     }
+    // The fade carries both shoes along with the body. The one that took the
+    // beam stays on its spot until the walk picks it up.
+    if (beamSupport < 0) {
+      beamSupport = Number(beamFeet[1].y < beamFeet[0].y);
+      beamSpot.copy(beamFeet[beamSupport]);
+    }
+    const held = 1 - THREE.MathUtils.smootherstep(t, .26, .40), planted = beamFeet[beamSupport];
+    planted.x += (beamSpot.x - planted.x) * held;
+    planted.z += (beamSpot.z - planted.z) * held;
     pelvis.position.y -= .14 * give;
     tipAround(spine, rightAxis, .18 * give);
     tipAround(chest, rightAxis, .12 * give);
@@ -2065,7 +2075,7 @@ function createGroundedPose(model, mixer,
     const settled = !!state.narrow && state.y < .02;
     const onBeam = settled && !beamFooted && wasFlying && !state.action && !state.impact;
     beamFooted = settled;
-    if (onBeam) { beamAt = poseTime; beamGive = THREE.MathUtils.clamp(airFall / 2.6, .4, 1); }
+    if (onBeam) { beamAt = poseTime; beamSupport = -1; beamGive = THREE.MathUtils.clamp(airFall / 2.6, .4, 1); }
     if (flying) airFall = Math.max(0, -state.verticalVelocity);
     if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action || onBeam ||
         (wasFlying && !flying && state.impact > 0))) {
