@@ -274,7 +274,7 @@ function moveRelative(w, inputX, inputZ, movementYaw, turn, pace, flying, dt, gr
   return Math.hypot(w.vx, w.vz);
 }
 
-function directionalStride(w, frontStride, dt, adventure, intendedSide) {
+function directionalStride(w, frontStride, dt, adventure, intendedSide, hold) {
   let side = w.vx * Math.cos(w.yaw) - w.vz * Math.sin(w.yaw);
   const forward = w.vx * Math.sin(w.yaw) + w.vz * Math.cos(w.yaw);
   // Lead the blend during braking. The planted leg takes the load while
@@ -287,7 +287,7 @@ function directionalStride(w, frontStride, dt, adventure, intendedSide) {
   const along = Math.abs(forward) / (forward > 0 ? frontStride : BACK_STRIDE);
   const total = across + along;
   const inverse = !adventure && total > 1e-8 ? 1 / total : 0;
-  const blend = 1 - Math.exp(-(reversing ? 21 : 14) * dt);
+  const blend = hold ? 0 : 1 - Math.exp(-(reversing ? 21 : 14) * dt);
   w.leftStep += ((side > 0 ? across * inverse : 0) - w.leftStep) * blend;
   w.rightStep += ((side < 0 ? across * inverse : 0) - w.rightStep) * blend;
   w.backStep += ((forward < 0 ? along * inverse : 0) - w.backStep) * blend;
@@ -1206,7 +1206,10 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   w.weight += Math.sign(targetWeight - w.weight) * Math.min(Math.abs(targetWeight - w.weight), dt * (amount ? 4.5 : 3.8));
   const frontStride = mixGaits(STRIDE, JOG_STRIDE, runStride(nextSpeed), w.jog, w.run);
   const intendedSide=w.cutFoot ? inputX*Math.cos(w.yaw)-inputZ*Math.sin(w.yaw) : 0;
-  const clipStride = facingYaw === undefined ? frontStride : directionalStride(w, frontStride, dt, adventure,intendedSide);
+  // A released stick leaves the facing mode while the body still travels.
+  // Keep the gait it was stepping in until the walk has faded out.
+  const released = adventure && !amount && w.weight > 0;
+  const clipStride = facingYaw === undefined ? frontStride : directionalStride(w, frontStride, dt, adventure,intendedSide, released);
   // Extend the contact distance for a full-speed armed sidestep. Simply
   // speeding up the short walking cycle produced four cycles per second.
   const stride = armed ? Math.max(clipStride, Math.min(1.48,nextSpeed / 2.14)) : clipStride;
