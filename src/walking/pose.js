@@ -21,7 +21,7 @@ import { FIDGET_TIME, createBodyMotion, createIdle, createStance, resetBodyMotio
   NECK_STRETCH, SHOULDER_ROLL, WRIST_CHECK, LOOK_BACK } from './bodyMotion.js';
 import { createCarryLayer } from './carryPose.js';
 import { CLIMB_PLANT, createVaultPose } from './vaultPose.js';
-import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, SPRINT_HURDLE, STEP_VAULT, WALL_PULL, VAULT_END, VAULT_TOE_OFF, VAULT_TOUCHDOWN } from './vault.js';
+import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, LAZY_VAULT, SPRINT_HURDLE, STEP_VAULT, WALL_PULL, VAULT_END, VAULT_TOE_OFF, VAULT_TOUCHDOWN } from './vault.js';
 import { crouchBlend } from './course.js';
 import { studioSoleSampler } from './shoes.js';
 import { jogClearance, runClearance, mixGaits, landingPhase, JOG_CONTACT, RUN_CONTACT, WALK_CONTACT, STEP_CONTACT, SLIDE_GLIDE, STRIDE, CAPTURE_SPEED, RUN_STRIDE, runStride } from './controller.js';
@@ -245,11 +245,11 @@ function pivotFoot(foot, w, angle, lift, side) {
   tipAround(foot.ankle, axis.set(0, 1, 0), angle);
 }
 
-export function placeFoot(foot, crouch = 0, facing = 0, slide = 0) {
+export function placeFoot(foot, crouch = 0, facing = 0, kneeLift = 0) {
   const target = foot.target;
   foot.ankle.getWorldPosition(ankle);
   // The knee guide changes with the grade even when the sole is already in place.
-  if (!slide && ankle.distanceToSquared(target) < 1e-12) return;
+  if (!kneeLift && ankle.distanceToSquared(target) < 1e-12) return;
   foot.hip.getWorldPosition(hip);
   foot.knee.getWorldPosition(knee);
   foot.ankle.getWorldQuaternion(sole);
@@ -262,13 +262,13 @@ export function placeFoot(foot, crouch = 0, facing = 0, slide = 0) {
   bend.subVectors(knee, hip);
   bend.addScaledVector(strideAxis, -bend.dot(strideAxis)).normalize();
   bend.applyQuaternion(rotation.setFromUnitVectors(strideAxis, axis));
-  if (crouch > 0 || slide > 0) {
+  if (crouch > 0 || kneeLift > 0) {
     // A barely bent animated leg gives an uncertain hinge. In a deep squat,
     // track the knee over the forefoot even at the straightest walk frame.
     // As the leg extends along the ground its knee now points upward.
-    to.set(Math.sin(facing), slide * 2, Math.cos(facing));
+    to.set(Math.sin(facing), kneeLift * 2, Math.cos(facing));
     to.addScaledVector(axis, -to.dot(axis)).normalize();
-    bend.lerp(to, Math.min(1, (crouch + slide) * 1.5)).normalize();
+    bend.lerp(to, Math.min(1, (crouch + kneeLift) * 1.5)).normalize();
   }
   const along = (thigh * thigh - shin * shin + reach * reach) / (2 * reach);
   kneeTarget.copy(hip).addScaledVector(axis, along).addScaledVector(bend, Math.sqrt(Math.max(0, thigh * thigh - along * along)));
@@ -358,7 +358,7 @@ function createGroundedPose(model, mixer,
   const pelvis = model.getObjectByName(rig.hips);
   const hands = elbows.map(elbow => elbow.children[0]);
   const vault = createVaultPose(model, pelvis, spine, neck, upperArms, elbows, hands, legs, aimBone, tipAround,
-    (i, yaw, weight) => placeFoot(legs[i], weight, yaw));
+    (i, yaw, weight, kneeLift) => placeFoot(legs[i], weight, yaw, kneeLift));
   const arms=hands.map(createArmHinge);
   const contacts=passageHands(hands,vault,aimBone);
   const armNet=createArmNet(model,arms,hands);
@@ -2041,7 +2041,7 @@ function createGroundedPose(model, mixer,
     // The extended lead foot on a low rail must clear the near edge
     // earlier than the tucked feet on a higher obstacle.
     const blendEnd = state.vaultFromWall ? .162 : state.movingClimb ? .158 : climbing ? .08 :
-      state.vaultOnto === HAND_VAULT ? .185 : .24;
+      state.vaultOnto === HAND_VAULT ? .185 : state.vaultStyle === LAZY_VAULT ? .154 : .24;
     if (state.vaultTime < lastVaultTime) {
       blendingCatch = !wallPull && !state.wallRise && state.vaultJumpTime > 0 && Number.isFinite(lastFeet);
       if (blendingCatch) {

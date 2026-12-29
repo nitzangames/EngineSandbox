@@ -40,7 +40,7 @@ export function routeHint(r,w,k,match,move,pad,tap,learned){
       return 'Shimmy '+left+'   ·   Hold '+left+' + '+jump+' to leap and climb';
     }
     switch(id){
-      case 'speed':return atGold;
+      case 'speed':case 'lazy':return atGold;
       case 'balance':return 'Line up with the beam   ·   Hold '+forward+' to balance';
       case 'swing':return w.action===SWING?jump+' on the upswing to release':atGold;
       case 'precision':return -w.z>85?jump+' again from the small block':atGold;

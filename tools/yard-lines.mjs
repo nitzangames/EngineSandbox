@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { WALL, SWING } from '../src/walking/traversal.js';
-import { CLIMB_ONTO, SPEED_VAULT, VAULT_END } from '../src/walking/vault.js';
+import { CLIMB_ONTO, SPEED_VAULT, LAZY_VAULT, VAULT_END } from '../src/walking/vault.js';
 import { practiceParts, practiceSurfaces, drills, yardHeight, yardX, yardExit, yardRails, yardLip, yardGaps, canyonWalls } from '../src/parkour/layout.js';
 
 import { createYardRun, advanceYardRun } from '../src/parkour/yardRun.js';
@@ -56,7 +56,7 @@ export function yardLine(seed) {
     if (w.vaultTime < oldVault) {
       if (w.vaultOnto===CLIMB_ONTO) { assert.ok(w.vaultGapCatch); grabs++; }
       else {
-        assert.equal(w.vaultStyle,SPEED_VAULT,'Unexpected vault');
+        assert.equal(w.vaultStyle,[SPEED_VAULT,LAZY_VAULT][vaults],'Unexpected vault');
         vaults++;
       }
     }

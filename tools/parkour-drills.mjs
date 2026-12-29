@@ -1,4 +1,5 @@
 import { chromium } from '@playwright/test';
+import { SPEED_VAULT, LAZY_VAULT } from '../src/walking/vault.js';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { TURN_END } from '../src/walking/wallTurn.js';
@@ -368,11 +369,11 @@ const run = async (drill) => {
         for (const [i,r] of yardRails.entries()) {
           await at(-r.z-1.58);
           await jump();
-          await p.waitForFunction(i=>{
+          await p.waitForFunction(style=>{
             const w=window.__walking.sample();
-            return w.vaultStyle===i+1 && w.vaultTime>.32 && w.vaultTime<.81;
-          },i);
-          captureDuringPlay('yard-speed');
+            return w.vaultStyle===style && w.vaultTime>.32 && w.vaultTime<.81;
+          },[SPEED_VAULT,LAZY_VAULT][i]);
+          captureDuringPlay(['yard-speed','yard-lazy'][i]);
         }
       } else if (yardSide<0) {
         await p.waitForFunction(()=>window.__walking.sample().balance>.95);

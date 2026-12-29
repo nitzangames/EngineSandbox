@@ -27,7 +27,7 @@ try {
   for (const profile of profiles) {
     const link = picker.locator('[data-profile="'+profile+'"]');
     if (profile === 'adventure') {
-      // A previous tab run marked both retired vaults, the slide and the final rebound.
+      // The original menu marked Kong, Lazy, Slide and Rebound. Only Kong should disappear.
       await page.evaluate(()=>sessionStorage.setItem('studio.moves.adventure',(1<<1)|(1<<2)|(1<<3)|(1<<19)));
       await page.keyboard.press('ArrowRight');
       assert.ok(await link.evaluate(a => a === document.activeElement));
@@ -45,10 +45,10 @@ try {
       assert.equal(start.route.stage,'speed');
       assert.equal(start.groundY,yardHeight);
       const menu=await page.locator('#moves option').allTextContents();
-      assert.match(menu[0],/2 \/ 18$/);
-      assert.deepEqual(menu.filter(label=>label.startsWith('✓')),['✓  Slide','✓  Rebound']);
+      assert.match(menu[0],/3 \/ 19$/);
+      assert.deepEqual(menu.filter(label=>label.startsWith('✓')),['✓  Lazy vault','✓  Slide','✓  Rebound']);
       assert.deepEqual(await page.locator('#route-stage option').evaluateAll(options=>
-        options.slice(0,3).map(o=>o.value)),['speed','slide','balance']);
+        options.slice(0,3).map(o=>o.value)),['speed','lazy','slide']);
       await page.keyboard.down('Shift');
       await page.keyboard.down('w');
       await page.waitForFunction(()=>window.__walking.sample().z<=-25.3);

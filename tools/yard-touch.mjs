@@ -1,4 +1,5 @@
 import { chromium } from '@playwright/test';
+import { SPEED_VAULT, LAZY_VAULT } from '../src/walking/vault.js';
 import assert from 'node:assert/strict';
 import { HANG, WALL } from '../src/walking/traversal.js';
 import { drills, yardFinish, yardHeight, yardRails } from '../src/parkour/layout.js';
@@ -64,7 +65,7 @@ try {
     await page.waitForFunction(style=>{
       const w=window.__walking.sample();
       return w.vaultStyle===style && w.vaultTime>.31 && w.vaultTime<.80;
-    },i+1);
+    },[SPEED_VAULT,LAZY_VAULT][i]);
     capture('yard-contact-'+(i+1));
   }
   await page.waitForFunction(end=>-window.__walking.sample().z>end+.12,yardFinish);

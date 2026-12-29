@@ -18,7 +18,7 @@ function skyline(){
     deck(X,4,75.5,84,H),deck(X,.64,87.03,87.9,H),deck(X,4,88.58,97,H),
     deck(X,2.4,99.45,101.6,H),deck(X,4,103.55,112,H)];
   const parts=yardVaultParts.slice();
-  const slideStripe=40;
+  const slideStripe=49;
   crossbar(parts,X,slideStripe+2,H,'bar',4);
   crossbar(parts,X,72.68,H,'pole',4);
   const high=H+2.85,mid=high-1.85,low=mid-2.7;
@@ -44,8 +44,8 @@ function skyline(){
   const summit=deck(lane.x-19.65,8,-lane.z-2,-lane.z+2,lane.y+H-canyonBase);
   decks.push(translate(turnStart),corner,exit,ledge,runway,...panels,summit);
   const stages=[
-    stage('speed','Speed vault',X,18,H),stage('slide','Slide',X,29,H),
-    stage('balance','Balance beam',X,49,H),stage('swing','Swing',X,64.9,H),
+    stage('speed','Speed vault',X,18,H),stage('lazy','Lazy vault',X,37,H),
+    stage('slide','Slide',X,45,H),stage('balance','Balance beam',X,54,H),stage('swing','Swing',X,64.9,H),
     stage('precision','Precision jump',X,77,H),stage('rebound','Linked jumps',X,90,H),
     stage('rise','Wall climb',X,105,H),stage('roll','Landing roll',X,115,high),
     stage('shoulder','Shoulder roll',X,126,mid),stage('corner','Inside corner',X,139,low),

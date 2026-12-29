@@ -132,11 +132,11 @@ function skyline(scene,r){
       box(gold,x,y+h-.11,z,w+.03,.14,d+.03);
     }
   }
-  for(const [s,text] of [[25.5,'SPEED'],[r.slideStripe,'SLIDE'],[69.85,'SWING'],[82.85,'PRECISION'],[95.85,'REBOUND']]){
+  for(const [s,text] of [[25.5,'SPEED'],[41.5,'LAZY'],[r.slideStripe,'SLIDE'],[69.85,'SWING'],[82.85,'PRECISION'],[95.85,'REBOUND']]){
     stripe(a,x,H,s);
     sign(scene,text,x,H+.02,-s+1.19,2.46,.69,'#134158','#fff4cc',true);
   }
-  for(const s of [18,33,50,56.4,65.7,80.2,92,109])arrows(a,x,H,s);
+  for(const s of [18,33,56.4,65.7,80.2,92,109])arrows(a,x,H,s);
   for(const c of r.stages.filter(c=>['roll','shoulder','corner'].includes(c.id))){
     arrows(a,x,c.y,-c.z+4);
     sign(scene,c.name.toUpperCase(),x,c.y+.017,c.z-2,2.65,.64,'#15455b','#fff6d3',true);

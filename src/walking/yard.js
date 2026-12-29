@@ -171,10 +171,10 @@ export function buildYard(grid) {
   for (const s of yardGaps) line(yardX+yardLane,s-.82,3.03);
   line(yardX-yardLane,yardLip-.82,3.12);
   line(yardX+yardLane,25.3,3.44);
-  for (const [i,label] of ['BALANCE','VAULT','SLIDE'].entries()) {
+  for (const [i,label] of ['BALANCE','SPEED','SLIDE'].entries()) {
     const x = yardX+(i-1)*yardLane;
     lettering(label,x,yardHeight+.004,-22.15,3.5,.9);
-    lettering(['SWING','SPRINT','JUMPS'][i],x,yardHeight+.004,-32,2.9,.68);
+    lettering(['SWING','LAZY','JUMPS'][i],x,yardHeight+.004,-32,2.9,.68);
     for (let n=0;n<16;n++) box((n%2) ? ink : white,x-1.875+n*.25,yardHeight+.002,banner.z,.25,.003,.25);
   }
   lettering('RETURN',yardX+10,yardHeight+.004,-yardExit-2,2.38,.66);

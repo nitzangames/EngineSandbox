@@ -22,7 +22,7 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry,route}){
   };
   const target=catalogTarget(moves[profile],params.get('move'));
   const previousKey='studio.moves.'+profile;
-  const storageKey=profile==='adventure' ? previousKey+'.3' : previousKey;
+  const storageKey=profile==='adventure' ? previousKey+'.4' : previousKey;
   const catalog=moves[profile];
   let checked=0,done=0;
   const refresh=()=>{
@@ -38,10 +38,11 @@ export function guide({entry,profile,kit,drop,match,ruins,params,retry,route}){
   try{
     const stored=sessionStorage.getItem(storageKey);
     if(stored===null && profile==='adventure'){
-      // Speed stays first. Earlier Adventure menus had one or two extra vaults before Slide.
-      const recent=sessionStorage.getItem(previousKey+'.2');
-      const old=Number(recent ?? sessionStorage.getItem(previousKey))|0;
-      checked=(old & 1) | ((old >>> (recent===null ? 2 : 1)) & ~1);
+      // Only the original list recorded Lazy. Never give credit for the old Kong slot.
+      const original=Number(sessionStorage.getItem(previousKey))|0; // Speed, Kong, Lazy, Slide…
+      const two=Number(sessionStorage.getItem(previousKey+'.2'))|0; // Speed, Kong, Slide…
+      const one=Number(sessionStorage.getItem(previousKey+'.3'))|0; // Speed, Slide…
+      checked=(original & 1) | ((original >>> 1) & ~1) | (two & ~2) | (one & 1) | ((one & ~1) << 1);
       sessionStorage.setItem(storageKey,checked);
     }else checked=Number(stored)|0;
   }catch{}

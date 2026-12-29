@@ -6,7 +6,7 @@ import { JUMP_END, JUMP_LAND, JUMP_LOAD } from '../src/walking/jump.js';
 import { wallSteering, TURN_END, WALL_OFFSET } from '../src/walking/wallTurn.js';
 import { createYardRun, advanceYardRun } from '../src/parkour/yardRun.js';
 import { yardLine } from '../tools/yard-lines.mjs';
-import { VAULT_END, checkVault, CLIMB_ONTO, HAND_VAULT, KONG_VAULT, SPEED_VAULT } from '../src/walking/vault.js';
+import { VAULT_END, checkVault, CLIMB_ONTO, HAND_VAULT, KONG_VAULT, SPEED_VAULT, LAZY_VAULT } from '../src/walking/vault.js';
 import {
   SOFT,
   DEEP,
@@ -1618,19 +1618,19 @@ test('width, approach, overhead room and the exit govern vault selection from ei
   }
 });
 
-test('a low narrow rail uses the normal rail vaults from either direction', () => {
-  const rail={...yardRails[0], y:yardHeight+.50, d:.22};
-  for (const side of [-1,1]) for (const speed of [2.5,RUN_SPEED]) {
+test('the second yard rail triggers a lazy vault from either direction at speed', () => {
+  const rail=yardRails[1];
+  for (const side of [-1,1]) for (const speed of [1.4,2.5,RUN_SPEED]) {
     const w=start('playground');
     w.z=rail.z-side*.99; w.yaw=side>0 ? 0 : Math.PI;
     w.speed=speed; w.vz=side*speed;
     assert.ok(checkVault(w,0,side,[rail],true,practiceSurfaces));
-    assert.equal(w.vaultStyle,speed===RUN_SPEED ? SPEED_VAULT : 0);
+    assert.equal(w.vaultStyle,speed>1.4 ? LAZY_VAULT : 0);
   }
 });
 
 test('each yard route repeats from either spawn and the return ramp cannot set a time', () => {
-  assert.equal(yardRails.length,1);
+  assert.equal(yardRails.length,2);
   for (const seed of [0,1,2,3,4,5,107,265,560,1202,1203]) assert.deepEqual(yardLine(seed),yardLine(seed));
   const run=createYardRun(), w=start('playground'), prev=parkourWalker();
   w.x=yardX+10;
@@ -1645,7 +1645,7 @@ test('each yard route repeats from either spawn and the return ramp cannot set a
 test('all nine line choices can be reached on foot, including opposite crossovers', () => {
   for (const from of [-1,0,1]) for (const to of [-1,0,1]) {
     const w=start('playground'), prev=parkourWalker(), run=createYardRun();
-    const marks=to===-1 ? [yardLip-1.25] : to===1 ? yardGaps.map(s=>s-1.24) : [];
+    const marks=to===-1 ? [yardLip-1.25] : to===1 ? yardGaps.map(s=>s-1.24) : [-yardRails[1].z-1.4];
     if (!from) marks.unshift(-yardRails[0].z-1.32);
     let mode='line up', tap=0, slid=false;
     for (let i=0; i<2200 && !run.finished && !run.invalid; i++) {

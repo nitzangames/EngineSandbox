@@ -21,7 +21,7 @@ import { vaultRail } from './course.js';
 import { JUMP_LAND, REBOUND_CONTACT } from './jump.js';
 import { WALL_STEP } from './highClimb.js';
 import { buildYard } from './yard.js';
-import { CLIMB_ONTO, VAULT_END, SPEED_VAULT } from './vault.js';
+import { CLIMB_ONTO, VAULT_END, LAZY_VAULT, SPEED_VAULT } from './vault.js';
 import { buildGardens } from './gardens.js';
 
 export const impactLabels = [
@@ -246,6 +246,7 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
       if (w.vaultFromWall) return 'Choose a lane on the roof';
       if (w.vaultTime < VAULT_END && !w.vaultOnto) {
         if (w.vaultStyle === SPEED_VAULT) return 'Speed vault';
+        if (w.vaultStyle === LAZY_VAULT) return 'Lazy vault';
         return 'Rail vault';
       }
       if (cue==='ready') {
@@ -258,7 +259,8 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
       else if (distance >= yardFinish && w.groundY === yardHeight)
         fallback = touch ? 'Finished   ·   Tap here to restart' : 'Across!   ·   Turn around or take the return lane';
       else if (distance > 21 && Math.abs(x) < 2.3) {
-        if (distance < -yardRails[0].z) fallback = 'Speed vault   ·   Sprint and tap ' + jump + ' at the stripe';
+        const next = yardRails.findIndex(rail => distance < -rail.z);
+        if (next >= 0) fallback = (next === 0 ? 'Speed' : 'Lazy') + ' vault   ·   Sprint and tap ' + jump + ' at the stripe';
         else fallback = 'Run through the finish';
       } else if (x < -yardLane + 2 && distance < yardLip)
         fallback = distance < 29 ? 'Stay centred on the beam' : jump + ' at the stripe   ·   Release on each upswing';

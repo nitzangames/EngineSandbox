@@ -6,7 +6,7 @@ import { createArmHinge } from './armHinge.js';
 import { WALL_STEP, wallOffset, wallStroke } from './highClimb.js';
 import * as THREE from 'three';
 import { faceAt, groundAt } from './ground.js';
-import { CLIMB_GRIP_INSET, CLIMB_ONTO, CLIMB_OVER, climbPhase, KONG_VAULT, WINDOW_VAULT, STAIR_MANTLE, WALL_PULL, VAULT_END } from './vault.js';
+import { CLIMB_GRIP_INSET, CLIMB_ONTO, CLIMB_OVER, climbPhase, KONG_VAULT, WINDOW_VAULT, STAIR_MANTLE, LAZY_VAULT, WALL_PULL, VAULT_END } from './vault.js';
 
 const ease = THREE.MathUtils.smootherstep;
 const RUNG_SETBACK = .048;
@@ -1172,6 +1172,41 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
   }
 
+  // A lazy vault leads with the outside leg. Let the other heel follow
+  // behind the knee while the lead foot reaches for the landing.
+  function lazyLeg(w, i, t, weight, approach) {
+    const foot = feet[i], lead = i === 0;
+    const rise = THREE.MathUtils.smoothstep(t, lead ? 0 : .035, lead ? .35 : .36);
+    const lift = rise * (1 - THREE.MathUtils.smoothstep(t, lead ? .49 : .60, lead ? .88 : .95));
+    const sweep = THREE.MathUtils.smoothstep(t, 0, lead ? .37 : .40)
+      * (1 - THREE.MathUtils.smoothstep(t, lead ? .48 : .58, lead ? .88 : .93));
+    const out = lead ? .11 + .62 * sweep : -.10 + .44 * sweep;
+    const along = lead
+      ? -.04 + .57 * ease(t, .15, .55) - .25 * ease(t, .60, .91)
+      : -.24 + .33 * ease(t, .23, .55) - .36 * ease(t, .57, .86);
+    foot.target.set(w.x, w.groundY + .09, w.z)
+      .addScaledVector(across, out).addScaledVector(forward, along).lerp(footStart[i], 1 - weight);
+    if (w.vaultJumpTime) foot.target.y += w.vaultEntryHeight * (1 - rise);
+    foot.target.y = THREE.MathUtils.lerp(foot.target.y, w.vaultTop + (lead ? .30 : .26), lift);
+
+    // On a late jump, draw the stride back before the knee rises past the bar.
+    const close = 1 - ease(approach, .50, .76);
+    const gather = THREE.MathUtils.smoothstep(t, -.04, .13) * (1 - ease(t, .12, .26));
+    const stride = (foot.target.x - w.x) * forward.x + (foot.target.z - w.z) * forward.z;
+    foot.target.addScaledVector(forward, -Math.max(0, stride + .18) * close * gather);
+
+    // Soften the last 8 cm of reach, leaving at least 1 cm for knee flexion.
+    foot.hip.getWorldPosition(hips);
+    const length = hips.distanceTo(foot.target);
+    const excess = length - (foot.thigh + foot.shin - .08);
+    if (excess > 0) foot.target.lerp(hips, weight * excess * excess / (length * (excess + .07)));
+
+    const turn = lead ? .55 - .30 * ease(t, .18, .61) : -.15 - .28 * ease(t, .36, .68);
+    const kneeLift = lead ? .27 : .12 - .25 * ease(t, .26, .55);
+    placeFoot(i, w.yaw + turn * sweep, weight, kneeLift * sweep);
+    orientShoe(foot, shoeQ[i], (lead ? .10 : .03) * lift, weight);
+  }
+
   // A kong loads both palms before the hips pass the leading edge.
   // Push away as the knees travel between the arms, then split for landing.
   function kong(w, t) {
@@ -1317,18 +1352,25 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
     if (w.vaultStyle === WINDOW_VAULT) { windowVault(w,t); return; }
     if (w.vaultStyle === KONG_VAULT) { kong(w,t); return; }
-    const weight = ease(t, 0, .26) * (1 - ease(t, .75, 1));
+    const lazy = w.vaultStyle === LAZY_VAULT && !w.safety;
+    const gather = lazy ? THREE.MathUtils.smoothstep(t, 0, .23) : ease(t, 0, .26);
+    const weight = gather * (1 - ease(t, .75, 1));
+    const approach = Math.abs(w.vaultStartZ - w.vaultHandZ);
+    // Leave room for the running knee when the jump starts against the bar.
+    if (lazy && approach < .55) {
+      model.position.addScaledVector(forward, (approach - .55) * (1 - ease(t, .04, .19)));
+    }
     const travelX = w.vaultEndX - w.vaultStartX, travelZ = w.vaultEndZ - w.vaultStartZ;
     const obliqueness = Math.abs(travelX) / Math.max(0.001, Math.hypot(travelX, travelZ));
     // The shoulder travels farther sideways past a fixed palm on a diagonal.
     // Sink into the supporting arm to keep that palm within reach.
-    model.position.y += w.groundY + w.y - (0.074 + 0.145 * obliqueness ** 2) * roll - 0.105 * Math.sin(Math.PI * ease(t, 0.73, 1));
-    tip(pelvis, forward, .84 * roll);
-    tip(pelvis, across, .57 * roll);
+    model.position.y += w.groundY + w.y - (0.074 + 0.145 * obliqueness ** 2 + (lazy && w.vaultJumpTime ? .025 : 0)) * roll - 0.105 * Math.sin(Math.PI * ease(t, 0.73, 1));
+    tip(pelvis, forward, (lazy ? 1.03 : .84) * roll);
+    tip(pelvis, across, (lazy ? .08 : .57) * roll);
     tip(spine, forward, 0.17 * roll);
-    tip(spine, across, .28 * roll);
+    tip(spine, across, (lazy ? -.12 : .28) * roll);
     tip(neck, forward, -0.46 * roll);
-    tip(neck, across, -.29 * roll);
+    tip(neck, across, (lazy ? .23 : -.29) * roll);
     // The hips go first, the back rounds over the loaded arm, then the
     // chest opens as the lead leg reaches for the ground.
     const hipsFirst = ease(t, .03, .20) * (1 - ease(t, .24, .40));
@@ -1346,6 +1388,10 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
 
     for (let i = 0; i < 2; i++) {
       const foot = feet[i], lead = i === 0;
+      if (lazy) {
+        lazyLeg(w, i, t, weight, approach);
+        continue;
+      }
       // Lift before crossing the near edge. The trailing knee stays folded
       // past the centreline while the lead leg unfolds onto the far side.
       const rise = ease(t, lead ? 0.025 : 0.075, lead ? .37 : .42);
