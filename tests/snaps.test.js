@@ -7,6 +7,7 @@ import { runnerFile } from '../src/walking/runner.js';
 import { STEP } from '../src/walking/controller.js';
 import { VAULT_END, WALL_PULL } from '../src/walking/vault.js';
 import { playRoute } from './routes.js';
+import { createEquipment, equipmentInput, stepEquipment } from '../src/walking/equipment.js';
 
 // No limb teleports. In the hips' frame, so a roll or a turn of the whole
 // body does not count, and each bone's own turn against its parent.
@@ -73,6 +74,8 @@ still([
   ['a jump back to the far lip keeps the legs under the body', 'ledges', 138, 200, .12, 24, /thigh|calf/],
   ['a wall run eases into the kick off the wall', 'wallrun', 74, 100, .33, 45, /thigh|calf/],
   ['a wall kick eases off the first wall', 'wall-kick', 96, 130, .33, 45, /thigh|calf/],
+  ['the arms leave a wall after the hips', 'wall-jumps', 70, 100, .33, 36, /upperarm/],
+  ['the arms round a corner after the hips', 'corner', 122, 145, .33, 42, /upperarm/],
   ['wall jumps push off each face', 'wall-jumps', 68, 130, .33, 45, /thigh|calf/],
   ['a corner run eases into its kick', 'corner', 118, 150, .33, 45, /thigh|calf/],
   ['a shaft kick keeps the legs moving from wall to wall', 'kick-shaft', 80, 150, .33, 45, /thigh|calf/],
@@ -126,5 +129,54 @@ test('the knees take a landing on a beam', () => {
       return tick < 140;
     });
     assert.ok(height[140] - height[111] > .06, `${name} hips gave ${(height[140] - height[111]).toFixed(3)} m`);
+  }
+});
+
+test('the shoe that takes a beam stays where it landed', () => {
+  for (const { actor, name } of actors) {
+    const feet = ['L', 'R'].map(side => actor.model.getObjectByName(name === 'dummy' ?
+      (side === 'L' ? 'Left' : 'Right') + 'Foot' : 'foot_' + side));
+    const at = new Vector3();
+    let landed, slid = 0, shoe;
+    actor.releaseContacts();
+    playRoute('beam-jump', (tick, w, surfaces, carry) => {
+      actor.pose(w, STEP, surfaces, carry);
+      actor.model.updateMatrixWorld(true);
+      if (landed === undefined && w.narrow && w.y < .02 && tick > 60) {
+        landed = tick;
+        shoe = feet[0].getWorldPosition(at).y < feet[1].getWorldPosition(at).y ? feet[0] : feet[1];
+        shoe.getWorldPosition(at);
+      } else if (shoe) {
+        const now = shoe.getWorldPosition(new Vector3());
+        slid = Math.max(slid, Math.hypot(now.x - at.x, now.z - at.z));
+      }
+      return landed === undefined || tick < landed + 15;
+    });
+    assert.ok(landed !== undefined, `${name} never landed on the beam`);
+    assert.ok(slid < .015, `${name} the landing shoe slid ${slid.toFixed(3)} m`);
+  }
+});
+
+test('a gun drawn as a climb ends keeps the forearm roll', () => {
+  for (const { actor, limbs, name } of actors) for (const route of ['climb-top', 'vault-angle']) {
+    const arms = limbs.filter(l => l.name.startsWith('forearm'));
+    const last = arms.map(l => l.bone.quaternion.clone());
+    const kit = createEquipment(false, true), input = equipmentInput();
+    let climbed = false, turned = 0, drawn = false;
+    actor.releaseContacts();
+    playRoute(route, (tick, w, surfaces) => {
+      const before = kit.carry.draw;
+      stepEquipment(kit, w, input, STEP, [], surfaces);
+      actor.pose(w, STEP, surfaces, kit.carry);
+      climbed ||= w.vaultTime < VAULT_END && w.vaultOnto > 0 || route === 'vault-angle' && w.vaultTime < VAULT_END;
+      drawn = climbed && !before && kit.carry.draw > 0;
+      arms.forEach((arm, i) => {
+        if (drawn) turned = Math.max(turned, last[i].angleTo(arm.bone.quaternion) * 180 / Math.PI);
+        last[i].copy(arm.bone.quaternion);
+      });
+      return !drawn;
+    });
+    assert.ok(drawn, `${name} ${route} never drew`);
+    assert.ok(turned < 8, `${name} ${route} forearm turned ${turned.toFixed(0)} deg as the draw began`);
   }
 });

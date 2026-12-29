@@ -224,6 +224,8 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
   let braceYaw=NaN;
   // How firmly each hand follows the gun, from 0 to 1.
   const onGun=new Float64Array(2);
+  // When the hands last had something else to do.
+  let busyAt=-Infinity;
   function solve(w,a,fall) {
     frame.tokenSize=0;
     onGun.fill(0);
@@ -242,6 +244,8 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       return;
     }
     const busy=needsHands(w);
+    if(busy) busyAt=a.time;
+    const recent=a.time>=busyAt ? 1-ease(a.time-busyAt,0,.25) : 0;
     // Blend out the last armed upper body on a grounded vault.
     // Animated ledge, swing and airborne transitions already blend in pose.js.
     if(busy && carried) releasing=w.vaultTime<.12 && w.vaultJumpTime<=0;
@@ -701,7 +705,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         // pistol's roll here can reverse the arc halfway to the wall.
         palm.copy(tucked).multiply(fingerBasis[i]).slerp(turn,brace);
       }
-      grip[i](arms,i,guideYaw,target,contact,guideY,palm);
+      grip[i](arms,i,guideYaw,target,contact,guideY,palm,recent);
       if(support>.5 && free>0 && !busy){
         frame.tokenSize=free*bell(t,.28,.355,.635,.735);
         frame.tokenRotation.copy(wristFrame);
@@ -776,5 +780,5 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       for(let i=0;i<digits.length;i++)gripPose[i].copy(digits[i].quaternion);
     }
   }
-  return {frame,solve,onGun,reset:()=>{onGun.fill(0);arms.releaseCatch();carried=releasing=false;braceYaw=clock=arrived=lastDraw=NaN;}};
+  return {frame,solve,onGun,reset:()=>{onGun.fill(0);arms.releaseCatch();carried=releasing=false;braceYaw=clock=arrived=lastDraw=NaN;busyAt=-Infinity;}};
 }
