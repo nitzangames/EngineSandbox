@@ -6,7 +6,9 @@ import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
 import { STEP } from '../src/walking/controller.js';
 import { VAULT_END } from '../src/walking/walkerData.js';
-import { CLIMB_ONTO, WALL_PULL } from '../src/walking/vault.js';
+import { CLIMB_ONTO, CLIMB_OVER, WALL_PULL } from '../src/walking/vault.js';
+import { tallPlatform } from '../src/walking/ground.js';
+import { contactSamples } from '../src/walking/shoes.js';
 import { HANG } from '../src/walking/traversal.js';
 import { LEDGE_JUMP, LEDGE_LOAD } from '../src/walking/ledgeJump.js';
 import { playRoute } from './routes.js';
@@ -38,8 +40,15 @@ for (const dummy of [false, true]) {
 const at = node => node.getWorldPosition(new Vector3());
 const bend = (a, b, c) => b.clone().sub(a).angleTo(c.clone().sub(b)) * 180 / Math.PI;
 
+// Each shoe's sole points in the world.
+function soles({ actor }) {
+  const mesh = actor.model.getObjectByName('studio-runner') ?? actor.model.getObjectByName('humanoid');
+  return ['L', 'R'].map(side => contactSamples(mesh).soles[side]
+    .map(id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()))));
+}
+
 // Every tick of a route, posed, up to the last one `keep` wants.
-function replay(rig, route, keep) {
+function replay(rig, route, keep, more) {
   const { actor, bones } = rig;
   const out = [];
   actor.releaseContacts();
@@ -57,6 +66,7 @@ function replay(rig, route, keep) {
       hips: at(bones.hips), toes: bones.toe.map(at), ankles: bones.foot.map(at),
       knees: [0, 1].map(i => bend(at(bones.thigh[i]), at(bones.calf[i]), at(bones.foot[i]))),
       elbows: [0, 1].map(i => bend(at(bones.upperarm[i]), at(bones.forearm[i]), at(bones.hand[i]))),
+      ...more?.(rig),
       wrists: rig.dummy ? [] : [0, 1].map(i => bend(at(bones.forearm[i]), at(bones.hand[i]), at(bones.finger[i]))),
       // Fingers to thigh, the two taken as capsules of 10 cm together.
       buried: rig.dummy ? [] : [0, 1].map(i => {
@@ -154,5 +164,45 @@ test('a wall pull presses without throwing the chest down, a shoe still by the f
       (f.lipX - f.ankles[1].x) * Math.sin(f.yaw)));
     assert.ok(chest > .11, `${rig.name}: shoulders only ${chest.toFixed(3)} m above the hips`);
     assert.ok(out < .52, `${rig.name}: trailing shoe ${out.toFixed(3)} m behind the lip`);
+  }
+});
+
+test('a running mantle pushes off the floor and steps up the face', () => {
+  for (const rig of actors) {
+    const frames = replay(rig, 'tall-platform', w => w.vaultOnto === CLIMB_ONTO && w.vaultTime < VAULT_END * .42,
+      rig => ({ soles: soles(rig) }));
+    // One shoe stays on the floor until the hips have started up.
+    const up = frames.findIndex(f => f.hips.y - frames[0].hips.y > .09);
+    assert.ok([0, 1].some(i => frames.slice(0, up).every(f => Math.min(...f.soles[i].map(p => p.y)) < .05) &&
+      Math.hypot(frames[up - 1].toes[i].x - frames[0].toes[i].x, frames[up - 1].toes[i].z - frames[0].toes[i].z) < .08),
+    `${rig.name}: no shoe stays down for the push`);
+    // The other one plants on the wall, knee bent, and stays put.
+    const off = i => f => Math.min(...f.soles[i].filter(p => p.y < tallPlatform.frontY - .1).map(p => p.z - tallPlatform.front));
+    let best = 0;
+    for (const i of [0, 1]) {
+      let held = 1;
+      for (let k = 1; k < frames.length; k++) {
+        const f = frames[k];
+        held = Math.abs(off(i)(f)) < .03 && f.knees[i] > 40 && f.ankles[i].distanceTo(frames[k - 1].ankles[i]) < .012
+          ? held + 1 : 1;
+        best = Math.max(best, held);
+      }
+      const through = Math.min(...frames.map(off(i)));
+      assert.ok(through > -.02, `${rig.name}: shoe ${i} goes ${(-through).toFixed(3)} m into the face`);
+    }
+    assert.ok(best >= 5, `${rig.name}: a shoe holds the face for ${best} ticks`);
+  }
+});
+
+test('a running catch takes the lip from below, elbows down', () => {
+  for (const rig of actors) for (const route of ['tall-platform', 'climb-over']) {
+    const frames = replay(rig, route, w => w.movingClimb && (w.vaultOnto === CLIMB_ONTO || w.vaultOnto === CLIMB_OVER) &&
+      w.vaultTime < VAULT_END * .2);
+    for (const i of [0, 1]) {
+      const high = Math.max(...frames.map(f => f.forearms[i].y - f.shoulders[i].y));
+      const over = Math.max(...frames.map(f => f.hands[i].y)) - frames.at(-1).hands[i].y;
+      assert.ok(high < .16, `${rig.name} ${route}: elbow ${high.toFixed(3)} m over the shoulder`);
+      assert.ok(over < .03, `${rig.name} ${route}: hand ${over.toFixed(3)} m past the lip and back`);
+    }
   }
 });

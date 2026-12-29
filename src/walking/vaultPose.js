@@ -3,7 +3,7 @@ import { LEDGE_JUMP, LEDGE_LOAD, GRIP_DISTANCE } from './ledgeJump.js';
 import { longMove } from './explorer.js';
 import { HANG, WALL_ASCENT, WALL_REACH } from './traversal.js';
 import { createArmHinge } from './armHinge.js';
-import { softReach } from './legReach.js';
+import { easeReach, softReach } from './legReach.js';
 import { WALL_STEP, wallOffset, wallStroke } from './highClimb.js';
 import * as THREE from 'three';
 import { faceAt, groundAt } from './ground.js';
@@ -870,6 +870,32 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
   }
 
+  // A running climb's take-off: the shoe it keeps on the floor and where.
+  const stepAt = new THREE.Vector3();
+  // Shoes on the face of the wall, which the floor solve has to leave there.
+  const onFace = new Uint8Array(2);
+  let stepFoot = 0, stepHeld = 0, stepSeen = NaN, stepX = 0, stepZ = 0;
+  // The shoe on the floor and furthest forward, as the climb begins.
+  function latchStep(w, t) {
+    if (!(t >= stepSeen) || Math.abs(w.vaultHandX - stepX) + Math.abs(w.vaultHandZ - stepZ) > .05) {
+      const high0 = footStart[0].y - w.vaultStartY - ankleHeight[0];
+      const high1 = footStart[1].y - w.vaultStartY - ankleHeight[1];
+      const ahead = (footStart[1].x - footStart[0].x) * forward.x + (footStart[1].z - footStart[0].z) * forward.z;
+      stepFoot = Math.abs(high1 - high0) > .12 ? Number(high1 < high0) : Number(ahead > 0);
+      stepAt.copy(footStart[stepFoot]);
+      stepHeld = 1 - ease(stepFoot ? high1 : high0, .08, .2);
+      stepX = w.vaultHandX; stepZ = w.vaultHandZ;
+    }
+    stepSeen = t;
+  }
+  // Turn a shoe to the ground it is on: pitch is positive with the heel up.
+  function pitchShoe(w, i, pitch, weight) {
+    worldQ.setFromAxisAngle(axis.set(0, 1, 0), w.yaw).multiply(neutralShoes[i])
+      .premultiply(localQ.setFromAxisAngle(across, pitch));
+    const foot = feet[i];
+    foot.ankle.quaternion.slerp(foot.ankle.parent.getWorldQuaternion(parentQ).invert().multiply(worldQ), weight);
+  }
+
   // Both clavicles raise toward the ears under a hanging load. Negative
   // protraction draws the shoulders back.
   function clavicle(i, elevate, protract) {
@@ -1018,6 +1044,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const carry = w.action === HANG ? 1 : jumping ? 1 - ease(w.actionTime, 0, .17) : load1;
     const bump = hangBounce * carry, shiftWeight = hangShift * carry, breath = hangBreath * carry;
     for (let i = 0; i < feet.length; i++) feet[i].ankle.getWorldPosition(footStart[i]).y += w.groundY;
+    // A run does not stop dead under a climb. The last shoe on the floor keeps
+    // pushing, and on a face the other one steps up it.
+    const kick = running && !stair && !pulling && !wall && !w.vaultFromWall && w.vaultEntryHeight < .2;
+    if (kick) latchStep(w, t);
+    const hit = kick && onto ? ease(t, .03, .13) * (1 - ease(t, .17, .33)) : 0;
     const quick = w.vaultFromWall ? ease(w.vaultStartY + 1.58 - w.vaultTop, 0, .52) : 0;
     const load = quick * ease(t, .025, .21) * (1-ease(t,.29,.425));
     // An approach near the jump apex already puts the shoulders high
@@ -1034,7 +1065,13 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     // A pull from a hang hauls in late and then goes.
     const haul = hung && !pulling && !jumping && !wall ? ease(t, .192, .25) * (1 - ease(t, .25, .34)) : 0;
     model.position.y += w.groundY + w.y - 0.17 * impact - settle - .042*load - .105*catchLoad
-      - .07 * dip - .05 * haul;
+      - .07 * dip - .05 * haul - .06 * hit;
+    if (hit) {
+      // The face takes the speed: the hips give and the chest folds to it.
+      tip(pelvis, across, .07 * hit);
+      tip(spine, across, .15 * hit);
+      tip(neck, across, -.13 * hit);
+    }
     if (dip) {
       tip(pelvis, across, .08 * dip);
       tip(spine, across, .14 * dip);
@@ -1262,6 +1299,34 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
             faceAt(surfaces, w.jumpFace).frontY, dead * arrive);
         }
       }
+      let pin = 0, strike = 0, brush = 0, heel = 0, tucked = 0;
+      if (kick) {
+        // Open below the lip there is no face to take, and the push lasts longer.
+        const rise = w.vaultTop - w.vaultStartY, side = lead ? 1 : -1;
+        const edgeX = w.vaultHandX - forward.x * CLIMB_GRIP_INSET;
+        const edgeZ = w.vaultHandZ - forward.z * CLIMB_GRIP_INSET;
+        if (i === stepFoot) {
+          pin = stepHeld * ease(t, -.02, .11) * (1 - ease(t, onto ? .08 : .13, onto ? .22 : .23));
+          heel = THREE.MathUtils.smoothstep(t, 0, .17);
+          targetFoot.set(stepAt.x, w.vaultStartY + ankleHeight[i] + .09 * heel, stepAt.z)
+            .addScaledVector(forward, .03 * heel);
+          foot.target.lerp(targetFoot, pin);
+          if (!onto) tucked = .12 * ease(t, .27, .38) * (1 - ease(t, .42, .52));
+          else {
+            // then follows up, close enough to the face to brush it.
+            brush = ease(t, .16, .32) * (1 - ease(t, .34, .50));
+            const off = (edgeX - foot.target.x) * forward.x + (edgeZ - foot.target.z) * forward.z;
+            foot.target.addScaledVector(forward, Math.max(0, off - .23) * brush);
+          }
+        } else if (onto) {
+          strike = ease(t, .01, .20) * (1 - ease(t, .30, .44));
+          targetFoot.set(edgeX, w.vaultStartY + THREE.MathUtils.clamp(rise * .46, .48, .82), edgeZ)
+            .addScaledVector(forward, foot.ankle.userData.sole ? -.17 : -.185).addScaledVector(across, side * .13);
+          foot.target.lerp(targetFoot, strike);
+        } else tucked = .18 * ease(t, .03, .15) * (1 - ease(t, .24, .38));
+      }
+      onFace[i] = Number(strike > 0 || brush > 0);
+      const kicked = Math.max(pin, strike);
       const minDrop = legLength * 0.37;
       const maxDrop = Math.sqrt(Math.max(minDrop ** 2, (legLength * 0.93) ** 2 - lateralReach ** 2));
       // The shoe leaving its press has no hard stop at the end of the leg.
@@ -1270,24 +1335,31 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
         if (over > 0) foot.target.y += (over - soft * (1 - Math.exp(-over / soft))) * ease(t, .19, .24) * (1 - ease(t, .55, .65));
       }
       const fitted = THREE.MathUtils.clamp(foot.target.y, hips.y - maxDrop, hips.y - minDrop);
-      foot.target.y = THREE.MathUtils.lerp(foot.target.y, fitted, free);
+      foot.target.y = THREE.MathUtils.lerp(foot.target.y, fitted, free * (1 - kicked)) + tucked;
       const kneeTurn = (lead ? 0.44 : -0.32) * ease(t, 0.12, 0.27) * (1 - ease(t, 0.41, 0.57));
       const knee = THREE.MathUtils.lerp(THREE.MathUtils.lerp(kneeTurn, lead ? .6 : -.2, dangle), lead ? .32 : -1.08, brace);
       // Turn the knees and elbows on from where the climb left them.
       const settle = ease(t, .10, .24);
-      const facing = knee * (1 - .75 * stretch);
+      const facing = THREE.MathUtils.lerp(knee * (1 - .75 * stretch), lead ? .2 : -.2, strike);
       // On a wall catch the legs are already carried: ease them off full reach
       // from the first tick.
       // Through the dip the shoes stay on the floor.
-      const solve = Math.max(blend, planted);
-      softReach(foot, w.wallId >= 0 && !stair ? 1 - ease(t, .7, 1) : solve);
+      const solve = Math.max(blend, planted, kicked);
+      // As the hips pass over it the pushing leg opens, but never snaps straight.
+      if (strike) easeReach(foot, .95 * legLength, .05, ease(t, .2, .28));
+      // A shoe on a bare face needs a smaller give, or it leaves the face.
+      softReach(foot, w.wallId >= 0 && !stair ? 1 - ease(t, .7, 1) : solve, .045 - .025 * strike);
       placeFoot(i, w.yaw + (pulling ? carried(kneeFrom[i], facing, settle) : facing), solve);
       worldQ.setFromAxisAngle(axis.set(0, 1, 0), w.yaw).multiply(neutralShoes[i]);
       foot.ankle.getWorldQuaternion(shoeQ[i]).slerp(worldQ, blend);
       const swingFoot = lead
         ? ease(t, 0.10, 0.26) * (1 - ease(t, 0.395, 0.495)) + ease(t, 0.715, 0.80) * (1 - ease(t, 0.83, 0.95))
         : ease(t, 0.14, 0.32) * (1 - ease(t, onto ? 0.60 : 0.78, onto ? 0.72 : 0.92));
-      orientShoe(foot, shoeQ[i], 0.04, swingFoot * (1 - brace));
+      orientShoe(foot, shoeQ[i], 0.04, swingFoot * (1 - brace) * (1 - kicked));
+      // The shoe keeps its roll a little after it leaves the floor.
+      if (kick && i === stepFoot)
+        pitchShoe(w, i, .5 * heel, stepHeld * ease(t, -.02, .11) * (1 - THREE.MathUtils.smoothstep(t, .08, .30)));
+      if (strike) pitchShoe(w, i, -1.0, strike);
       if (dangle) tip(foot.ankle, across, (lead ? -.22 : -.12) * dangle);
       if (raise) tip(foot.ankle, across, .5 * Math.sin(Math.PI * raise ** .6) * (1 - home));
       if (brace) {
@@ -1384,9 +1456,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       hands[i].getWorldPosition(goal);
       palm.lerp(goal, 1 - influence);
       const liftIn = (4 * approach * (1 - approach)) ** 2, liftOut = 4 * release * (1 - release);
-      palm.y += (crossing ? .34 : stair || brisk ? .28 : .17) * liftIn + 0.115 * liftOut;
-      palm.addScaledVector(forward, (stair || brisk ? -.065 : .03) * liftIn + (left ? 0.17 : 0) * liftOut)
-        .addScaledVector(across, side * ((stair || brisk ? .105 : .02) * liftIn + (left ? (stair ? .238 : held ? .17 : .238) : .06) * liftOut));
+      // Off a run the hands go up in front of him to the lip: no swing out
+      // wide and back down over it.
+      palm.y += (kick ? .08 : crossing ? .34 : stair || brisk ? .28 : .17) * liftIn + 0.115 * liftOut;
+      palm.addScaledVector(forward, (kick ? -.05 : stair || brisk ? -.065 : .03) * liftIn + (left ? 0.17 : 0) * liftOut)
+        .addScaledVector(across, side * ((kick ? .03 : stair || brisk ? .105 : .02) * liftIn + (left ? (stair ? .238 : held ? .17 : .238) : .06) * liftOut));
       // Lift the uphill palm before sweeping it sideways past the riser.
       if (stair && side * across.z < 0) {
         palm.y += .18 * liftOut;
@@ -1394,7 +1468,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
           .addScaledVector(forward,-.09 * (liftIn+liftOut));
       }
       if (transfer && hasKnuckles) palm.y-=HOLD_SINK*transfer;
-      let guide = THREE.MathUtils.lerp(ease(t, 0, .135) * (1-ease(t,.80,1)),1,transfer);
+      let guide = THREE.MathUtils.lerp(ease(t, 0, kick ? .17 : .135) * (1-ease(t,.80,1)),1,transfer);
       let ahead = -1+.10*transfer - .7*drive;
       if (pulling) {
         guide = THREE.MathUtils.lerp(1, guide, ease(t, .10, .20));
@@ -1423,8 +1497,11 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
 
       // The heel of the right hand unweights just before the final
       // push. Let the fingers trail as the arm swings away.
-      // The palm turns down onto the lip as it gets there, not on the way.
-      const press = (left ? grip : grip * (1 - ease(t,.45,.57))) * (wall || pulling || stair || brisk ? 1 : THREE.MathUtils.smoothstep(approach, .14, 1));
+      // The palm turns down onto the lip as it gets there, not on the way. Off
+      // a run the fingers meet it first and the palm settles just after.
+      const press = (left ? grip : grip * (1 - ease(t,.45,.57)))
+        * (kick ? THREE.MathUtils.smoothstep(t, .09, .27) : wall || pulling || stair || brisk ? 1
+          : THREE.MathUtils.smoothstep(approach, .14, 1));
       orientPalm(w, i, press, 'ledge', w.yaw - side * .52 * hanging);
       if (transfer) orientPalm(w, i, transfer, 'hold', w.yaw-side*.27);
     }
@@ -1592,6 +1669,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   }
 
   function pose(w, surfaces) {
+    onFace.fill(0);
     if (w.vaultOnto === CLIMB_OVER || w.vaultOnto === CLIMB_ONTO) { climb(w, climbPhase(w), surfaces); return; }
     const phase = w.vaultTime / VAULT_END;
     // An airborne leg is already gathered. Meet the existing plant on time
@@ -1822,6 +1900,6 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
   }
   const reachLimit=armReach.map(length=>length*.935);
-  function releaseCatch() { catchClock = NaN; floorGrips[0].at = floorGrips[1].at = -1; kneeFrom.fill(NaN); elbowFrom.fill(NaN); railGrip.at = -1; }
-  return { releaseCatch, pose, arms, reach, reachFree, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, orientPalm, rollArm, rollPalm };
+  function releaseCatch() { catchClock = stepSeen = NaN; floorGrips[0].at = floorGrips[1].at = -1; kneeFrom.fill(NaN); elbowFrom.fill(NaN); railGrip.at = -1; }
+  return { releaseCatch, onFace, pose, arms, reach, reachFree, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, orientPalm, rollArm, rollPalm };
 }

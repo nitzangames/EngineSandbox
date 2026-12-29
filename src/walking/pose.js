@@ -1825,6 +1825,7 @@ function createGroundedPose(model, mixer,
         // A shoe braced on the vertical face is below the deck by design.
         // The top-surface solver must wait until it lifts away from the wall.
         if ((state.wallRise || state.vaultStyle === WALL_PULL) && state.vaultTime < VAULT_END * .34) continue;
+        if (vault.onFace[i]) continue;
         // A shoe hanging well below the lip, its toe on the face, does not
         // stand on it either.
         const near = skin && THREE.MathUtils.smoothstep(legs[i].ankle.getWorldPosition(ankle).y,
