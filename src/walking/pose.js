@@ -1664,6 +1664,7 @@ function createGroundedPose(model, mixer,
       foot.ankle.getWorldPosition(foot.target).y += foot.slipLift;
       placeFoot(foot);
     }
+    stepFeet(state, dt);
     // Crossfading gaits changes which sole sets the floor height. Absorb
     // that change at the hips while the legs are loaded. Keep the natural
     // bounce at steady speed and solve both legs against the original feet.
@@ -1723,6 +1724,96 @@ function createGroundedPose(model, mixer,
         takeoffOffsets[i].y -= takeoffLift;
       }
     }
+  }
+  // While the body sets off, brakes or stands, a shoe that is down stays where
+  // it is and gets to its mark in a small lifted step, one shoe at a time.
+  const toeShown = new Float64Array(4), toeHeld = new Float64Array(4), stepFrom = new Float64Array(2);
+  const toeMark = new Float64Array(4);
+  let stepper = -1, stepTime = 0, toesSeen = false, stepWeight = 0;
+  function stepFeet(w, dt) {
+    const smooth = THREE.MathUtils.smoothstep;
+    // A cut lifts its own shoes, and its braking one must land where it is aimed.
+    const grounded = !w.y && !w.action && w.vaultTime === VAULT_END && w.jumpTime >= JUMP_END &&
+      !w.slide && !w.impact && !w.balance && !w.narrow && !atDoor && !braced && !w.cutFoot && !turnCut.cutFoot;
+    // Coming to rest, until the stance catches the shoes and steps them itself.
+    // Moving gaits keep their feet.
+    // The stick is let go once the gait starts to fade out. A reversal or a
+    // strafe passes through low speeds too, with the gait still running.
+    const fading = dt > 0 && stepWeight - w.weight > dt / 2;
+    stepWeight = w.weight;
+    const holding = grounded && toesSeen && !caughtFeet && !w.guard && !w.groundY && fading && w.speed < .7;
+    // A caught stance was taken from where the shoes are shown.
+    if (caughtFeet) { toeHeld.fill(0); stepper = -1; }
+    // A step needs the other shoe to stand on. Without it, stay put.
+    if (stepper >= 0 && (airSoles[1 - stepper]?.() ?? 0) > .008) stepper = -1;
+    let far = -1, most = .03;
+    for (let i = 0; i < 2; i++) {
+      legs[i].toe.getWorldPosition(toe);
+      const x = i * 2, z = x + 1;
+      const down = (airSoles[i]?.() ?? 0) < .015;
+      // A shoe the gait has in the air is free to travel. One left far behind
+      // stays put until it can step, even once the gait has picked up again.
+      // An anchored shoe is already held where the gait put it.
+      const pin = grounded && toesSeen && !caughtFeet && down && i !== stepper && !(legs[i].planted && legs[i].influence > .5) &&
+        (holding || Math.hypot(toeHeld[x], toeHeld[z]) > .03);
+      let offX = pin ? toeShown[x] - toe.x : toeHeld[x], offZ = pin ? toeShown[z] - toe.z : toeHeld[z];
+      const off = Math.hypot(offX, offZ);
+      // Faster than any step is a respawn, with nothing to step from.
+      // Nor held any further behind than a settling stride.
+      const keep = !grounded || off > .5 ? 0 : (pin && off > .03 ? 1 : Math.exp(-(pin ? 8 : 18) * dt)) * Math.min(1, .26 / off);
+      offX *= keep; offZ *= keep;
+      if (pin && keep && off > most && stepper < 0 && (airSoles[1 - i]?.() ?? 0) < .002) { most = off; far = i; }
+      toeHeld[x] = offX; toeHeld[z] = offZ;
+    }
+    if (!grounded) stepper = -1;
+    if (far >= 0) {
+      stepper = far; stepTime = 0;
+      legs[far].toe.getWorldPosition(toe);
+      stepFrom[0] = toe.x + toeHeld[far * 2]; stepFrom[1] = toe.z + toeHeld[far * 2 + 1];
+    }
+    if (stepper >= 0) {
+      // Stay up while the mark is still on the move, then set down on it.
+      legs[stepper].toe.getWorldPosition(toe);
+      const x = stepper * 2, travelling = holding &&
+        Math.hypot(toe.x - toeMark[x], toe.z - toeMark[x + 1]) > .15 * dt;
+      stepTime = Math.min(travelling && stepTime < .6 + dt / .2 ? .6 : 1, stepTime + dt / .2);
+    }
+    for (let i = 0; i < 2; i++) {
+      const foot = legs[i], x = i * 2, z = x + 1;
+      foot.toe.getWorldPosition(toe);
+      let rise = 0;
+      if (i === stepper) {
+        // Up before it travels, and down again before it arrives.
+        const left = 1 - THREE.MathUtils.smootherstep(stepTime, .15, .9);
+        toeHeld[x] = (stepFrom[0] - toe.x) * left; toeHeld[z] = (stepFrom[1] - toe.z) * left;
+        if ((airSoles[1 - i]?.() ?? 0) < .002)
+          rise = Math.max(0, .03 * Math.sin(Math.PI * stepTime) - Math.max(0, airSoles[i]?.() ?? 0));
+      }
+      if (Math.hypot(toeHeld[x], toeHeld[z]) < .001) toeHeld[x] = toeHeld[z] = 0;
+      // The gait's own anchor takes over as it takes the weight.
+      const share = foot.planted && i !== stepper ? 1 - foot.influence : 1;
+      let offX = toeHeld[x] * share, offZ = toeHeld[z] * share;
+      toeMark[x] = toe.x; toeMark[z] = toe.z;
+      if (offX || offZ || rise) {
+        foot.ankle.getWorldPosition(foot.target);
+        // A straight leg cannot hold a shoe further off without lifting it.
+        const reach = foot.thigh + foot.shin - .004;
+        foot.hip.getWorldPosition(hip);
+        const dy = foot.target.y + rise - hip.y, room = Math.sqrt(Math.max(0, reach * reach - dy * dy));
+        const away = Math.hypot(foot.target.x + offX - hip.x, foot.target.z + offZ - hip.z);
+        const own = Math.hypot(foot.target.x - hip.x, foot.target.z - hip.z);
+        if (away > room && away > own) {
+          const fit = Math.max(0, (room - own) / (away - own));
+          offX *= fit; offZ *= fit;
+        }
+        foot.target.x += offX; foot.target.y += rise; foot.target.z += offZ;
+      }
+      toeShown[x] = toe.x + offX; toeShown[z] = toe.z + offZ;
+      if (!offX && !offZ && !rise) continue;
+      placeFoot(foot);
+    }
+    if (stepTime === 1) stepper = -1;
+    toesSeen = true;
   }
   function restoreShoe(i) {
     const foot = legs[i].ankle;
@@ -2463,6 +2554,9 @@ function createGroundedPose(model, mixer,
     cutAge = -1; cutChest = 0; cutGate = 1; cutYaw = cutPast = 0;
     turnCut.cutFoot = turnCut.cutTime = 0;
     pushArm = 0;
+    stepper = -1;
+    toesSeen = false;
+    stepWeight = 0;
     lowStepping = -1;
     lowStepTime = 0;
     lowStanding = true;

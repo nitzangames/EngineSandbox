@@ -101,3 +101,18 @@ test('a run sets off without a squat, the arms driving from the first step', () 
       assert.ok(bent(t[step], side) > 45, `${rig.name} ${route} elbow_${side} ${bent(t[step], side).toFixed(0)} deg at t${step}`);
   }
 });
+
+test('a shoe that moves as the body stops is lifted over, never dragged', () => {
+  for (const rig of actors) for (const [route, from, to] of
+      [['crouch', 88, 104], ['crouch-strafe', 181, 196], ['backpedal-walk', 98, 114], ['stops', 80, 104], ['jog', 90, 112]]) {
+    const t = trace(rig, route, to);
+    for (const side of ['L', 'R']) {
+      const floor = Math.min(...t.slice(0, to + 1).map(f => f['toe' + side].y));
+      for (let i = from; i <= to; i++) {
+        const step = moved(t[i]['toe' + side], t[i-1]['toe' + side]), up = t[i]['toe' + side].y - floor;
+        assert.ok(step < .012 || up > .008,
+          `${rig.name} ${route} toe_${side} dragged ${(step * 100).toFixed(1)} cm at t${i}, ${(up * 100).toFixed(1)} cm up`);
+      }
+    }
+  }
+});
