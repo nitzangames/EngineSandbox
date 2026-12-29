@@ -2,6 +2,7 @@ import { HOIST, BEAM, RUNG, STROKE } from './tideData.js';
 import { contactSamples } from './shoes.js';
 import * as THREE from 'three';
 import { turnLift, TURN_END } from './wallTurn.js';
+import { softReach } from './legReach.js';
 import { CLIMB_GRIP_INSET, GRIP_MARGIN, MAX_CLIMB_RISE, VAULT_END } from './vault.js';
 import { JUMP_END, JUMP_FLIGHT, JUMP_LOAD, LANDING_LOOKAHEAD } from './jump.js';
 import { balancingAfterJump, ROLL, SHOULDER, HARD, DEEP, SOFT, PRECISION, STUMBLE, WALL, UP, SWING, WALL_STRIDE, wallLift } from './traversal.js';
@@ -9,6 +10,25 @@ import { balancingAfterJump, ROLL, SHOULDER, HARD, DEEP, SOFT, PRECISION, STUMBL
 const ease = THREE.MathUtils.smootherstep;
 // Seconds from a kick off a wall until the support shoe has let go.
 const KICK_PUSH = .23;
+// A step on a wall fits the leg, not the running stride: one cycle of the wall
+// shoe in metres along the face, where its first plant is centred, and the
+// share of the cycle, either side of the centre, that the toe stays down.
+const STEP_SPAN = 1.15, FIRST_PLANT = .85, STANCE = .2;
+// The wall shoe, `cycle` in strides with plants at half values. Planted, it
+// drops back exactly as fast as the body goes on. In swing it leaves and lands
+// at that speed, follows through behind, then reaches. `out` receives the plant
+// it left or holds, the share of the way to the next, and how planted it is.
+function wallStride(cycle, out, span = STEP_SPAN) {
+  const from = Math.floor(cycle - .5 + STANCE), c = cycle - from - .5;
+  const u = THREE.MathUtils.clamp((c - STANCE) / (1 - 2 * STANCE), 0, 1);
+  const half = STANCE * span, run = -(1 - 2 * STANCE) * span;
+  out.plant = from + .5;
+  out.swing = u;
+  out.forward = u ? -half * (1 - 3 * u * u + 2 * u * u * u) + half * u * u * (3 - 2 * u)
+    + run * (u * (1 - u) * (1 - u) + u * u * (u - 1)) : -c * span;
+  out.stance = 1 - ease(Math.min(c - STANCE, 1 - STANCE - c), 0, .2);
+  return out;
+}
 
 // Toe-off follows the animated clip. The knees trade places on the
 // ballistic clock, which can run much longer over a drop.
@@ -101,6 +121,11 @@ export function createParkourPose(
   const parent = new THREE.Quaternion();
   model.updateMatrixWorld(true);
   contactSamples(mesh);
+  // Each shoe as it stands, against the body, to plant it flat on a wall.
+  const flat = legs.map(leg => model.getWorldQuaternion(new THREE.Quaternion()).invert()
+    .multiply(leg.ankle.getWorldQuaternion(new THREE.Quaternion())));
+  const planted = new THREE.Quaternion();
+  const stride = { plant: 0, swing: 0, forward: 0, stance: 0 };
 
   function rollPose(w, weight) {
     const t = w.impactTime / w.impactDuration;
@@ -131,14 +156,16 @@ export function createParkourPose(
       // Keep each heel behind its own knee through inversion. Extend
       // the leg opposite the rolling shoulder for the first step out.
       const stride = (lead ? .11 : -.08) * recover - (lead ? .085 : .19) * tuck;
-      target.copy(center).addScaledVector(across, sign * .15).addScaledVector(forward, stride);
+      // The knees stay inside the hands as the tuck opens.
+      const narrow = ease(t, .26, .37) * (1 - ease(t, .44, .56));
+      target.copy(center).addScaledVector(across, sign * (.15 - .042 * narrow)).addScaledVector(forward, stride);
       const length = f.thigh + f.shin;
       // Heels stay close to the hips through the inversion; no leg swings
       // out overhead. The rear foot reaches down first to drive up.
       target.y = THREE.MathUtils.lerp(w.groundY + .10, center.y - length * (lead ? .36 : .29), tuck);
       target.y += length * (lead ? .03 : -.2) * unfold;
       f.target.lerp(target, weight);
-      place(f, weight, w.yaw + sign * .19 * weight);
+      place(f, weight, w.yaw + sign * (.19 - .33 * narrow) * weight);
       orientShoe(f, soles[i], .08, weight * tuck);
     }
     for (let i = 0; i < 2; i++) {
@@ -697,9 +724,15 @@ export function createParkourPose(
       const s = w.turnTravel;
       const u = w.wallTurn ? THREE.MathUtils.clamp(s / TURN_END, 0, 1) : 0;
       const free = Math.sin(Math.PI * u);
-      // Count the two contacts as stance centres. Keep the gait clock
-      // running for the free limbs while the support leg is in transfer.
-      const stepPhase = (s - u * TURN_END) * 2 * Math.PI / WALL_STRIDE;
+      // Steps are counted from the distance covered on this face, so a shoe
+      // holds its spot. Round a corner the two contacts are stance centres.
+      const along = w.actionTime * (w.wallSpeed + .2 * w.actionTime);
+      // Plant centres sit at half strides; round a corner, at the turn's two ends.
+      const gone = w.wallTurn ? s - u * TURN_END : along - FIRST_PLANT;
+      // A corner is taken in longer steps, one into it and one away.
+      const span = w.wallTurn ? 1.5 : STEP_SPAN;
+      const strideAt = gone / span + .5;
+      const stepPhase = gone * 2 * Math.PI / span;
       const pivot = w.wallTurn ? ease(s, -.47, -.23) * (1 - ease(s, TURN_END + .23, TURN_END + .47)) : 0;
       if (w.wallTurn) {
         const look = -w.moveSign * ease(s, -1.55, -.05) * (1 - ease(s, .15, TURN_END)) * blend;
@@ -707,11 +740,20 @@ export function createParkourPose(
         tip(chest, vertical, .23 * look);
         tip(pelvis, forward, w.wallLean * .1 * free * blend);
       }
-      tip(spine, forward, w.wallLean * (0.12 + .12 * free) * blend);
-      tip(neck, forward, w.wallLean * 0.16 * blend);
+      // The body banks off the face and the eyes stay level. Each arrival
+      // takes a little weight: the hips give and the chest follows them in.
+      const give = up ? 0 : w.wallTurn ? ease(s, TURN_END - .25, TURN_END + .05) * (1 - ease(s, TURN_END + .05, TURN_END + .75))
+        : ease(w.actionTime, .02, .11) * (1 - ease(w.actionTime, .11, .27));
+      const step = up ? 0 : .025 * Math.max(0, Math.cos(stepPhase)) * blend;
+      pelvis.position.y -= (.06 * give + step) * blend;
+      tip(pelvis, forward, w.wallLean * .17 * blend);
+      tip(spine, forward, w.wallLean * (0.14 + .12 * free) * blend);
+      tip(chest, forward, -w.wallLean * .09 * give * blend);
+      tip(neck, forward, -w.wallLean * 0.07 * blend);
       for (let i = 0; i < 2; i++) {
         const side = i ? -1 : 1,
-          wave = w.wallTurn ? Math.cos(stepPhase) : side * Math.sin(cycle);
+          wave = up ? side * Math.sin(cycle) : Math.cos(stepPhase),
+          sweep = up ? Math.cos(cycle) * side : -Math.sin(stepPhase);
         if (up || w.wallLean === side) {
           target.set(w.x, w.groundY + w.y + (up ? 1.52 + wave * 0.2 : 1.31), w.z);
           // The fingertips lead the wrist until the palm turns onto the wall.
@@ -722,12 +764,17 @@ export function createParkourPose(
             target.addScaledVector(across, 0.26 * side);
             tip(collars[i], forward, side * .2 * Math.max(0, wave) * blend);
           } else {
-            target.addScaledVector(forward, .08 + wave * .13 + .14 * free + .20 * (1-ease(blend,.35,1)));
-            target.y += .11 * free;
+            // The inside hand brushes back as its foot plants, and reaches on.
+            target.addScaledVector(forward, .16 + sweep * .11 * ease(w.actionTime, .1, .25) + .14 * free + .20 * (1-ease(blend,.35,1)));
+            target.y += .02 + .11 * free - .05 * wave;
           }
-          if (blend > 0) brace(i, w.yaw, w.nx, w.nz, target, blend * (1 - .6 * free));
+          // Running along the face, the fingers trail up toward the travel.
+          const cant = up ? 0 : .34 * Math.sign(w.nx * forward.z - w.nz * forward.x);
+          if (blend > 0) brace(i, w.yaw, w.nx, w.nz, target, blend * (1 - .6 * free), 0, undefined, cant);
           const f = legs[i];
+          let stance = 0, off = Math.max(0, -wave);
           target.set(pinX, w.groundY + pinY + 0.42 - wave * 0.21, pinZ);
+          if (!up) off = Math.sin(Math.PI * wallStride(strideAt, stride, span).swing) ** 2;
           const plant = up ? 0.192 : 0.258;
           target.x += w.nx * plant;
           target.z += w.nz * plant;
@@ -735,22 +782,27 @@ export function createParkourPose(
           else {
             // Time to the centre of this stance. Counter the runner's travel
             // in both axes so the planted shoe stays on one spot of the wall.
-            const sweep = w.wallTurn ? -Math.sin(stepPhase) : Math.cos(cycle) * side;
-            const along = WALL_STRIDE * Math.atan2(sweep, Math.max(.01, wave)) / (2 * Math.PI);
-            const stance = ease(wave, .16, .68);
-            const step = THREE.MathUtils.lerp(.32 * sweep, along, stance);
+            wallStride(strideAt, stride, span);
+            stance = stride.stance;
             const plantOffset = s < 0 ? -s : s > TURN_END ? TURN_END - s : -.17 * Math.sin(Math.PI * 2 * u);
-            target.addScaledVector(forward, THREE.MathUtils.lerp(step, plantOffset, pivot));
-            // Invert the same decelerating travel used by the fixed step.
+            target.addScaledVector(forward, THREE.MathUtils.lerp(stride.forward, plantOffset, pivot));
+            // Each plant keeps the height the body had at its stance centre,
+            // from the same decelerating travel as the fixed step.
             const v = Math.max(1, w.wallSpeed);
-            const middle = w.actionTime + (w.traversalVersion >= 14
-              ? 2 * along / (v + Math.sqrt(v*v - .8*along)) : along / v);
-            const height = w.wallTurn ? turnLift(w, middle) : wallLift(middle, w.traversalVersion, w.wallArc);
-            target.y = THREE.MathUtils.lerp(target.y, w.attachY + height + .26, stance);
+            let height = 0;
+            for (let k = 0; k < 2; k++) {
+              const ahead = (stride.plant + k - strideAt) * span;
+              const at = Math.max(0, w.actionTime + (w.traversalVersion >= 14
+                ? 2 * ahead / (v + Math.sqrt(Math.max(0, v*v - .8*ahead))) : ahead / v));
+              const rise = w.wallTurn ? turnLift(w, at) : wallLift(at, w.traversalVersion, w.wallArc);
+              height += rise * (k ? ease(stride.swing, 0, 1) : 1 - ease(stride.swing, 0, 1));
+            }
+            const lift = Math.sin(Math.PI * stride.swing) ** 2;
+            target.y = w.attachY + height + .26 + .2 * lift + .16 * free * (1 - stance);
             target.y = THREE.MathUtils.lerp(target.y, w.groundY + w.y + .33 + .16 * free, pivot);
           }
           // A push keeps its grip on the face, then peels off heel first.
-          const hold = kicked ? 1 - ease(age, .06, KICK_PUSH) : blend;
+          const hold = kicked ? 1 - ease(age, .06, KICK_PUSH) : ease(blend, 0, .7);
           f.ankle.getWorldPosition(f.target);
           if (kicked) {
             // Swing off the wall on an arc about the hip, so the leg never
@@ -765,8 +817,19 @@ export function createParkourPose(
             target.add(center);
           } else f.target.lerp(target, hold);
           const facing = w.yaw + (up ? 0.96 : 0.12) * side;
+          f.ankle.getWorldQuaternion(soles[i]);
+          softReach(f, hold);
           place(f, hold, facing);
+          // The shoe holds one attitude on the face, so a planted toe stays
+          // put, and the running clip's ankle cannot flick it between steps.
+          if (!up) {
+            planted.setFromAxisAngle(vertical, facing).multiply(flat[i]);
+            soles[i].slerp(planted, hold);
+            f.ankle.quaternion.copy(f.ankle.parent.getWorldQuaternion(parent).invert().multiply(soles[i]));
+          }
           tip(f.ankle, up ? across : forward, (up ? -1.19 : side * 0.75) * blend);
+          // Heel first off the face, then level again to set the toe down.
+          if (!up) tip(f.ankle, across, .6 * off * blend);
           if (kicked) tip(f.ankle, across, .5 * ease(age, .02, .08) * hold);
           // Match the sole to the wall during stance. Both characters have
           // different shoe lengths and different local ankle axes.
@@ -778,7 +841,7 @@ export function createParkourPose(
               mesh.getVertexPosition(v, vertex).applyMatrix4(mesh.matrixWorld);
               extent = Math.max(extent, (vertex.x - pinX) * w.nx + (vertex.z - pinZ) * w.nz);
             }
-            const contact = 0.435 - .12 * free - (up ? 0.066 : 0.038) * Math.max(0, -wave) * (1 - pivot);
+            const contact = 0.435 - .12 * free - (up ? 0.066 : 0.06) * off * (1 - pivot);
             const delta = (contact - extent) * ease(hold, 0.55, 1);
             f.ankle.getWorldPosition(f.target);
             f.target.x += delta * w.nx;
@@ -787,13 +850,24 @@ export function createParkourPose(
               f.hip.getWorldPosition(center);
               const most = .975 * (f.thigh + f.shin);
               if (f.target.distanceTo(center) > most) f.target.sub(center).setLength(most).add(center);
-            }
+            } else softReach(f, hold);
             place(f, hold, facing);
           }
         } else {
-          tip(shoulders[i], forward, side * 0.77 * blend);
-          // The free leg is already driving once the push begins.
-          tip(legs[i].knee, across, 0.42 * blend * (1 - ease(age, 0, .14)));
+          // The outside arm swings wide, forward as the wall foot reaches.
+          tip(shoulders[i], forward, side * (.72 + .14 * wave) * blend);
+          tip(shoulders[i], across, -.42 * sweep * blend);
+          // Its leg answers the wall foot: the knee drives through high while
+          // that one is planted, then trails long while that one swings.
+          const f = legs[i], drive = up ? 0 : blend * (1 - ease(age, 0, .14));
+          if (drive) {
+            f.hip.getWorldPosition(target);
+            target.addScaledVector(forward, .04 - .3 * sweep).addScaledVector(across, side * .05);
+            target.y -= (f.thigh + f.shin) * (.8 - .14 * wave);
+            f.ankle.getWorldPosition(f.target).lerp(target, drive);
+            softReach(f, drive);
+            place(f, drive, w.yaw);
+          }
         }
       }
       return;
