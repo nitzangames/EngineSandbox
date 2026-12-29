@@ -43,6 +43,9 @@ export const routes = {
   'vault-angle': ['vault-angle', { 0: '+Shift +w', 48: 'Space', 109: '-w -Shift' }, 112],
   // Other catches that share the climb's shoe correction.
   'climb-over': ['climb', { 0: '+w', 59: 'Space', 210: '-w' }, 132],
+  // Take-off, and a walk on from a step.
+  step: ['step', { 0: '+w', 16: 'Space', 97: '-w' }, 105],
+  'jump-run': ['footwork', { 0: '+Shift +w', 45: 'Space', 130: '-w -Shift' }, 122],
   // Ground transitions. 'pan:n' is a camera drag of n pixels a tick, 'c' the crouch key.
   walk: ['footwork', { 0: '+Alt +w', 96: '-w -Alt' }, 130],
   jog: ['footwork', { 0: '+w', 88: '-w' }, 116],
@@ -80,11 +83,15 @@ export function playRoute(name, seen, nudge = 0) {
   if (passages) shoes.passages = surfaces.passages;
   if (surfaces.explorer) shoes.explorer = surfaces.explorer;
 
-  let steering = entry === 'vault-angle' ? -Math.PI / 4 : 0;
+  let steering = entry === 'vault-angle' ? -Math.PI / 4 : entry === 'step' ? -Math.PI / 2 : 0;
   const w = createWalker(steering + Math.PI, { profile, autoHurdle: !!ruins });
   Object.assign(w, { cameraSprint: 1, forwardMantle: 1 });
   if (entry === 'passages') w.z = passages.stages.find(x => x.id === params.get('stage')).front + 3.1;
   const drill = climbing ? climbingStart : passages && !ruins ? undefined : drills[entry];
+  if (entry === 'step') {
+    const target = studioGround[1];
+    Object.assign(w, { x: target.x - target.w / 2 - 1.45, z: (target.front + target.back) / 2 });
+  }
   if (drill) Object.assign(w, { x: drill.x, z: drill.z, groundY: drill.y });
   if (ruins) {
     const start = ruins.checkpoints[ruins.first];
