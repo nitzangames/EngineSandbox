@@ -1702,6 +1702,8 @@ async function start() {
     const canopy=flightView?.parachute.fill ?? stageView?.wing?.fill ?? 0;
     const diving=drop?.bailed || flight?.bailed || (atDive(display) && !display.groundY && display.y>0);
     const fallSpread=diving ? THREE.MathUtils.smoothstep(display.y,DIVE_END,36) : 0;
+    // An aircraft seat or a skydive has its own pose, laid over the walker's.
+    display.diving=diving || flight?.pilot>=0;
     // Finish slinging the weapon as the runner leaves the practice deck.
     // An aircraft exit starts with the weapon already out of sight.
     const handsOccupied=canopy>0 || (diving && display.y>DIVE_END && (!atDive(display) || !carried.draw));
