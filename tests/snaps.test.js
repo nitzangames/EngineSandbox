@@ -5,6 +5,7 @@ import { loadWalkerRig } from '../tools/walker-glb.mjs';
 import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
 import { STEP } from '../src/walking/controller.js';
+import { VAULT_END, WALL_PULL } from '../src/walking/vault.js';
 import { playRoute } from './routes.js';
 
 // No limb teleports. In the hips' frame, so a roll or a turn of the whole
@@ -81,8 +82,33 @@ still([
   ['a roll lets the palms leave with their forearms', 'roll', 120, 146, .24, 42, /forearm/],
   ['a long roll lets the palms leave with their forearms', 'roll-long', 126, 156, .24, 42, /forearm/],
   ['a roll off a ledge lets the palms leave with their forearms', 'ledge-roll', 168, 196, .24, 42, /forearm/],
-  ['a leap onto a beam fades into the walk', 'beam-jump', 98, 140, .18, 28, /thigh|calf/]
+  ['a leap onto a beam fades into the walk', 'beam-jump', 98, 140, .18, 28, /thigh|calf/],
+  ['a wall climb hands its knees to the pull up', 'high-wall', 262, 292, .16, 24, /thigh|calf/],
+  ['a wall climb hands its elbows to the pull up', 'high-wall', 262, 292, .15, 38, /arm/],
+  ['a hold climb hands its feet to the pull up', 'climb-top', 510, 535, .16, 24, /thigh|calf/],
+  ['a tower climb hands its feet to the pull up', 'tower-climb', 604, 625, .18, 34, /thigh|calf/]
 ]);
+
+test('the forearms keep their roll as a wall pull up ends', () => {
+  for (const { actor, limbs, name } of actors) {
+    const forearms = limbs.filter(l => l.name.startsWith('forearm'));
+    let last, ground, kit;
+    actor.releaseContacts();
+    playRoute('high-wall', (tick, w, surfaces, carry) => {
+      if (last && w.vaultStyle !== WALL_PULL && last.vaultTime > .95 * VAULT_END) return false;
+      actor.pose(w, STEP, surfaces, carry);
+      if (w.vaultStyle === WALL_PULL) { last = { ...w }; ground = surfaces; kit = carry; }
+      return true;
+    });
+    const before = forearms.map(l => l.bone.quaternion.clone());
+    // The drawn climb reaches its end a frame before the walker takes over.
+    actor.pose({ ...last, vaultTime: VAULT_END }, STEP, ground, kit);
+    forearms.forEach((limb, i) => {
+      const turn = before[i].angleTo(limb.bone.quaternion) * 180 / Math.PI;
+      assert.ok(turn < 12, `${name} ${limb.name} turned ${turn.toFixed(0)} deg in a tick`);
+    });
+  }
+});
 
 test('the knees take a landing on a beam', () => {
   for (const { actor, hips, name } of actors) {

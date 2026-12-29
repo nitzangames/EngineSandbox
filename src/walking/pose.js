@@ -1511,7 +1511,10 @@ function createGroundedPose(model, mixer,
     for (let i = 0; i < 2; i++) legs[i].ankle.getWorldQuaternion(shoeFacing[i]);
     moveHips(state);
     crouchPelvis(state);
-    if (rest > 0 && !state.action && !state.impact && !state.y) stand(state, rest, draw);
+    // A climb ends standing: take the stance in as the feet arrive, or it
+    // switches on in one tick when the height reaches zero.
+    const arriving = vaultT < 1 ? THREE.MathUtils.smoothstep(vaultT, .84, .93) : Number(!state.y);
+    if (rest * arriving > 0 && !state.action && !state.impact) stand(state, rest * arriving, draw);
     if (state.guard || plant || state.curveLean) {
       rightAxis.set(Math.cos(state.yaw),0,-Math.sin(state.yaw));
       const lean=.135*state.guard;
