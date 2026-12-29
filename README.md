@@ -56,4 +56,8 @@ Run `npm test` for the simulation suite. With the dev server running and Chrome 
 - `npm run build` produces a root-hosted version in `dist/` with Walking Studio at the homepage.
 - `npm run build:site` produces the shareable version in `dist-site/`. Mount that folder at `/engine-sandbox/` and serve each directory's `index.html`. The controller picker is the homepage for this build.
 
+## License
+
+Engine Sandbox is free to use in your own games, including commercial ones, under the [MIT License](LICENSE). That covers the code, the characters and the motion clips. Keep the copyright notice with your copy. Material from other projects keeps its own license, listed below.
+
 [Source credits and licenses](THIRD_PARTY.md) · [Third-party notices](public/THIRD-PARTY-NOTICES.txt)
