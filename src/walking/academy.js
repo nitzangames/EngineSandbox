@@ -21,7 +21,7 @@ import { vaultRail } from './course.js';
 import { JUMP_LAND, REBOUND_CONTACT } from './jump.js';
 import { WALL_STEP } from './highClimb.js';
 import { buildYard } from './yard.js';
-import { CLIMB_ONTO, VAULT_END, KONG_VAULT, SPEED_VAULT } from './vault.js';
+import { CLIMB_ONTO, VAULT_END, SPEED_VAULT } from './vault.js';
 import { buildGardens } from './gardens.js';
 
 export const impactLabels = [
@@ -43,7 +43,6 @@ function gardenStep(w) {
   return gardenDecks.length - 1;
 }
 
-const yardLineNames = ['Speed vault','Kong vault'];
 export function linkCue(w, entry) {
   if ((entry==='traversal' || entry==='vertical') && w.combatMoves && !w.action && !w.y && w.vaultTime===VAULT_END) {
     const dz = w.z - (w.groundY ? scrambleDeck.back : scrambleDeck.front);
@@ -246,7 +245,6 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
       fallback = drills.playground.hint;
       if (w.vaultFromWall) return 'Choose a lane on the roof';
       if (w.vaultTime < VAULT_END && !w.vaultOnto) {
-        if (w.vaultStyle === KONG_VAULT) return 'Kong vault';
         if (w.vaultStyle === SPEED_VAULT) return 'Speed vault';
         return 'Rail vault';
       }
@@ -260,10 +258,7 @@ export function instruction(w, fallback, surfaces, touch = false, entry, cue = l
       else if (distance >= yardFinish && w.groundY === yardHeight)
         fallback = touch ? 'Finished   ·   Tap here to restart' : 'Across!   ·   Turn around or take the return lane';
       else if (distance > 21 && Math.abs(x) < 2.3) {
-        const index = yardRails.findIndex(p => -p.z > distance);
-        if (index === 1 && -yardRails[1].z-distance<1.15 && w.speed<2.1)
-          return 'Back up and take a running start for the Kong';
-        if (index >= 0) fallback = yardLineNames[index] + '   ·   Sprint and tap ' + jump + ' at the stripe';
+        if (distance < -yardRails[0].z) fallback = 'Speed vault   ·   Sprint and tap ' + jump + ' at the stripe';
         else fallback = 'Run through the finish';
       } else if (x < -yardLane + 2 && distance < yardLip)
         fallback = distance < 29 ? 'Stay centred on the beam' : jump + ' at the stripe   ·   Release on each upswing';

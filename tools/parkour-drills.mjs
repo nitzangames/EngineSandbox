@@ -372,7 +372,7 @@ const run = async (drill) => {
             const w=window.__walking.sample();
             return w.vaultStyle===i+1 && w.vaultTime>.32 && w.vaultTime<.81;
           },i);
-          captureDuringPlay(['yard-speed','yard-kong'][i]);
+          captureDuringPlay('yard-speed');
         }
       } else if (yardSide<0) {
         await p.waitForFunction(()=>window.__walking.sample().balance>.95);

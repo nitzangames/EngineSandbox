@@ -298,7 +298,7 @@ async function start() {
   if(featured && entry==='playground'){
     const lane=params.get('line');
     state.x+=lane==='beam' || lane==='swing' ? -6 : lane==='slide' || lane==='jumps' ? 6 : 0;
-    state.z=lane==='swing' || lane==='jumps' ? -31.58 : lane==='kong' ? -30.15 : -20.91;
+    state.z=lane==='swing' || lane==='jumps' ? -31.58 : -20.91;
   }
   if(featured && coverPractice && params.get('line')==='corner'){
     state.x=quaySpawn.x+2.72;state.z=.22;

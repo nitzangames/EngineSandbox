@@ -1,4 +1,4 @@
-import {VAULT_END, CLIMB_ONTO, STAIR_MANTLE, SPEED_VAULT, KONG_VAULT, SPRINT_HURDLE, WINDOW_VAULT, WALL_PULL} from '../vault.js';
+import {VAULT_END, CLIMB_ONTO, STAIR_MANTLE, SPEED_VAULT, SPRINT_HURDLE, WINDOW_VAULT, WALL_PULL} from '../vault.js';
 import {HANG,SWING,UP,LOWER,WALL,ROLL,SHOULDER,PRECISION,LEDGE_JUMP} from '../traversal.js';
 import {CLIMB} from '../explorer.js';
 import {JUMP_LAND} from '../walkerData.js';
@@ -19,8 +19,7 @@ export const moves={
     ['Switch shoulder','cover'],['Duel','squad']
   ],
   adventure:[
-    ['Speed vault','playground'],['Kong vault','playground','kong'],
-    ['Slide','playground','slide'],['Gap jump','playground','jumps'],
+    ['Speed vault','playground'],['Slide','playground','slide'],['Gap jump','playground','jumps'],
     ['Balance','playground','beam'],['Swing','playground','swing'],['Wall run','wall'],
     ['Inside corner','corner'],['Wall kick','walls'],['Hang','hang'],['Shimmy','hang'],
     ['Lower to ledge','lower'],['Ledge jump','ledges'],['Landing roll','roll'],
@@ -38,7 +37,7 @@ export const moves={
   ]
 };
 const styles={
-  [SPEED_VAULT]:'Speed vault',[KONG_VAULT]:'Kong vault',[SPRINT_HURDLE]:'Hurdle',
+  [SPEED_VAULT]:'Speed vault',[SPRINT_HURDLE]:'Hurdle',
   [WINDOW_VAULT]:'Window vault',[WALL_PULL]:'Wall climb'
 };
 const passages=['','Squeeze through','Cliff sidle','Crawl','Duck','Downhill slide'];

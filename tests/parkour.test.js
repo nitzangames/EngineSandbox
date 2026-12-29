@@ -1590,14 +1590,16 @@ test('a wall kick follows input and clearance decides the transfer even without 
 });
 
 test('width, approach, overhead room and the exit govern vault selection from either direction', () => {
-  for (const [i,rail] of yardRails.entries()) for (const side of [-1,1]) {
+  // Keep testing the controller's wide-block case independently of the playable lane.
+  const narrow=yardRails[0], wide={...narrow,y:yardHeight,h:.78,d:.54};
+  for (const [i,rail] of [narrow,wide].entries()) for (const side of [-1,1]) {
     const w=start('playground');
     w.z=rail.z-side*.99; w.yaw=side>0?0:Math.PI;
     w.speed=RUN_SPEED; w.vz=side*RUN_SPEED;
-    const probe=(parts=practiceParts)=>checkVault(w,0,side,parts,true,practiceSurfaces);
+    const probe=(parts=[rail])=>checkVault(w,0,side,parts,true,practiceSurfaces);
     for (const dz of [0,1]) {
       const overhead={...rail,kind:'bar',z:rail.z+side*dz,y:yardHeight+2.06};
-      assert.equal(probe([...practiceParts,overhead]),false);
+      assert.equal(probe([rail,overhead]),false);
     }
     assert.equal(w.vaultTime,VAULT_END);
     assert.ok(probe());
@@ -1628,6 +1630,7 @@ test('a low narrow rail uses the normal rail vaults from either direction', () =
 });
 
 test('each yard route repeats from either spawn and the return ramp cannot set a time', () => {
+  assert.equal(yardRails.length,1);
   for (const seed of [0,1,2,3,4,5,107,265,560,1202,1203]) assert.deepEqual(yardLine(seed),yardLine(seed));
   const run=createYardRun(), w=start('playground'), prev=parkourWalker();
   w.x=yardX+10;
@@ -1642,7 +1645,7 @@ test('each yard route repeats from either spawn and the return ramp cannot set a
 test('all nine line choices can be reached on foot, including opposite crossovers', () => {
   for (const from of [-1,0,1]) for (const to of [-1,0,1]) {
     const w=start('playground'), prev=parkourWalker(), run=createYardRun();
-    const marks=to===-1 ? [yardLip-1.25] : to===1 ? yardGaps.map(s=>s-1.24) : yardRails.slice(1).map(r=>-r.z-1.4);
+    const marks=to===-1 ? [yardLip-1.25] : to===1 ? yardGaps.map(s=>s-1.24) : [];
     if (!from) marks.unshift(-yardRails[0].z-1.32);
     let mode='line up', tap=0, slid=false;
     for (let i=0; i<2200 && !run.finished && !run.invalid; i++) {

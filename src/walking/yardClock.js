@@ -1,7 +1,7 @@
 import { advanceYardRun, createYardRun, resetYardRun } from '../parkour/yardRun.js';
 import { STEP } from './controller.js';
 
-const first = ['Beam', 'Speed', 'Slide'], second = ['Swings', 'Kong', 'Jumps'];
+const first = ['Beam', 'Speed', 'Slide'], second = ['Swings', 'Sprint', 'Jumps'];
 const time = (ticks) => (ticks * STEP).toFixed(2) + ' s';
 
 export function yardClock(version) {
@@ -9,7 +9,7 @@ export function yardClock(version) {
   const button = document.querySelector('#yard-time');
   const prefix = 'yard.' + version + '.';
   // Only runs ending in the centre lane have a different set of obstacles.
-  const recordKey = slot => prefix + (slot%3===1 ? 'kong.' : '') + slot;
+  const recordKey = slot => prefix + (slot%3===1 ? 'sprint.' : '') + slot;
   const records = new Uint32Array(9);
   try {
     for (let i=0; i<records.length; i++) records[i] = Number(localStorage.getItem(recordKey(i))) || 0;

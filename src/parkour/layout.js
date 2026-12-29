@@ -174,8 +174,7 @@ for (let i=-3; i<=3; i++) {
 }
 yardSurfaces.push(...canyonRim);
 export const yardRails = [
-  { kind: 'rail', x: yardX, z: -27, y: yardHeight+.60, h: .16, w: 3.8, d: .16 },
-  { kind: 'rail', x: yardX, z: -35, y: yardHeight, h: .78, w: 3.8, d: .54 }
+  { kind: 'rail', x: yardX, z: -27, y: yardHeight+.60, h: .16, w: 3.8, d: .16 }
 ];
 export const yardFinish = yardExit + 2;
 export const yardGantry = {kind:'bar', x:yardX, z:-yardFinish, y:yardHeight+3.3, w:16.8, h:.58, d:.28};
@@ -222,7 +221,7 @@ export const drills = {
   footwork: { name: 'Footwork', x: -42, y: 0, z: 12, hint: 'Sprint and release to brake. Hold Q to strafe. Drag to pivot.' },
   rebound: { name: 'Linked jumps', x: 112, y: 1.8, z: 2, hint: 'Hold Shift + W. Tap Space at the stripe, then again on the way down or on landing.' },
   canyon: { name: 'The Canyon', x: yardX, y: canyonBase, z: 2, hint: 'Hold W. Tap Space on wall 1. Hold Space on wall 2 to climb.' },
-  playground: { name: 'Rooftop Yard', x: yardX, y: yardHeight, z: -18.6, hint: 'Left • balance and swing     Centre • vaults     Right • slide and jumps' },
+  playground: { name: 'Rooftop Yard', x: yardX, y: yardHeight, z: -18.6, hint: 'Left • balance and swing     Centre • vault and sprint     Right • slide and jumps' },
   gardens: { name: 'Precision Gardens', x: gardenX, y: gardenDecks[0].frontY, z: 2, hint: 'Hold Shift + W. Jump at the gold stripe, then steer right with D.' },
   roll: { name: 'Landing roll', x: 16, y: 1.85, z: 2, hint: 'Sprint off the edge to roll. Walk off for a deep landing.' },
   hard: { name: 'High drop', x: 24, y: 4.15, z: 2, hint: 'Sprint and jump to roll on open ground. Near a wall, land and tap Jump again.' },

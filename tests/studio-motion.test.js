@@ -1983,7 +1983,9 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
       }
       assert.ok(samples>=20 && w.groundY===yardHeight);
     }
-    for (const [i,rail] of yardRails.entries()) for (const distance of [1.03,1.48,2.55]) {
+    const narrow=yardRails[0], wide={...narrow,y:yardHeight,h:.78,d:.54};
+    for (const [i,rail] of [narrow,wide].entries()) for (const distance of [1.03,1.48,2.55]) {
+      const obstacles=[rail];
       const w=Object.assign(createWalker(Math.PI,{profile:'adventure'}),{x:rail.x,z:rail.z+7,groundY:yardHeight});
       const top=rail.y+rail.h;
       const contact=[new Vector3(),new Vector3()];
@@ -1991,7 +1993,7 @@ test('both rigs shuffle along a ledge, load the Canyon lip and clear the yard ob
       for(let frame=0;frame<190;frame++) {
         const jump=!pressed && w.z-rail.z<distance;
         pressed ||= jump;
-        stepWalker(w,0,-1,STEP,'run',jump,Math.PI,false,practiceParts,practiceSurfaces);
+        stepWalker(w,0,-1,STEP,'run',jump,Math.PI,false,obstacles,practiceSurfaces);
         actor.pose(w,STEP,practiceSurfaces);
         if (w.vaultTime===VAULT_END) { if(samples) break; continue; }
         assert.equal(w.vaultStyle,i+1);

@@ -56,10 +56,10 @@ test('every checkpoint supports a stationary runner without falling, drifting or
 // depends on the current approach, without placing the runner on a target.
 test('Skyline Run connects all Adventure moves ending with three wall runs',()=>{
   const {route:r,w}=setup('adventure'),last={...w};
-  assert.deepEqual(r.stages.slice(0,3).map(s=>s.id),['speed','kong','slide']);
-  assert.deepEqual(moves.adventure.slice(0,3).map(([name])=>name),['Speed vault','Kong vault','Slide']);
-  assert.equal(r.parts.filter(p=>p.kind==='rail').length,2);
-  const jumps=[25.45,33.45,69.85,82.85,87,95.85,99.2];
+  assert.deepEqual(r.stages.slice(0,3).map(s=>s.id),['speed','slide','balance']);
+  assert.deepEqual(moves.adventure.slice(0,3).map(([name])=>name),['Speed vault','Slide','Gap jump']);
+  assert.equal(r.parts.filter(p=>p.kind==='rail').length,1);
+  const jumps=[25.45,69.85,82.85,87,95.85,99.2];
   let yaw=0,kicks=0,slide=false,released=false,corner=false,lowered=false,leap=false;
   const stages=new Set();
   for(let i=0;i<2900 && !r.finished;i++){
@@ -78,7 +78,7 @@ test('Skyline Run connects all Adventure moves ending with three wall runs',()=>
       if(w.actionTime>.43 && !leap)jump=leap=true;
     }
     const forward=Number(finale || !corner || w.action===WALL || w.wallKick && w.x>r.ledge.x+r.ledge.w/2+.6);
-    const crouch=s>=49 && !slide;
+    const crouch=s>=r.slideStripe && !slide;
     slide ||= crouch;
     const held=finale ? kicks===2 : corner && !lowered || leap;
     Object.assign(last,w);

@@ -155,10 +155,9 @@ export function buildYard(grid) {
       if ((j+row)%2) box(white,x+side*(1.32+j*.146),banner.y+.17+row*.145,banner.z+banner.d*.5+.006,.145,.145,.009);
     }
   }
-  for (const [i,r] of yardRails.entries()) {
-    box(i === 1 ? coral : blue,r.x,r.y+r.h*.5,r.z,r.w,r.h,r.d,.027);
+  for (const r of yardRails) {
+    box(blue,r.x,r.y+r.h*.5,r.z,r.w,r.h,r.d,.027);
     for (const side of [-1,1]) box(paint,r.x+side*(r.w*.5-.24),r.y+r.h*.5,r.z,.14,r.h+.006,r.d+.006,.021);
-    if (i === 1) lettering('KONG',r.x,r.y+.37,r.z+r.d/2+.003,1.5,.33,false);
   }
   for (let i=-8; i<=8; i++) {
     box(ink,yardX+i,yardHeight+.002,-23.35,.98,.003,.16);
@@ -168,14 +167,14 @@ export function buildYard(grid) {
     box(paint,x,yardHeight+.002,-s,width,.003,.18);
     box(ink,x,yardHeight+.002,-s+.19,width,.003,.042);
   };
-  for (const [i,r] of yardRails.entries()) line(r.x,-r.z-[1.27,1.44][i],3.44);
+  for (const r of yardRails) line(r.x,-r.z-1.27,3.44);
   for (const s of yardGaps) line(yardX+yardLane,s-.82,3.03);
   line(yardX-yardLane,yardLip-.82,3.12);
   line(yardX+yardLane,25.3,3.44);
-  for (const [i,label] of ['BALANCE','VAULTS','SLIDE'].entries()) {
+  for (const [i,label] of ['BALANCE','VAULT','SLIDE'].entries()) {
     const x = yardX+(i-1)*yardLane;
     lettering(label,x,yardHeight+.004,-22.15,3.5,.9);
-    lettering(['SWING','KONG','JUMPS'][i],x,yardHeight+.004,-32,2.9,.68);
+    lettering(['SWING','SPRINT','JUMPS'][i],x,yardHeight+.004,-32,2.9,.68);
     for (let n=0;n<16;n++) box((n%2) ? ink : white,x-1.875+n*.25,yardHeight+.002,banner.z,.25,.003,.25);
   }
   lettering('RETURN',yardX+10,yardHeight+.004,-yardExit-2,2.38,.66);

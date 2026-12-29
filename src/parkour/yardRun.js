@@ -1,6 +1,6 @@
 import { SWING } from '../walking/traversal.js';
-import { KONG_VAULT, VAULT_END } from '../walking/vault.js';
-import { yardX, yardFinish, yardLane, yardLip, yardHeight, yardGaps, yardPlaza, yardRails, swingLine } from './layout.js';
+import { VAULT_END } from '../walking/vault.js';
+import { yardX, yardFinish, yardLane, yardLip, yardExit, yardHeight, yardGaps, yardPlaza, yardRails, swingLine } from './layout.js';
 
 // A run starts at the edge of the common plaza. Crossing over in the
 // middle is legal. The outer return path never counts towards a record.
@@ -37,8 +37,8 @@ export function advanceYardRun(r, prev, w) {
     if (Math.abs(-w.poleZ-next)<.01) r.bars++;
     if (r.bars===swingLine.count) r.second=0;
   }
-  if (!lane && w.vaultTime<VAULT_END && !w.vaultOnto &&
-      w.vaultStyle===KONG_VAULT && w.vaultHandZ===yardRails[1].z) r.second=1;
+  // Count the straight before the lanes merge so a late turn on the finish deck cannot claim it.
+  if (lane===0 && from<yardExit && s>=yardExit && w.groundY===yardHeight && !w.y) r.second=1;
   if (lane===1 && !w.y && w.groundY===yardHeight && prev.y) {
     if (s>yardGaps[0] && s<yardGaps[1]) r.gap=true;
     if (s>yardGaps[1] && r.gap) r.second=2;
