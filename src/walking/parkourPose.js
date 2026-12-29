@@ -7,6 +7,8 @@ import { JUMP_END, JUMP_FLIGHT, JUMP_LOAD } from './jump.js';
 import { balancingAfterJump, ROLL, SHOULDER, HARD, DEEP, SOFT, PRECISION, STUMBLE, WALL, UP, SWING, WALL_STRIDE, wallLift } from './traversal.js';
 
 const ease = THREE.MathUtils.smootherstep;
+// Seconds from a kick off a wall until the support shoe has let go.
+const KICK_PUSH = .23;
 
 // Toe-off follows the animated clip. The knees trade places on the
 // ballistic clock, which can run much longer over a drop.
@@ -547,7 +549,16 @@ export function createParkourPose(
       }
       return;
     }
-    if (w.wallBlend > 0) {
+    // The kick pose rises from the moment of the push, and the wall pose
+    // hands over to it while the support leg is still driving.
+    const kicked = !w.action && w.y > 0 && w.wallKick && w.wallLean && w.traversalVersion >= 7;
+    if (kicked) kickPose(w);
+    // After a kick the wall stays behind. Count back the flight so far, so
+    // the support shoe stays on it and the leg extends off the face.
+    const age = kicked ? Math.max(0, .8 - w.wallKick) : 0;
+    if (w.wallBlend > 0 || kicked && age < KICK_PUSH) {
+      const pinX = w.x - w.vx * age, pinZ = w.z - w.vz * age;
+      const pinY = w.y - (w.verticalVelocity + .5 * w.gravity * age) * age;
       const blend = w.wallBlend,
         up = !w.wallLean;
       const cycle = w.phase * Math.PI * 2;
@@ -584,9 +595,9 @@ export function createParkourPose(
             target.addScaledVector(forward, .08 + wave * .13 + .14 * free + .20 * (1-ease(blend,.35,1)));
             target.y += .11 * free;
           }
-          brace(i, w.yaw, w.nx, w.nz, target, blend * (1 - .6 * free));
+          if (blend > 0) brace(i, w.yaw, w.nx, w.nz, target, blend * (1 - .6 * free));
           const f = legs[i];
-          target.set(w.x, w.groundY + w.y + 0.42 - wave * 0.21, w.z);
+          target.set(pinX, w.groundY + pinY + 0.42 - wave * 0.21, pinZ);
           const plant = up ? 0.192 : 0.258;
           target.x += w.nx * plant;
           target.z += w.nz * plant;
@@ -608,59 +619,58 @@ export function createParkourPose(
             target.y = THREE.MathUtils.lerp(target.y, w.attachY + height + .26, stance);
             target.y = THREE.MathUtils.lerp(target.y, w.groundY + w.y + .33 + .16 * free, pivot);
           }
-          f.ankle.getWorldPosition(f.target).lerp(target, blend);
+          // A push keeps its grip on the face, then peels off heel first.
+          const hold = kicked ? 1 - ease(age, .06, KICK_PUSH) : blend;
+          f.ankle.getWorldPosition(f.target);
+          if (kicked) {
+            // Swing off the wall on an arc about the hip, so the leg never
+            // folds on the way. Stop short of a locked knee, which would
+            // snap as it lets go.
+            f.hip.getWorldPosition(center);
+            f.target.sub(center);
+            target.sub(center);
+            const length = THREE.MathUtils.lerp(f.target.length(),
+              Math.min(target.length(), .975 * (f.thigh + f.shin)), hold);
+            f.target.lerp(target, hold).setLength(length).add(center);
+            target.add(center);
+          } else f.target.lerp(target, hold);
           const facing = w.yaw + (up ? 0.96 : 0.12) * side;
-          place(f, blend, facing);
+          place(f, hold, facing);
           tip(f.ankle, up ? across : forward, (up ? -1.19 : side * 0.75) * blend);
+          if (kicked) tip(f.ankle, across, .5 * ease(age, .02, .08) * hold);
           // Match the sole to the wall during stance. Both characters have
           // different shoe lengths and different local ankle axes.
           const { shoes } = contactSamples(mesh);
-          if (shoes[i].length && blend > 0.55) {
+          if (shoes[i].length && hold > 0.55) {
             model.updateMatrixWorld(true);
             let extent = -Infinity;
             for (const v of shoes[i]) {
               mesh.getVertexPosition(v, vertex).applyMatrix4(mesh.matrixWorld);
-              extent = Math.max(extent, (vertex.x - w.x) * w.nx + (vertex.z - w.z) * w.nz);
+              extent = Math.max(extent, (vertex.x - pinX) * w.nx + (vertex.z - pinZ) * w.nz);
             }
             const contact = 0.435 - .12 * free - (up ? 0.066 : 0.038) * Math.max(0, -wave) * (1 - pivot);
-            const delta = (contact - extent) * ease(blend, 0.55, 1);
+            const delta = (contact - extent) * ease(hold, 0.55, 1);
             f.ankle.getWorldPosition(f.target);
             f.target.x += delta * w.nx;
             f.target.z += delta * w.nz;
-            place(f, blend, facing);
+            if (kicked) {
+              f.hip.getWorldPosition(center);
+              const most = .975 * (f.thigh + f.shin);
+              if (f.target.distanceTo(center) > most) f.target.sub(center).setLength(most).add(center);
+            }
+            place(f, hold, facing);
           }
         } else {
           tip(shoulders[i], forward, side * 0.77 * blend);
-          tip(legs[i].knee, across, 0.42 * blend);
+          // The free leg is already driving once the push begins.
+          tip(legs[i].knee, across, 0.42 * blend * (1 - ease(age, 0, .14)));
         }
       }
       return;
     }
     if (w.action === WALL || w.action === UP || w.action === SWING) return;
     if (w.y > 0) {
-      if (w.wallKick && w.wallLean && w.traversalVersion >= 7) {
-        // Turn into the crossing. Lift the receiving knee and let the
-        // push-off leg trail, mirrored when leaving the opposite wall.
-        const lift = ease(w.verticalVelocity, -2.8, -.62) * (1 - ease(w.verticalVelocity, .88, 2.2));
-        const turn = -w.wallLean * lift;
-        tip(pelvis, vertical, .23 * turn);
-        tip(spine, forward, -.18 * turn);
-        tip(chest, vertical, .13 * turn);
-        tip(neck, vertical, .19 * turn);
-        for (let i = 0; i < 2; i++) {
-          const side = i ? -1 : 1;
-          const lead = side !== w.wallLean;
-          tip(shoulders[i], forward, side * (lead ? .16 : .22) * lift);
-          tip(shoulders[i], across, (lead ? -.32 : .34) * lift);
-          const foot = legs[i];
-          target.set(w.x, w.groundY + w.y + (lead ? .51 : .21), w.z)
-            .addScaledVector(across, side * (lead ? .26 : .34))
-            .addScaledVector(forward, lead ? .12 : -.34);
-          foot.ankle.getWorldPosition(foot.target).lerp(target, .88 * lift);
-          place(foot, lift, w.yaw + .54 * turn);
-        }
-        return;
-      }
+      if (kicked) return;
       if (w.launchFoot || w.airSpeed >= 0) {
         jumpReach(w, surfaces, time);
         return;
@@ -711,6 +721,32 @@ export function createParkourPose(
       brace(w.touchSide > 0 ? 0 : 1, w.yaw, x / n, z / n, target, w.touchWeight);
     }
   }
+  // Turn into the crossing. Lift the receiving knee and let the push-off leg
+  // trail, mirrored when leaving the opposite wall. The chest leads the hips.
+  function kickPose(w) {
+    const age = Math.max(0, .8 - w.wallKick), fade = ease(w.verticalVelocity, -2.8, -.62);
+    const lift = ease(age, 0, .22) * fade, lead = ease(age + .06, 0, .22) * fade;
+    const turn = -w.wallLean * lift, chestTurn = -w.wallLean * lead;
+    tip(pelvis, vertical, .23 * turn);
+    tip(spine, forward, -.18 * chestTurn);
+    tip(chest, vertical, .13 * chestTurn);
+    tip(neck, vertical, .19 * chestTurn);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1;
+      const receiving = side !== w.wallLean;
+      tip(shoulders[i], forward, side * (receiving ? .16 : .22) * lift);
+      tip(shoulders[i], across, (receiving ? -.32 : .34) * lead);
+      const foot = legs[i];
+      target.set(w.x, w.groundY + w.y + (receiving ? .51 : .21), w.z)
+        .addScaledVector(across, side * (receiving ? .26 : .34))
+        .addScaledVector(forward, receiving ? .12 : -.34);
+      // The knee drives first. The push leg is still on the wall.
+      const weight = receiving ? lead : lift;
+      foot.ankle.getWorldPosition(foot.target).lerp(target, .88 * weight);
+      place(foot, weight, w.yaw + .54 * turn);
+    }
+  }
+
   function seat(w,t) {
     fitLanding(w,true);
     // Once the hips support the body, settle the heels independently.

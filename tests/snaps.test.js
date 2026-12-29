@@ -69,5 +69,10 @@ function still(rows) {
 
 still([
   ['a standing catch leaves the planted shoe on the floor', 'hang', 55, 76, .12, 25, /thigh|calf/, [0, -.01, -.03]],
-  ['a jump back to the far lip keeps the legs under the body', 'ledges', 138, 200, .12, 24, /thigh|calf/]
+  ['a jump back to the far lip keeps the legs under the body', 'ledges', 138, 200, .12, 24, /thigh|calf/],
+  ['a wall run eases into the kick off the wall', 'wallrun', 74, 100, .33, 45, /thigh|calf/],
+  ['a wall kick eases off the first wall', 'wall-kick', 96, 130, .33, 45, /thigh|calf/],
+  ['wall jumps push off each face', 'wall-jumps', 68, 130, .33, 45, /thigh|calf/],
+  ['a corner run eases into its kick', 'corner', 118, 150, .33, 45, /thigh|calf/],
+  ['a shaft kick keeps the legs moving from wall to wall', 'kick-shaft', 80, 150, .33, 45, /thigh|calf/]
 ]);
