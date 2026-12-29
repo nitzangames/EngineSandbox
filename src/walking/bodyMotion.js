@@ -42,7 +42,7 @@ const SPRINGS = [
   // Loose enough for the ribs to carry on past upright and rock back once.
   [2.4, .36],
   // The braking brace rocks forward once as it lets go. The arms arrive late.
-  [2.0, .4], [2.1, .55]
+  [2.8, .5], [2.1, .55]
 ];
 // Extra outputs after the spring channels.
 export const ARM_BOOST = SPRINGS.length, OWNERSHIP = ARM_BOOST + 1;
@@ -118,9 +118,10 @@ export function stepBodyMotion(m, w, dt, free) {
     const a = h0[ACCEL], stride = smooth(h0[ENVELOPE], 1.3, 4.5);
 
     // Whole-body lean into the acceleration. A walking stop only sits back a little.
-    // The run clip is already pitched forward, so it needs less on top.
+    // The run clip is already pitched forward, so it needs less on top, and
+    // stepping off into a walk asks for only half.
     let lean = .6 * Math.atan(a / G);
-    lean = a > 0 ? Math.min(16 * DEG, lean) * (1 - .35 * smooth(speed, 2, RUN_SPEED))
+    lean = a > 0 ? Math.min(10 * DEG, lean) * (.5 + .5 * smooth(a, 3.5, 7)) * (1 - .35 * smooth(speed, 2, RUN_SPEED))
       // A straight stop braces instead, further down.
       : Math.max(-12 * DEG, lean) * (.3 + .7 * stride) * (1 - h0[BRACE]);
     const sprint = 5 * DEG * smooth(speed, CAPTURE_SPEED, RUN_SPEED) * Math.max(0, forward);
@@ -137,7 +138,7 @@ export function stepBodyMotion(m, w, dt, free) {
     h0[SHED] += shed * (.35 + .65 * stride);
     const lost = Math.min(h0[SHED], SHED_RATE * h);
     h0[SHED] -= lost;
-    s[CHEST_PITCH*2+1] += 75 * DEG * gained * smooth(accel, 2, 9);
+    s[CHEST_PITCH*2+1] += 35 * DEG * gained * smooth(accel, 2, 9);
     s[CARRY*2+1] += 260 * DEG * lost;
     s[SHOULDER*2+1] += 620 * DEG * lost;
     h0[BOOST] = Math.min(1, h0[BOOST] * Math.exp(-2.4 * h) + gained * .9);
@@ -155,11 +156,14 @@ export function stepBodyMotion(m, w, dt, free) {
     const size = .3 * smooth(e, .4, 1.2) + .36 * smooth(e, 1.6, 2.7) + .34 * smooth(e, 3, 5.4);
     const straight = w.cutFoot ? 0 : smooth(forward, .2, .8) * (1 - smooth(Math.abs(w.lateral ?? 0), .2, .5))
       * (1 - smooth(Math.abs(h0[RATE]), .6, 2.4));
-    // Ease the onset, while the run clip's own forward lean is still fading,
-    // but let go at once so the ribs can rock forward.
+    // Take the onset quickly, on the first braking step, but let go at once
+    // so the ribs can rock forward.
     const brace = size * braking * straight;
-    h0[BRACE] += (brace - h0[BRACE]) * (1 - Math.exp(-(brace > h0[BRACE] ? 2.6 : 24) * h));
-    spring(s, BRAKE, BRAKE_LEAN * h0[BRACE], h);
+    h0[BRACE] += (brace - h0[BRACE]) * (1 - Math.exp(-(brace > h0[BRACE] ? 7 : 24) * h));
+    // Out of a run the weight comes forward again while the feet are still
+    // finishing: furthest back at speed, over the shoes by the time they stop.
+    const arriving = smooth(e, 1.6, 3) * (1 - smooth(speed / Math.max(e, .1), .08, .55));
+    spring(s, BRAKE, BRAKE_LEAN * h0[BRACE] * (1 - arriving), h);
     spring(s, BRAKE_ARM, s[BRAKE*2], h);
 
     // Bank with the centripetal pull. A planted reversal has its own lean.

@@ -17,9 +17,9 @@ for (const dummy of [false, true]) {
     : createWalkerPose(rig.scene, rig.animations, clips.flatMap(c => c.animations));
   const names = dummy
     ? { hips: 'Hips', neck: 'Neck', head: 'Head', toeL: 'LeftToe', toeR: 'RightToe', ankleL: 'LeftFoot', ankleR: 'RightFoot',
-      armL: 'LeftArm', armR: 'RightArm', handL: 'LeftHand', handR: 'RightHand' }
+      armL: 'LeftArm', armR: 'RightArm', elbowL: 'LeftForeArm', elbowR: 'RightForeArm', handL: 'LeftHand', handR: 'RightHand' }
     : { hips: 'hips', neck: 'neck', head: 'head', toeL: 'toe_L', toeR: 'toe_R', ankleL: 'foot_L', ankleR: 'foot_R',
-      armL: 'upperarm_L', armR: 'upperarm_R', handL: 'hand_L', handR: 'hand_R' };
+      armL: 'upperarm_L', armR: 'upperarm_R', elbowL: 'forearm_L', elbowR: 'forearm_R', handL: 'hand_L', handR: 'hand_R' };
   const bones = Object.entries(names).map(([key, name]) => [key, actor.model.getObjectByName(name)]);
   actors.push({ actor, bones, name: dummy ? 'dummy' : 'studio' });
 }
@@ -41,6 +41,11 @@ function trace({ actor, bones, name }, route, last) {
   return ticks;
 }
 const moved = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+// Trunk lean in degrees, forward positive, and how bent an elbow is.
+const lean = f => Math.atan2((f.neck.x - f.hips.x) * Math.sin(f.w.yaw) + (f.neck.z - f.hips.z) * Math.cos(f.w.yaw),
+  f.neck.y - f.hips.y) * 180 / Math.PI;
+const bent = (f, side) => f['elbow' + side].clone().sub(f['arm' + side])
+  .angleTo(f['hand' + side].clone().sub(f['elbow' + side])) * 180 / Math.PI;
 
 test('releasing run in a curve, or a slight steer while slowing, is not an about-turn', () => {
   for (const rig of actors) for (const [route, from, to] of [['turns', 262, 280], ['carve', 330, 346]]) {
@@ -56,11 +61,43 @@ test('releasing run in a curve, or a slight steer while slowing, is not an about
 test('an unarmed about-turn brakes on one planted shoe', () => {
   for (const rig of actors) {
     const t = trace(rig, 'cut', 100);
-    assert.ok(t[64].w.yaw - t[78].w.yaw > 1.5, 'the body comes round over it');
-    for (let i = 65; i <= 79; i++)
+    assert.ok(t[64].w.yaw - t[74].w.yaw > 1.5, 'the body comes round over it');
+    for (let i = 65; i <= 75; i++)
       assert.ok(moved(t[i].toeL, t[64].toeL) < .03, `${rig.name} braking shoe moved ${moved(t[i].toeL, t[64].toeL).toFixed(2)} m by t${i}`);
     // Off the mark it is lifted, not dragged.
-    for (let i = 80; i <= 96; i++)
+    for (let i = 76; i <= 96; i++)
       if (moved(t[i].toeL, t[i-1].toeL) > .04) assert.ok(t[i].toeL.y > .045, `${rig.name} dragged at t${i}, toe ${t[i].toeL.y.toFixed(3)}`);
+  }
+});
+
+test('a sprint stop leans back while the feet are still braking, then comes over them', () => {
+  for (const rig of actors) {
+    const t = trace(rig, 'stops', 130);
+    let back = 60;
+    for (let i = 61; i <= 130; i++) if (lean(t[i]) < lean(t[back])) back = i;
+    assert.ok(t[back].w.speed > .8, `${rig.name} furthest back at t${back}, ${t[back].w.speed.toFixed(1)} m/s`);
+    assert.ok(lean(t[back]) > -5 && lean(t[back]) < 4, `${rig.name} leans ${lean(t[back]).toFixed(1)} deg`);
+    assert.ok(lean(t[91]) - lean(t[back]) > 3, `${rig.name} stays back`);
+    // No arms held out sideways once the feet are down.
+    for (let i = 90; i <= 104; i++) for (const side of ['L', 'R']) {
+      const f = t[i], out = Math.abs((f['hand' + side].x - f['arm' + side].x) * Math.cos(f.w.yaw) -
+        (f['hand' + side].z - f['arm' + side].z) * Math.sin(f.w.yaw));
+      assert.ok(out < .17, `${rig.name} hand_${side} ${out.toFixed(2)} m out at t${i}`);
+    }
+  }
+});
+
+test('a run sets off without a squat, the arms driving from the first step', () => {
+  // route, first key tick, tick the arms must be up by, ticks watched, most the hips may drop
+  for (const rig of actors) for (const [route, from, step, ticks, drop] of
+      [['jog', 0, 9, 18, .055], ['starts', 72, 78, 12, .04]]) {
+    const t = trace(rig, route, from + 24);
+    // A lean from the ankles, not a stoop.
+    if (route === 'jog') for (let i = from; i <= from + 24; i++)
+      assert.ok(lean(t[i]) < 20.5, `${rig.name} ${route} stooped ${lean(t[i]).toFixed(1)} deg at t${i}`);
+    for (let i = from; i <= from + ticks; i++)
+      assert.ok(t[from].hips.y - t[i].hips.y < drop, `${rig.name} ${route} sat ${(t[from].hips.y - t[i].hips.y).toFixed(3)} m at t${i}`);
+    for (const side of ['L', 'R'])
+      assert.ok(bent(t[step], side) > 45, `${rig.name} ${route} elbow_${side} ${bent(t[step], side).toFixed(0)} deg at t${step}`);
   }
 });
