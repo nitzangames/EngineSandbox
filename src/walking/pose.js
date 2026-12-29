@@ -1246,11 +1246,21 @@ function createGroundedPose(model, mixer,
     if (prepare && state.y > 0) {
       phase = (1 + landingPhase(state) - .14 * THREE.MathUtils.smoothstep(state.touchIn, 0, .2)) % 1;
     }
+    // An armed takeoff loads in under half the time. At full depth that is a
+    // one frame squat: dip part way, and let the legs finish extending once
+    // they have left the floor.
+    const armedTakeoff = state.combatMoves && !state.launchFoot && !state.rebound &&
+      !state.launchPad && !state.slideJump && !state.crouch;
+    const clipTime = !armedTakeoff ? state.jumpTime : state.jumpTime - .07 *
+      THREE.MathUtils.smootherstep(state.jumpTime, .13, .22) *
+      (1 - THREE.MathUtils.smootherstep(state.jumpTime, .25, .6));
     // A pad's short load starts partway through the clip, so ease a walking
     // body into it. A bounce out of a fall already holds that weight.
     const loadWeight = state.launchPad && state.jumpTime < JUMP_LOAD ?
       Math.max(heldJump, THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD - .03, JUMP_LOAD)) :
       loadingAgain ? THREE.MathUtils.smoothstep(state.jumpTime, REBOUND_LOAD, JUMP_LOAD) :
+      armedTakeoff ? .7 * THREE.MathUtils.smootherstep(state.jumpTime, 0, .14) +
+        .3 * THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LOAD, JUMP_LOAD + .14) :
       THREE.MathUtils.smootherstep(state.jumpTime, 0, .15);
     const exit = runningJump ? THREE.MathUtils.smoothstep(state.jumpTime, JUMP_LAND, JUMP_LAND + .16) :
       THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LAND + (sprintLeap ? .025 : .14), JUMP_END);
@@ -1258,8 +1268,8 @@ function createGroundedPose(model, mixer,
       * (1 - exit) * (1 - .82 * prepare * state.leap) : 0;
     heldJump = jumpWeight;
     if (jump && leap && rightLeap) {
-      jump.time = jumpClipTime(state.jumpTime, JUMP_TAKES.jump);
-      leap.time = jumpClipTime(state.jumpTime, JUMP_TAKES.leap);
+      jump.time = jumpClipTime(clipTime, JUMP_TAKES.jump);
+      leap.time = jumpClipTime(clipTime, JUMP_TAKES.leap);
       jump.setEffectiveWeight(jumpWeight * (1 - state.leap));
       rightLeap.time = leap.time;
       const mirrored = runningJump && state.launchFoot < 0;

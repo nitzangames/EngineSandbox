@@ -74,5 +74,6 @@ still([
   ['a wall kick eases off the first wall', 'wall-kick', 96, 130, .33, 45, /thigh|calf/],
   ['wall jumps push off each face', 'wall-jumps', 68, 130, .33, 45, /thigh|calf/],
   ['a corner run eases into its kick', 'corner', 118, 150, .33, 45, /thigh|calf/],
-  ['a shaft kick keeps the legs moving from wall to wall', 'kick-shaft', 80, 150, .33, 45, /thigh|calf/]
+  ['a shaft kick keeps the legs moving from wall to wall', 'kick-shaft', 80, 150, .33, 45, /thigh|calf/],
+  ['an armed standing takeoff pushes off without a one frame squat', 'jump-armed', 38, 70, .2, 32, /thigh|calf/]
 ]);
