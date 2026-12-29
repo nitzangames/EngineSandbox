@@ -77,5 +77,8 @@ still([
   ['a shaft kick keeps the legs moving from wall to wall', 'kick-shaft', 80, 150, .33, 45, /thigh|calf/],
   ['an armed standing takeoff pushes off without a one frame squat', 'jump-armed', 38, 70, .2, 32, /thigh|calf/],
   ['releasing a walking backpedal keeps the backward step', 'backpedal-walk', 90, 118, .09, 14, /thigh|calf/],
-  ['releasing a jogging backpedal keeps the backward step', 'backpedal-jog', 82, 114, .09, 14, /thigh|calf/]
+  ['releasing a jogging backpedal keeps the backward step', 'backpedal-jog', 82, 114, .09, 14, /thigh|calf/],
+  ['a roll lets the palms leave with their forearms', 'roll', 120, 146, .24, 42, /forearm/],
+  ['a long roll lets the palms leave with their forearms', 'roll-long', 126, 156, .24, 42, /forearm/],
+  ['a roll off a ledge lets the palms leave with their forearms', 'ledge-roll', 168, 196, .24, 42, /forearm/]
 ]);

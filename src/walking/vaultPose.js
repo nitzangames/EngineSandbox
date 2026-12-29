@@ -165,7 +165,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
   }
 
   // A bar needs an overhand grip, with the knuckles above the cylinder.
-  function orientPalm(w, i, plant, grip = 'ledge', yaw = w.yaw, rungDepth = 0, open = 0, barZ = w.poleZ) {
+  function orientPalm(w, i, plant, grip = 'ledge', yaw = w.yaw, rungDepth = 0, open = 0, barZ = w.poleZ, held, keep) {
     if (!plant) return;
     const hand = hands[i], contact = palms[i];
     worldQ.setFromAxisAngle(axis.set(0, 1, 0), yaw).multiply(contact.frame);
@@ -182,7 +182,9 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     parentQ.setFromAxisAngle(pitchAxis, pitch);
     worldQ.premultiply(parentQ);
     if (grip === 'ledge' && w.vaultHandPitch) worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(1, 0, 0), w.vaultHandPitch));
-    arms[i].turn(worldQ, 1 - (1 - plant) ** 2);
+    arms[i].turn(worldQ, held ? plant : 1 - (1 - plant) ** 2, held, keep);
+    // A hand letting go of the floor opens ahead of its forearm.
+    if (keep) plant *= plant * plant;
     for (const joint of contact.fingers) {
       const child = joint.children[0];
       joint.getWorldPosition(hips);
@@ -1471,18 +1473,26 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     // Holding the palm flat through the whole lift folds the wrist back.
     if (flat) orientPalm(flat,i,blend ** 3);
   }
-  function rollArm(i, w, point, blend) {
+  function rollArm(i, w, point, blend, slack) {
     across.set(Math.cos(w.yaw),0,-Math.sin(w.yaw)); forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
     // The elbow leads the shoulder while the hand sweeps in underneath it.
-    solveArm(i,point,blend,0,-.25,blend,.9);
+    solveArm(i,point,blend,0,-.25,blend,.9,slack);
   }
+  // The roll's two palms on the floor: the side each forearm turns, and what
+  // it held when it began to leave.
+  const floorGrips = [1, -1].map(way => ({ way, angle: 0, wrist: new THREE.Quaternion(), at: -1 }));
   function rollPalm(i, w, t, blend) {
     // Set the palm in the floor frame after the body has pitched over it.
-    const weight = blend * ease(t,.135,.24) * (1 - ease(t,.25,.34));
+    // It then leaves with its forearm: a quick release spins the wrist, and a
+    // palm that chases the floor while the body rolls over it winds the arm up.
+    const weight = blend * ease(t,.04,.26) * (1 - ease(t,.26,.60));
     if (!weight) return;
-    const yaw = w.yaw + (i ? 1 : -1) * (.97 + 1.38 * ease(t,.135,.29));
+    const yaw = w.yaw + (i ? 1 : -1) * (.97 + 1.38 * ease(t,.135,.36));
     across.set(Math.cos(yaw),0,-Math.sin(yaw)); forward.set(Math.sin(yaw),0,Math.cos(yaw));
-    orientPalm(w,i,weight,'ledge',yaw);
+    const held = floorGrips[i];
+    const keep = t > .26 && held.at >= 0 && held.at <= t && t - held.at < .2;
+    held.at = t;
+    orientPalm(w,i,weight,'ledge',yaw,0,0,w.poleZ,held,keep);
   }
   // Facing the palm into a wall requires its own frame. Solve the elbow
   // away from the plane and keep the fingers pointing up along the surface.
@@ -1569,6 +1579,6 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
   }
   const reachLimit=armReach.map(length=>length*.935);
-  function releaseCatch() { catchClock = NaN; }
+  function releaseCatch() { catchClock = NaN; floorGrips[0].at = floorGrips[1].at = -1; }
   return { releaseCatch, pose, arms, reach, reachFree, brace, guideArm, gripBar, beginAscent, ladder, explorer, highWall, ascend, palms, armReach, reachLimit, climbWrist, catchHands, orientShoe, orientPalm, rollArm, rollPalm };
 }

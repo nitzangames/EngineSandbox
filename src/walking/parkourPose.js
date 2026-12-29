@@ -139,7 +139,8 @@ export function createParkourPose(
       target.addScaledVector(across, sign * .16 * open)
         .addScaledVector(forward, (lead ? -.3 : .24) * open);
       target.y += (lead ? .16 : .34) * open;
-      rollArm(i, w, target, weight);
+      target.addScaledVector(forward, 0 * (1 - ease(t, .16, .34)));
+      rollArm(i, w, target, weight, .1 - .065 * ease(t,.22,.34));
     }
     // Rotate around the tucked mass. Floor fitting follows the changing
     // contact from the forearm to the shoulder, back, hip and heel.

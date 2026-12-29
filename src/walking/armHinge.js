@@ -32,9 +32,28 @@ export function createArmHinge(hand) {
   }
 
   // A world-space palm target can turn without twisting the wrist socket.
-  function turn(palm, weight) {
-    local.copy(palm).premultiply(elbow.getWorldQuaternion(rotation).invert());
-    split(local, twist);
+  // `grip` remembers the forearm roll and wrist of that target. With `keep`
+  // the hand is letting go, and fades what it held instead of chasing on.
+  function turn(palm, weight, grip, keep = false) {
+    if (!keep) {
+      local.copy(palm).premultiply(elbow.getWorldQuaternion(rotation).invert());
+      split(local, twist);
+    }
+    if (grip) {
+      if (!keep) {
+        // Near a half turn the shorter way changes sides between frames.
+        // Keep rolling round the side the motion came from.
+        let angle = 2 * Math.atan2(twist.x * shaft.x + twist.y * shaft.y + twist.z * shaft.z, twist.w);
+        angle -= 2 * Math.PI * Math.round(angle / (2 * Math.PI));
+        if (angle * grip.way < -Math.PI / 3) angle += 2 * Math.PI * grip.way;
+        grip.angle = angle;
+        grip.wrist.copy(local);
+      }
+      elbow.quaternion.multiply(rotation.setFromAxisAngle(shaft, grip.angle * weight));
+      // Stop the wrist short of its range, however flat the floor asks.
+      hand.quaternion.slerp(grip.wrist, Math.min(keep ? weight * weight : weight, .8 / hand.quaternion.angleTo(grip.wrist)));
+      return;
+    }
     elbow.quaternion.multiply(rotation.identity().slerp(twist, weight));
     hand.quaternion.slerp(local, weight);
   }
