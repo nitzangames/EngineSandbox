@@ -84,7 +84,7 @@ def knots():
         )
 
 
-def sweep(control, radius, tint, broad, depth=0.62, n=10, m=18):
+def sweep(control, radius, tint, broad, depth=0.62, n=10, m=18, color=None):
     """Sweep a tapered lock. The cross section turns along the strand."""
     t = along(0, 1, m)
     a = along(-pi, pi, n + 1)
@@ -97,7 +97,7 @@ def sweep(control, radius, tint, broad, depth=0.62, n=10, m=18):
     q = w[:, None] * sin(a)[:, None] + b[:, None] * depth * cos(a)[:, None]
     q = centre[:, None] + q * (r[:, None] * (1 + 0.062 * flutes))[..., None]
     sheen = tint + 0.08 * flutes + 0.09 * sin(t[:, None] * pi)
-    patch(q, mix(hair, light, sheen), 'head', vec(1700 + 54 * a, 1120 + 340 * t[:, None]), ao=0.64)
+    patch(q, mix(hair, light, sheen) if color is None else mix(color, hair, 0.2 - 0.2 * flutes - 0.12), 'head', vec(1700 + 54 * a, 1120 + 340 * t[:, None]), ao=0.64)
 
 
 def bob():
@@ -144,89 +144,10 @@ def bob():
         )
 
 
-def wave():
-    cap(1641, 1592, 28)
-    # Swept-back sides and a side part with a large forelock.
-    for s in (-1, 1):
-        for i in range(6):
-            h = 1658 + 9 * i
-            sweep(
-                [
-                    (s * 68, h, 44),
-                    (s * (81 - 0.8 * i), h + 12, 22),
-                    (s * (83 - 0.8 * i), h + 14, -21),
-                    (s * 60, h - 4, -76),
-                ],
-                [3, 11, 11, 1],
-                0.44 - i * 0.051,
-                [0, 1, 0],
-                0.58,
-                m=12,
-            )
-    for i, u in enumerate(along(0, 1.26, 14)):
-        # Keep the crown below 1.28 m during lateral and backward crouch steps.
-        h = 1701 + 47 * sin(u * 2.25)
-        path = [
-            (-61 + 16 * u, 1691 + 44 * sin(pi * min(1, u)), 50 - 115 * u),
-            (-45 + 16 * u, h + 7, 80 - 134 * u),
-            (1 + 10 * u, h + 24, 96 - 153 * u),
-            (58 - 20 * u, h + 26, 67 - 136 * u),
-            (81 - 25 * u, h - 6, 18 - 98 * u),
-            (76 - 48 * u, h - 34, -47 - 36 * u),
-        ]
-        sweep(path, [2, 19, 23, 20, 12, 0.5], 0.24 + 0.09 * sin(i * 2.71), [0, 1, -0.68], 0.76, n=12, m=20)
-    sweep(
-        [(-51, 1717, 67), (-29, 1709, 89), (3, 1709, 94), (46, 1724, 88), (76, 1710, 53), (84, 1689, 21)],
-        [4, 8, 10, 10, 7, 0.3],
-        0.37,
-        [0, 1, -1],
-        0.62,
-        m=21,
-    )
-    sweep(
-        [(-49, 1718, 67), (-32, 1706, 91), (-29, 1691, 94), (-16, 1682, 93)],
-        [2, 6, 3, 0.1],
-        0.42,
-        [1, 0, 0],
-        0.7,
-        m=14,
-    )
-
-
-def curls():
-    # Interleaving, curled tufts with uneven lengths and warm sunlit tips.
-    rng = np.random.default_rng(24)
-    oval([0, 1728, -12], [87, 53, 95], hair, 'head', 24, 12)
-    for k, count in enumerate([21, 19, 17, 14, 9, 4, 1]):
-        for i in range(count):
-            t = 2 * pi * (i + 0.4 * k) / count + rng.uniform(-0.125, 0.125)
-            a = k * pi / 12
-            n = vec(sin(t) * cos(a), sin(a), cos(t) * cos(a))
-            right = vec(cos(t), 0, -sin(t))
-            up = np.cross(n, right)
-            center = n * [79, 63, 92] + [0, 1709, -11] + rng.uniform(-5, 5, 3)
-            center[1] += (6 * cos(3 * t) + 3 * sin(7 * t)) * cos(a)
-            length = rng.uniform(8, 15)
-            angle = along(-pi * 0.7, pi * 0.95, 10)[:, None]
-            v = along(0, 1, 10)[:, None]
-            spine = (
-                center + n * (2 + length * cos(angle)) + up * (length * sin(angle)) + right * (23 * v - 11)
-            )
-            a = along(-pi, pi, 9)
-            radial = n * cos(angle) + up * sin(angle)
-            b = unit(np.cross(radial, np.gradient(spine, axis=0)))
-            width = (10 + 3 * sin(pi * v)) * (1 - 0.81 * ease(v, 0.66, 1))
-            tube = radial[:, None] * cos(a)[:, None] + b[:, None] * sin(a)[:, None]
-            points = spine[:, None] + tube * (width * (1 + 0.09 * cos(3 * a + 9 * v)))[..., None]
-            tint = rng.uniform(0.48, 0.99) * ease(k, -0.32, 2.25)
-            tone = mix(hair, light, 0.065 + tint * ease(v, 0.09, 0.47) * (0.75 + 0.22 * cos(a)))
-            patch(points, tone, 'head', vec(1700 + 54 * a, 1120 + 340 * v), flip=True, ao=0.65)
-
-
 def style():
     if look:
         from headwear import sculpt
 
         sculpt()
         return
-    {'breakwater': twists, 'mira': knots, 'soren': wave, 'hana': bob, 'jules': curls}[name]()
+    {'breakwater': twists, 'mira': knots, 'hana': bob}[name]()

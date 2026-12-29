@@ -124,6 +124,35 @@ def cord(control, radii, color, bone, n=8, m=None, ref_axis=(0, 0, 1), flat=1, a
     patch(q, color, bone, ao=ao)
 
 
+def ray_caster(low, high):
+    """First hit of a ray on whatever is built so far between two heights, pushed back out by `lift`."""
+    tris = []
+    for piece in pieces:
+        p, f = piece[0], piece[1]
+        t = p[f]
+        tris.append(t[(t[..., 1].max(1) > low) & (t[..., 1].min(1) < high)])
+    t = np.concatenate(tris)
+    a, e1, e2 = t[:, 0], t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+
+    def cast(origin, direction, lift, missing=None):
+        h = np.cross(direction, e2)
+        det = (e1 * h).sum(1)
+        ok = np.abs(det) > 1e-9
+        inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+        s = origin - a
+        u = inv * (s * h).sum(1)
+        q = np.cross(s, e1)
+        v = inv * (q @ direction)
+        dist = inv * (e2 * q).sum(1)
+        ok &= (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (dist > 0)
+        if missing is not None and not ok.any():
+            return missing
+        assert ok.any(), ('missed', origin, direction)
+        return origin + direction * (dist[ok].min() - lift)
+
+    return cast
+
+
 def export():
     from embreex.mesh_construction import TriangleMesh
     from embreex.rtcore_scene import EmbreeScene

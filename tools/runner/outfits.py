@@ -22,7 +22,6 @@ from portrait import skin_tone
 from style import look, name
 
 cream = rgb('fff4e2')
-denim = rgb('2d5078')
 
 
 def sleeve_cap(side, edge, cuff, rig, color, textured):
@@ -51,7 +50,7 @@ def arm(s, tube, rig, edges):
     t = along(-pi / 2, 1.5 * pi, 33)
     forearm = None
 
-    def layer(rows, color, wrinkle=0, plaid=False, cap=False):
+    def layer(rows, color, wrinkle=0, textured=False, cap=False):
         nonlocal forearm
         h, r = np.array(rows).T
         if len(h) > 6:
@@ -60,8 +59,8 @@ def arm(s, tube, rig, edges):
         h = h[:, None]
         p = tube(h, t, r[:, None], wrinkle * ease(h, -30, 110))
         if cap:
-            sleeve_cap(s, edges[s], p[0], rig, color, plaid)
-        uv = vec(1330 + (t + pi / 2) * 676 / (2 * pi), 20 + (h + 105) * 1.4) if plaid else None
+            sleeve_cap(s, edges[s], p[0], rig, color, textured)
+        uv = vec(1330 + (t + pi / 2) * 676 / (2 * pi), 20 + (h + 105) * 1.4) if textured else None
         if color is skin_tone:
             uv = skin_uv
             # Stop before the wrist weights begin. The hand continues
@@ -101,34 +100,6 @@ def arm(s, tube, rig, edges):
             layer([(a, 94), (a + 12, 94)], col, 0.78)
         return
 
-    if name == 'soren':
-        layer(
-            [(90, 85), (120, 82), (148, 79), (226, 74), (262, 67), (273, 52)],
-            'ffffff',
-            0.9,
-            plaid=True,
-            cap=True,
-        )
-        layer([(233, 69), (237, 78), (251, 81), (266, 78), (277, 72), (277, 42)], '772736', 0.55)
-        layer([(243, 80), (252, 82)], 'd75c46', 0.55)
-    if name == 'jules':
-        layer(
-            [
-                (90, 87),
-                (128, 85),
-                (162, 87),
-                (188, 89),
-                (217, 92),
-                (220, 90),
-                (220.5, 52),
-            ],
-            cream,
-            0.4,
-            cap=True,
-        )
-        layer([(201, 92), (206, 93)], 'd3c4b6', 0.4)
-        layer([(210, 94), (215, 94)], 'e8dfce', 0.4)
-
     # Uncovered deltoid, biceps, elbow and forearm. Match the fitted wrist.
     bare = [
         (90, 70),
@@ -146,29 +117,13 @@ def arm(s, tube, rig, edges):
         (552, 35),
         (568, 30),
     ]
-    start = {'mira': 90, 'soren': 207, 'jules': 163}[name]
-    layer([(h, r) for h, r in bare if h >= start], skin_tone, cap=name == 'mira')
-    if name == 'mira':
-        layer([(453, 42), (456, 50), (485, 49), (518, 44), (522, 36)], ink)
-        layer([(470, 51), (486, 50)], trim if s == 1 else shell)
-        layer([(494, 49), (502, 48)], cream)
-        if s == -1:
-            layer([(111, 62), (115, 69), (157, 67), (161, 61)], ink)
-            layer([(142, 69), (152, 68)], trim)
-    elif name == 'jules':
-        if s == 1:
-            layer(
-                [(235, 53), (239, 58), (293, 55), (358, 61), (416, 56), (472, 49), (518, 43), (520, 31)], ink
-            )
-            layer([(246, 59), (260, 58)], shell)
-            layer([(475, 49), (481, 49)], trim)
-        else:
-            layer([(470, 41), (474, 49), (511, 45), (517, 37)], ivory)
-            layer([(482, 49), (500, 48)], trim)
-    elif s == 1:
-        layer([(478, 44), (483, 48), (508, 46), (513, 38)], '673e29')
-        oval(tube(496.0, pi / 2, 49.0), [21, 21, 20], trim, rig, 16, 8)
-        oval(tube(496.0, pi / 2, 54.0), [17, 17, 17], ink, rig, 16, 8)
+    layer(bare, skin_tone, cap=True)
+    layer([(453, 42), (456, 50), (485, 49), (518, 44), (522, 36)], ink)
+    layer([(470, 51), (486, 50)], trim if s == 1 else shell)
+    layer([(494, 49), (502, 48)], cream)
+    if s == -1:
+        layer([(111, 62), (115, 69), (157, 67), (161, 61)], ink)
+        layer([(142, 69), (152, 68)], trim)
     return forearm
 
 
@@ -202,7 +157,7 @@ def binding(path, normal):
     tangent = unit(np.roll(path, -1, axis=0) - np.roll(path, 1, axis=0))
     cross = unit(np.cross(tangent, normal))
     up = np.cross(cross, tangent)
-    w = 10 if name == 'jules' else 7
+    w = 7
     section = np.array(
         [
             (-0.6, -10),
@@ -219,8 +174,7 @@ def binding(path, normal):
     )
     x, y = section.T[:, :, None]
     q = path[:, None] + cross[:, None] * w * x + up[:, None] * y
-    stripe = cream if name == 'jules' else trim
-    colors = np.array([ink] * 4 + [stripe] * 2 + [ink] * 4)
+    colors = np.array([ink] * 4 + [trim] * 2 + [ink] * 4)
     patch(np.vstack([q, q[:1]]), colors, torso, ao=0.6)
 
 
@@ -229,9 +183,9 @@ def shirt(surface, heights):
     # torso supply a full 32-sided seam for each arm. Only singlets need
     # the torso beneath them, truncated a little below the opening.
     edges = {}
-    under = name in ('jules', 'mira')
+    under = name == 'mira'
     inset = -4 if under else 0
-    color = {'jules': cream, 'mira': skin_tone}.get(name, 'ffffff')
+    color = skin_tone if name == 'mira' else 'ffffff'
     u = along(0, 1, 17)
     meridian = along(-pi / 2, pi / 8, 11)[:, None]
     y = 1290 + 150 * (1 + sin(meridian)) / (1 + sin(pi / 8))
@@ -259,7 +213,6 @@ def shirt(surface, heights):
 
 
 def singlet(surface, heights):
-    jersey = name == 'jules'
     u = along(0, 1, 16)
     pit = 1250
     h = np.r_[heights[heights < pit], along(pit, 1360, 9), along(1365, 1420, 12), along(1424, 1440, 5)][
@@ -281,27 +234,25 @@ def singlet(surface, heights):
         for front in (True, False):
             center = 0 if front else pi
             sign = side if front else -side
-            # A V front for Jules, scoop for Mira. Keep the first row of
+            # A scooped front. Keep the first row of
             # each opening at the centre line so its binding closes exactly.
-            start = (1400 if jersey else 1370) if front else 1424
+            start = 1370 if front else 1424
             split = np.searchsorted(h[:, 0], start)
             r = np.clip((h - h[split]) / (1440 - h[split]), 0, 1)
-            inner = (0.33 if jersey else 0.4) * (
-                r * (1.5 - 0.5 * r) if front and jersey else np.sqrt(r * (2 - r))
-            )
+            inner = 0.4 * np.sqrt(r * (2 - r))
             if not front:
                 inner *= 0.86
-            outer = 0.67 if jersey else 0.68 if front else 0.54
+            outer = 0.68 if front else 0.54
             drop = np.sqrt(np.clip((h - pit) / (1440 - pit), 0, 1))
             edge = pi / 2 - (pi / 2 - outer) * (1 - (1 - drop) ** 2) + 0.025 * ease(h, 1380, 1440)
-            if front and not jersey:
+            if front:
                 # Carry the singlet farther around the side of the chest.
                 edge += 0.096 * ease(h, pit, 1305) * ease(h, 1440, 1365)
             angle = inner + (edge - inner) * u
             a = center + sign * angle
-            lift = 4.5 if jersey else 3.0
+            lift = 3.0
             panel = surface(h, a, lift * ease(h, 1130, pit))
-            summit = (1512 if jersey else 1509) - (18 if jersey else 13) * u
+            summit = 1509 - 13 * u
             crown = shoulder(
                 lambda y, t, d, center=center, sign=sign: surface(y, center + sign * t, d),
                 angle[-1],
@@ -324,75 +275,6 @@ def singlet(surface, heights):
 
         loop(arm[0], returning(arm[1]))
     loop(neck[1, True], returning(neck[1, False]), neck[-1, False], returning(neck[-1, True]))
-
-
-def bib(surface):
-    # Raised, stitched denim bib wrapping the waist, two rear crossing braces.
-    brass = rgb('efb962')
-    band(surface, 966, 1015, ink)
-    band(surface, 976, 1009, denim, 5)
-    band(surface, 1002, 1006, brass, 6)
-    u = along(-1, 1, 15)
-    v = along(0, 1, 16)[:, None]
-    q = surface(987 + 351 * v, u * (0.53 + 0.91 * (1 - v) ** 3), 5)
-    patch(q, denim, torso)
-    cord(q[-1], 4, web, torso)
-    for x in [-1, 1]:
-        # One continuous strap including both tapers and the crossover.
-        pieces = []
-        b = along(-1, 1, 9)
-        for back in (False, True):
-            k = along(0, 1, 26 if back else 10)[:, None]
-            h = 995 + 445 * k if back else 1310 + 130 * k
-            a = -0.75 + 1.39 * k if back else 0.515 + 0.125 * k
-            a = a + 0.13 * b
-            lift = 6 + 3 * (1 - b**4)
-            offset = 8 * ease(k, 0.3, 0.48) * ease(k, 0.8, 0.6) if back and x > 0 else 0
-
-            def fitted(y, t, d, back=back, x=x):
-                return surface(y, x * (pi - t if back else t), d)
-
-            crest = shoulder(fitted, a[-1], 1497 - 8 * b, lift)
-            pieces.append(np.concatenate([fitted(h, a, lift + offset), crest[1:]]))
-        assert np.allclose(pieces[0][-1], pieces[1][-1])
-        strap = np.vstack([pieces[0], pieces[1][-2::-1]])
-        patch(strap, mix(denim, web, b**6), torso, flip=x < 0)
-        for edge in [1, -2]:
-            cord(strap[:, edge], 1.5, 'f6c77f', torso, n=5, ref_axis=(1, 0, 0))
-        at = surface(1329, x * 0.51, 16)
-        oval(at, [17, 17, 12], ink, torso)
-        oval(at + [0, 0, 6], [13, 13, 11], brass, torso, uv=[1960, 2000])
-        # Folded shirt collar points.
-        p = surface(
-            1415 + 87 * v + 36 * abs(u) * (1 - v),
-            x * (0.29 + 0.05 * v + u * (0.01 + 0.31 * v)),
-            14 - 4 * v + 7 * sin(pi * v),
-        )
-        if x < 0:
-            p = p[:, ::-1]
-        patch(p, '8a2631', torso)
-        cord(p[:, 0 if x > 0 else -1], 2.3, 'e96e50', torso, n=5)
-    rings(
-        [
-            (1479, 102, 95, -17),
-            (1517, 89, 88, -17),
-            (1529, 83, 81, -17),
-            (1531, 77, 76, -17),
-            (1526, 64, 62, -17),
-        ],
-        torso,
-        '742434',
-    )
-    # A deep pencil pocket with a leather label.
-    pouch = surface(1105 + 168 * v + 22 * abs(u) * (1 - v), u * 0.39, 10 + 5 * sin(pi * v))
-    patch(pouch, '406389', torso)
-    for edge in (pouch[:, 1], pouch[:, -2], pouch[1], pouch[-2]):
-        cord(edge, 1.8, brass, torso, n=5)
-    patch(surface(np.array([[1213], [1252]]), u * 0.148, 19), 'be7542', torso)
-    for y in (1380, 1432):
-        oval(surface(y, 0, 4), [8, 8, 5], ivory, torso)
-    for i in (-1, 1):
-        patch(surface(968 + 56 * v[::3], i * 0.76 + 0.055 * u, 9), denim, torso)
 
 
 def hoodie(surface):
@@ -506,24 +388,8 @@ def hoodie(surface):
 
 
 def details(surface):
-    if name == 'soren':
-        bib(surface)
-    elif name == 'hana':
+    if name == 'hana':
         hoodie(surface)
-    elif name == 'jules':
-        rings(
-            [
-                (1480, 87, 87, -16),
-                (1506, 83, 81, -17),
-                (1518, 74, 72, -16),
-                (1521, 63, 60, -16),
-                (1518, 48, 44, -16),
-                (1504, 43, 41, -16),
-            ],
-            torso,
-            ink,
-        )
-        band(surface, 916, 930, ink)
     else:
         band(surface, 918, 1004, ink)
         band(surface, 993, 1003, trim, 4)

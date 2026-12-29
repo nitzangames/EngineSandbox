@@ -11,11 +11,11 @@
     "triangles": 88426,
     "runtimeBytes": 2865504
   },
-  "soren": {
-    "height": 1.79,
-    "vertices": 51757,
-    "triangles": 86620,
-    "runtimeBytes": 3496692
+  "arlo": {
+    "height": 1.778,
+    "vertices": 61618,
+    "triangles": 99290,
+    "runtimeBytes": 3232784
   },
   "hana": {
     "height": 1.781,
@@ -23,11 +23,11 @@
     "triangles": 89034,
     "runtimeBytes": 2850728
   },
-  "jules": {
-    "height": 1.798,
-    "vertices": 53421,
-    "triangles": 89136,
-    "runtimeBytes": 3400568
+  "tomas": {
+    "height": 1.781,
+    "vertices": 55326,
+    "triangles": 92112,
+    "runtimeBytes": 2949304
   },
   "vega": {
     "height": 1.777,
@@ -47,11 +47,11 @@
     "triangles": 75566,
     "runtimeBytes": 2657148
   },
-  "ren": {
-    "height": 1.778,
-    "vertices": 45649,
-    "triangles": 75884,
-    "runtimeBytes": 2799744
+  "sami": {
+    "height": 1.781,
+    "vertices": 56481,
+    "triangles": 95604,
+    "runtimeBytes": 3652604
   },
   "cleo": {
     "height": 1.779,
@@ -71,11 +71,11 @@
     "triangles": 76546,
     "runtimeBytes": 2782216
   },
-  "finn": {
-    "height": 1.779,
-    "vertices": 44863,
-    "triangles": 74468,
-    "runtimeBytes": 2659156
+  "odell": {
+    "height": 1.78,
+    "vertices": 54511,
+    "triangles": 90032,
+    "runtimeBytes": 3399184
   },
   "lux": {
     "height": 1.777,

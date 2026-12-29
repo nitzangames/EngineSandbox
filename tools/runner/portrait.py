@@ -63,10 +63,8 @@ jaw_width, chin_lift, nose_scale, nose_width = (
     look.profile
     if look
     else {
-        'jules': (1.02, 6, 0.94, 1.19),
         'mira': (0.91, 9, 0.85, 1.07),
         'hana': (0.84, 12, 0.75, 0.88),
-        'soren': (1.14, 0, 1.14, 1),
         'breakwater': (1.0, 3, 1.02, 1.04),
     }['breakwater' if mascot else name]
 )
@@ -109,11 +107,9 @@ def eyes(s):
         look.eyes
         if look
         else {
-            'jules': (19, 8, 6, 1.65),
             'mira': (20, 8.7, 6.7, 2.85),
             'hana': (19.5, 9.3, 7.6, 1.3),
             'breakwater': (18.8, 7.7, 6.5, 1.6),
-            'soren': (18.5, 7.4, 6.2, 0.25),
         }[name]
     )
 
@@ -178,10 +174,8 @@ def mouth():
         look.mouth
         if look
         else {
-            'jules': (34, 1.18, 4.5, 2.9),
             'mira': (33, 1.24, 5.1, -1.2),
             'hana': (27, 0.92, 6.8, 1.9),
-            'soren': (32, 0.91, -0.6, -0.7),
             'breakwater': (31, 1.0, 2.1, -1.9),
         }[name]
     )
@@ -255,24 +249,23 @@ def head():
             'trim': 1560,
             'walrus': 1555,
             'stubble': 1552,
+            'shadow': 1584,
             'handlebar': 1548,
             'strip': 1544,
+            'short': 1570,
         }[look.facial_hair]
         fade = ease(y, beard_edge + 0.008 * u * u + 7, beard_edge + 0.008 * u * u - 5) * ease(z, -55, 5)
         if look.facial_hair == 'strip':
             fade = gauss(x, 0, 11) * ease(y, 1576, 1568)
-        strength = 0.42 if look.facial_hair == 'stubble' else 0.94
+        if look.facial_hair in ('short', 'shadow'):
+            lip_line = gauss(y, 1597, 4.5) * ease(u, 33, 22) * ease(z, 40, 70)
+            fade = np.maximum(fade, 0.7 * lip_line)
+        strength = {'stubble': 0.42, 'shadow': 0.46, 'short': 0.82}.get(look.facial_hair, 0.94)
         shade = mix(
             shade,
             mix(hair, rgb(palette.glint), 0.14 + 0.08 * cos(x * 1.46 + y * 0.12)),
             np.maximum(fade, 0.27 * stubble) * strength,
         )
-    if name == 'soren':
-        edge = 1566 + 0.0078 * u**2 + 24 * ease(u, 55, 75)
-        whiskers = mix(
-            hair, rgb(palette.glint), 0.18 + 0.06 * cos(x * 1.5 + 0.25 * y) + 0.18 * ease(u, 40, 70)
-        )
-        shade = mix(shade, whiskers, ease(y, edge + 4, edge - 3) * ease(z, -55, 5))
     # Shaved sides fade down behind the ears to a clean nape.
     line = np.interp(
         abs(t),
@@ -284,9 +277,9 @@ def head():
     if original:
         shade = mix(shade, beard, 0.68 * gauss(x, 0, 9) * ease(y, 1577, 1570) * ease(z, 50, 80))
     patch(vec(x, y, z), shade, 'head', vec(635 + t * 192, 1020 + (1780 - y) * 2.75), ao=0.66)
-    if name in ('hana', 'pippa', 'kai', 'tess'):
+    if name in ('hana', 'pippa', 'kai', 'tess', 'arlo'):
         dots = np.random.default_rng(130)
-        for i in range(39):
+        for i in range(90 if name == 'arlo' else 39):
             a = dots.uniform(-57, 57)
             b = dots.uniform(1616, 1634)
             r = dots.uniform(0.55, 1.22)
@@ -305,17 +298,13 @@ def head():
                 + np.linspace(-1, 1, len(bx)) * (look.eyes[3] - 1.5) * 2
                 + (2 if s * look.mouth[3] > 1.5 else 0)
             )
-        if name == 'jules' and s > 0:
-            by += [2, 3, 5, 5, 3, 1, 0]
-        if name == 'soren':
-            by -= [1, 1, 1, 2, 2, 1, 1]
-        for start, end in [(11, 42), (45, 65)] if s == 1 and (original or name == 'jules') else [(11, 65)]:
+        for start, end in [(11, 42), (45, 65)] if s == 1 and original else [(11, 65)]:
             xx = along(start, end, 12)
             yy = CubicSpline(bx, by)(xx)
             thick = np.interp(xx, bx, [0.7, 4.5, 5, 4, 3.8, 2.6, 0.25])
             cord(
                 vec(s * xx, yy, face(xx, yy) + 0.91),
-                thick * (0.72 if female else 1.13 if name == 'soren' else 0.94),
+                thick * (0.72 if female else 0.94),
                 palette.brow,
                 'head',
                 n=8,
@@ -344,7 +333,7 @@ def head():
             m=18,
             ref_axis=(s, 0, 0),
         )
-        if name == 'soren' or (look and not female and name not in ('kai', 'dax', 'ash')):
+        if (look and not female and name not in ('kai', 'dax', 'ash')):
             continue
         if name == 'mira':
             a = along(0, 2 * pi, 28)
@@ -360,18 +349,16 @@ def head():
         if s == 1:
             oval([s * 92, 1616, -4], [3, 3, 3], gold, 'head')
     mouth()
-    if not original and name != 'soren':
+    if not original:
         return
     # Moustache and chin strip.
     for s in [-1, 1]:
-        limit = 33 if name == 'soren' else 29
-        x = s * along(0, limit, 18)
+        x = s * along(0, 29, 18)
         y = 1595 - 0.010 * x * x + 1.5 * gauss(abs(x), 9, 8)
         cord(
             vec(x, y, face(x, y) + 1.1),
-            np.interp(abs(x), [0, 7, 14, 24, limit], [2.5, 5.4, 5.2, 3.5, 0.42])
-            * (1.34 if name == 'soren' else 0.5),
-            '55302a' if original else palette.brow,
+            np.interp(abs(x), [0, 7, 14, 24, 29], [2.5, 5.4, 5.2, 3.5, 0.42]) * 0.5,
+            '55302a',
             'head',
             flat=0.78,
         )

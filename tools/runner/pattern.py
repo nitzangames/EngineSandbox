@@ -71,11 +71,6 @@ def emblem(d, x, y, r):
             h = -0.12 + 0.24 * i
             points = [(u, h + 0.115 * sin(4 * u)) for u in np.linspace(-0.94, 0.94, 55)]
             poly(points + [(u, v + 0.23) for u, v in reversed(points)], color)
-    elif name == 'soren':
-        disc(0.41, -0.44, 0.33, sun)
-        poly([(-1, 0.5), (-0.13, -0.84), (0.26, -0.2), (0.46, -0.44), (0.98, 0.5)], oat)
-        poly([(-0.8, 0.5), (-0.13, -0.56), (-0.28, -0.08), (-0.09, -0.18), (0.12, 0.5)], ink)
-        poly([(-0.78, 0.62), (0.77, 0.62), (0.63, 0.74), (-0.86, 0.74)], sun)
     elif name == 'hana':
         for a, b, radius, color in [
             (0, 0, 0.92, oat),
@@ -100,43 +95,6 @@ def emblem(d, x, y, r):
                 color,
             )
         disc(0, 0, 0.155, ink)
-    else:
-        for i in range(-4, 4):
-            for j in range(-1, 2):
-                if (i + j) % 2:
-                    poly(
-                        [
-                            (0.25 * i, 0.2 * j - 0.1),
-                            (0.25 * i + 0.25, 0.2 * j - 0.1),
-                            (0.25 * i + 0.25, 0.2 * j + 0.1),
-                            (0.25 * i, 0.2 * j + 0.1),
-                        ],
-                        ink,
-                    )
-        poly(
-            [
-                (0.02, -0.86),
-                (0.62, -0.86),
-                (0.05, -0.14),
-                (0.6, -0.14),
-                (-0.45, 1),
-                (-0.15, 0.14),
-                (-0.59, 0.14),
-            ],
-            oat,
-        )
-        poly(
-            [
-                (0.09, -0.8),
-                (0.47, -0.8),
-                (-0.1, -0.06),
-                (0.42, -0.06),
-                (-0.31, 0.76),
-                (-0.02, 0.06),
-                (-0.45, 0.06),
-            ],
-            sun,
-        )
 
 
 def windbreaker(d):
@@ -226,36 +184,9 @@ def windbreaker(d):
         d.rounded_rectangle((1554, 441 + 46 * i, 1782, 479 + 46 * i), 17, fill='#272d40')
 
 
-def plaid(d):
-    for y in range(0, 935, 10):
-        for x in range(0, 2015, 10):
-            k = int(x % 120 < 60) + int(y % 120 < 60)
-            d.rectangle((x, y, x + 9, y + 9), ['#ca4636', '#852c38', '#371d30'][k])
-    for i in range(0, 2015, 120):
-        for shift, width, color in [
-            (12, 6, '#341827'),
-            (48, 6, '#341827'),
-            (87, 2, '#eac29b'),
-            (94, 2, '#f69563'),
-        ]:
-            x = i + shift
-            d.line((x, 0, x, 935), color, width)
-            if x < 935:
-                d.line((0, x, 2015, x), color, width)
-    d.rectangle((323, 0, 348, 447), '#792435')
-    for x in [323, 348]:
-        d.line((x, 0, x, 447), '#4e172b', 3)
-    d.rectangle((0, 706, 1310, 935), shell)
-
-
 def athletic(d):
     # The horizontal coordinate wraps the torso, with fronts at 336 and backs at 976.
-    jersey = name == 'jules'
     d.rectangle((0, 0, 1310, 936), shell)
-    if jersey:
-        for y in range(0, 935, 8):
-            for x in range(4 if y % 16 else 0, 1305, 8):
-                d.ellipse((x, y, x + 2, y + 3), '#da9119')
     for x in (336, 976):
         front = x == 336
         for s in (-1, 1):
@@ -263,45 +194,14 @@ def athletic(d):
             def path(pts, s=s, x=x):
                 return [(x + s * a, b) for a, b in pts]
 
-            for w, col in [(0, ink), (12, sun if jersey else '#2dd0bb'), (22, ink)]:
+            for w, col in [(0, ink), (12, '#2dd0bb'), (22, ink)]:
                 d.polygon(path([(320, 322), (263 + w, 386), (196 + w, 781), (230 + w, 934), (320, 934)]), col)
-        if jersey:
-            # Double-outline varsity numbers, drawn on a clipped-corner grid.
-            y = 295 if front else 252
-            for i in range(2):
-                center = x + (-73 if i == 0 else 73)
-
-                def badge(hx, hy, c, r=17, cy=y + 141, cx=center):
-                    d.polygon(
-                        [
-                            (cx + sx * a, cy + sy * b)
-                            for sx, sy in [(1, 1), (-1, 1), (-1, -1), (1, -1)]
-                            for a, b in (
-                                [(hx, hy - r), (hx - r, hy)] if sx == sy else [(hx - r, hy), (hx, hy - r)]
-                            )
-                        ],
-                        c,
-                    )
-
-                for inset, c in [(0, cream), (6, ink)]:
-                    badge(65 - inset, 141 - inset, c, 24)
-                for offset in [0] if i == 0 else [-65, 65]:
-                    badge(25, 96 if not i else 35, cream, 7, y + 141 + offset)
-                    badge(19, 90 if not i else 29, shell, 6, y + 141 + offset)
-            emblem(d, x, 235 if front else 195, 38)
-            for h, c in [(825, ink), (841, cream), (848, ink)]:
-                d.rectangle((x - 320, h, x + 320, 928), c)
-            d.rectangle((x + 108, 747, x + 194, 804), ink)
-            d.rectangle((x + 115, 753, x + 187, 798), cream)
-            d.rectangle((x + 121, 761, x + 143, 790), sun)
-        else:
-            for j, color in enumerate((ink, '#13ab9c', '#31cdb8')):
-                top = [(x + u, 540 + 38 * j + 55 * sin(u / 83)) for u in range(-214, 215)]
-                d.polygon(top + [(x + 215, 850), (x - 214, 850)], color)
-            emblem(d, x, 323 if front else 375, 80 if front else 115)
-    if not jersey:
-        d.rectangle((0, 742, 1310, 935), ink)
-        d.rectangle((0, 730, 1310, 742), sun)
+        for j, color in enumerate((ink, '#13ab9c', '#31cdb8')):
+            top = [(x + u, 540 + 38 * j + 55 * sin(u / 83)) for u in range(-214, 215)]
+            d.polygon(top + [(x + 215, 850), (x - 214, 850)], color)
+        emblem(d, x, 323 if front else 375, 80 if front else 115)
+    d.rectangle((0, 742, 1310, 935), ink)
+    d.rectangle((0, 730, 1310, 742), sun)
 
 
 def pullover(d):
@@ -315,8 +215,6 @@ def pullover(d):
     for x, y, r in [(433, 350, 77), (855, 393, 76), (1142, 289, 54), (906, 461, 27)]:
         emblem(d, x, y, r)
 
-
-cream = '#fff4e2'
 
 
 def iris():
@@ -349,9 +247,7 @@ def bake():
 
         print_fabric(d)
     else:
-        {'breakwater': windbreaker, 'mira': athletic, 'soren': plaid, 'hana': pullover, 'jules': athletic}[
-            name
-        ](d)
+        {'breakwater': windbreaker, 'mira': athletic, 'hana': pullover}[name](d)
     # Thin-walled ripstop. The broad colour masses stay intact at chase distance.
     pix = np.array(im)
     rng = np.random.default_rng(23)

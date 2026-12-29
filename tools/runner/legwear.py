@@ -2,14 +2,12 @@
 
 import numpy as np
 from jacket import ink, shell, trim
-from mesh import along, cord, ease, mix, patch, rgb, vec
+from mesh import along, ease, mix, patch, rgb, vec
 from numpy import cos, pi, sin
 from portrait import skin_tone
-from scipy.interpolate import LinearNDInterpolator
 from style import look, mascot, name
 
 cream = rgb('fff4e2')
-tan = rgb('ad6533')
 
 
 def cut(h, t, base, folds, color):
@@ -20,17 +18,6 @@ def cut(h, t, base, folds, color):
         from wardrobe import trouser_cut
 
         return trouser_cut(h, t, base, folds, color)
-    if name == 'soren':
-        return base + folds + 5 * ease(h, 215, 295), color
-    if name == 'jules':
-        # Calf muscle, patella, and a loose mesh short from the knee up.
-        r = np.interp(
-            h, [159, 230, 316, 370, 424, 466, 497, 514, 546, 680], [44, 49, 66, 71, 61, 59, 67, 72, 86, 85]
-        )
-        r += folds * 0.45 * ease(h, 510, 565)
-        color = mix(skin_tone, ink, ease(h, 510, 553))
-        color = mix(cream, color, ease(h, 281, 308))
-        return r, color
     # Flatlock leggings are close fitted below the hip.
     r = np.interp(h, [159, 208, 269, 363, 429, 475, 510, 579, 680], [43, 42, 49, 62, 59, 63, 64, 72, 86])
     r += folds * 0.18
@@ -67,28 +54,9 @@ def layers(side, calf, rig, trousers):
     if look:
         from wardrobe import leg_details
 
-        leg_details(side, band, rig)
+        leg_details(side, band, rig, trousers)
         return
-    if name == 'soren':
-        # Leather ankle boots, laced above the foot, turned-up denim.
-        band([(89, 43), (118, 49), (158, 55), (215, 61), (222, 57)], tan)
-        band([(171, 62), (192, 69), (222, 75), (241, 76), (248, 63)], '557899')
-        band([(181, 68), (187, 69)], 'c19c73')
-        band([(136, 56), (156, 57)], '572f28')
-        # Reinforced patch pockets, with a contrasting row of topstitching.
-        u = along(-1, 1, 13)
-        v = along(0, 1, 10)[:, None]
-        y = 748 + 123 * v + 23 * abs(u) * (1 - v) + 9 * u
-        # Fit the stitches to the rear surface before the seat is widened.
-        rear = trousers[(trousers[:, 2] < -45) & (trousers[:, 1] > 670)]
-        depth = LinearNDInterpolator(rear[:, :2], rear[:, 2])
-        x = side * (89 + 54 * u)
-        q = vec(x, y, depth(x, y) - 5 - 3 * sin(pi * v))
-        patch(q, '35577f', rig, flip=side > 0)
-        for edge in (q[1], q[-2], q[:, 1], q[:, -2]):
-            cord(edge, 1.8, 'd79d59', rig, n=5)
-
-    elif name == 'hana':
+    if name == 'hana':
         band([(86, 39), (116, 49), (189, 57)], '583578')
         band(
             [
@@ -113,17 +81,3 @@ def layers(side, calf, rig, trousers):
         band([(632, 75), (636, 92), (660, 94), (714, 89), (750, 74)], ink, rig, 34)
         band([(640, 94), (654, 96)], '42d4ba', rig, 34)
         band([(655, 96), (661, 96)], trim, rig, 34)
-    elif name == 'jules':
-        band([(94, 43), (138, 50), (200, 53), (270, 62), (291, 68), (309, 69), (313, 50)], cream)
-        band([(87, 43), (108, 52), (143, 57), (163, 58), (166, 49)], ink)
-        band([(246, 62), (258, 64)], ink)
-        band([(268, 65), (281, 68)], shell)
-        band([(501, 63), (501, 97), (517, 101), (584, 97), (675, 90), (731, 70)], ink, rig)
-        band([(511, 102), (526, 102)], shell, rig)
-        band([(532, 102), (541, 102)], cream, rig)
-        # Long side inset on each leg.
-        h = np.array([545, 566, 592, 628, 675, 704, 732, 760, 798])[:, None]
-        r = np.array([105, 103, 101, 99, 95, 93, 96, 100, 105])[:, None]
-        a = along(-0.14, 0.14, 5)
-        q = vec(side * (92 + r * cos(a)), h, 4 + r * sin(a))
-        patch(q, shell, rig, flip=side > 0)

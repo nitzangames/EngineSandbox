@@ -80,9 +80,7 @@ def top():
         # Tailor each silhouette separately, blending to the fitted neckline.
         fold_scale, cut = {
             'mira': (0.15, (0, 0, 0, 0, 0)),
-            'soren': (0.7, (5, 3, 4, 0, 0)),
             'hana': (0.43, (0, 3, 7, 14, 4)),
-            'jules': (0.7, (14, 8, 6, 5, 2)),
         }[name]
     h = np.unique(np.r_[np.array(pattern)[:, 0], along(978, 1470, 39)])[:, None]
 
@@ -124,7 +122,7 @@ def top():
     if look:
         finish(surface)
         return edges
-    if name in ('jules', 'mira'):
+    if name == 'mira':
         singlet(surface, h)
     if not original:
         details(surface)

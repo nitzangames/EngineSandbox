@@ -172,7 +172,7 @@ async function start() {
   sun.shadow.bias = -0.00012;
   scene.add(sun, sun.target);
   const opponents=team?squadRoles.length:entry==='rival'?1:0;
-  const outfits=featured && opponents ? ['dax','vega','ren','cleo'].filter(id=>id!==picker.runner.id).slice(0,opponents) : null;
+  const outfits=featured && opponents ? ['dax','vega','sami','cleo'].filter(id=>id!==picker.runner.id).slice(0,opponents) : null;
   const cast=await loadWalkerCast(1+opponents+(populated?pedestrianCount:0)+Number(racing), { runner: picker.runner, mannequinNPCs: !racing, outfits });
   const actor=cast[0],rivals=cast.slice(1,1+opponents);
   const ghost=racing ? cast[1] : undefined;

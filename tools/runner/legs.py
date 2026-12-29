@@ -165,7 +165,7 @@ def sneaker(s):
 
     # Contact geometry is shared, but each upper has its own cut and materials.
     if mascot or look:
-        boots = (mascot or look).legs in ('work', 'field', 'riding', 'guard', 'moto')
+        boots = (mascot or look).legs in ('work', 'field', 'riding', 'guard', 'moto', 'apiary', 'stargazer')
         sole, quarter, cap, lace, counter = (
             (ink, web, ink, trim, web) if boots else (ivory, shell, trim, ivory, ink)
         )
@@ -173,9 +173,7 @@ def sneaker(s):
         sole, quarter, cap, lace, counter = {
             'breakwater': (ivory, web, shell, ivory, ink),
             'mira': (legwear.cream, shell, rgb('38d8be'), trim, shell),
-            'soren': (rgb('503229'), legwear.tan, rgb('703717'), rgb('ecc187'), rgb('653322')),
             'hana': (legwear.cream, rgb('e67492'), legwear.cream, rgb('ffbed5'), rgb('724292')),
-            'jules': (legwear.cream, ink, trim, legwear.cream, ink),
         }[runner]
     # Counter, collar, tongue and toe sweep.
     for k in [-1, 1]:
@@ -205,19 +203,22 @@ def sneaker(s):
     def ankle(p):
         return mix(weights(bone), calf, ease(p[:, 1], 50, 134))
 
+    # Tucked inside close gaiters and socks, so none of it shows through them.
+    slim = 0.86 if look and look.legs in ('apiary', 'courier') else 1
     rings(
         [
-            (50, 34, 46, -10, s * 99),
-            (92, 38, 43, -10, s * 99),
-            (128, 38, 45, -9, s * 99),
-            (185, 39, 44, -7, s * 100),
+            (50, 34 * slim, 46 * slim, -10, s * 99),
+            (92, 38 * slim, 43 * slim, -10, s * 99),
+            (128, 38 * slim, 45 * slim, -9, s * 99),
+            (185, 39 * slim, 44 * slim, -7, s * 100),
         ],
         ankle,
-        ivory,
+        # Close gaiters and white socks show this inner sock through, so match it.
+        {'apiary': ink, 'courier': rgb('e9f4f6')}.get(look.legs if look else '', ivory),
         24,
     )
     for h in [113, 124]:
-        rings([(h, 39, 46, -10, 99 * s), (h + 5, 39, 46, -10, 99 * s)], ankle, ink, 24)
+        rings([(h, 39 * slim, 46 * slim, -10, 99 * s), (h + 5, 39 * slim, 46 * slim, -10, 99 * s)], ankle, ink, 24)
     rings(
         [
             (67, 44, 67, -16, s * 98),
@@ -250,7 +251,7 @@ def sneaker(s):
             lace,
             foot,
         )
-    if runner in ('soren', 'hana') or (look and boots):
+    if runner == 'hana' or (look and boots):
         return
     for k in [-1, 1]:
         # Inlaid golden chevrons on the quarter.

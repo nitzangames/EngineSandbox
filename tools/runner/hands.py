@@ -9,8 +9,12 @@ from style import mascot, name
 def hand(s, forearm):
     first = len(pieces)
     suffix = '_L' if s > 0 else '_R'
-    glove = mascot or name in ('vega', 'bram', 'lux', 'zuri', 'ash', 'tess')
+    glove = mascot or name in ('vega', 'bram', 'lux', 'zuri', 'ash', 'tess', 'odell')
     shade, uv = (web, None) if glove else (skin_tone, skin_uv)
+    # Sami's knit half gloves cover the palm and the first finger joint.
+    knit = name == 'sami'
+    if knit:
+        shade, uv = web, None
     wrist = centres['hand' + suffix]
     palm = weights('hand' + suffix)
     lower = weights('forearm' + suffix)
@@ -131,7 +135,15 @@ def hand(s, forearm):
         # A tonal nail on the dorsal side, flush with the fingertip.
         nail = ease(face, .63, .9)*ease(h, v+2, v+7)*(1-ease(h, end+2, end+6))
         tone = shade if glove else mix(rgb(shade), [251,186,161], .35*nail)
-        patch(points, tone, w, uv, flip=s>0)
+        skin_map = uv
+        if knit:
+            bare = h > u*(.62 if thumb else .72)
+            nails = mix(skin_tone, [251,186,161], .35*nail)
+            tone = np.where(bare[...,None], nails, rgb(web))
+            tone = np.broadcast_to(tone, points.shape)
+            skin_map = np.where(bare[...,None], skin_uv, [2000, 2000])
+            skin_map = np.broadcast_to(skin_map, (*points.shape[:2], 2))
+        patch(points, tone, w, skin_map, flip=s>0)
     soften_saddle(first, wrist, radial, axis)
 
 

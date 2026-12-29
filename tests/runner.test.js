@@ -52,7 +52,7 @@ test('the roster has distinct silhouettes and shared hand and shoe reach', async
     }
     builds[id] = { hands, shoes, shoulders, waist, hips, depth: thigh.max.z - thigh.min.z, taper: chest - ribs };
   }
-  const { breakwater: base, mira, soren, hana, jules } = builds;
+  const { breakwater: base, mira, hana, arlo, tomas, odell, sami } = builds;
   const silhouettes = new Set();
   for (const [id, build] of Object.entries(builds)) {
     assert.ok(base.hands.equals(build.hands) && base.shoes.equals(build.shoes), id);
@@ -62,17 +62,20 @@ test('the roster has distinct silhouettes and shared hand and shoe reach', async
     silhouettes.add(key);
   }
   assert.ok(mira.hips > base.hips * 1.05 && mira.depth > base.depth * 1.08);
-  assert.ok(soren.shoulders > base.shoulders * 1.05 && soren.waist > base.waist * 1.1);
+  assert.ok(arlo.shoulders > base.shoulders * 1.05 && arlo.waist > base.waist * 1.1);
+  assert.ok(odell.waist > base.waist * 1.08 && odell.depth > base.depth * 1.04);
+  assert.ok(sami.shoulders < base.shoulders && sami.waist < base.waist * .95);
   assert.ok(hana.shoulders < base.shoulders * .9 && hana.depth < base.depth * .9);
   assert.ok(mira.shoulders > hana.shoulders && mira.hips > hana.hips);
   for (const cut of [mira, hana]) assert.ok(cut.waist < cut.hips * .72);
   assert.ok(hana.taper > .045 && mira.taper > hana.taper + .01,
     'The singlet should curve back to the ribs more closely than the hoodie');
-  assert.ok(jules.shoulders / jules.waist > 1.1 * base.shoulders / base.waist);
+  assert.ok(tomas.shoulders / tomas.waist > 1.1 * base.shoulders / base.waist);
+  assert.ok(tomas.depth > base.depth * 1.05);
 });
 
 test('both singlet straps share a continuous skinned seam from front to back', async () => {
-  for (const id of ['jules', 'mira']) {
+  for (const id of ['mira']) {
     const { scene } = await loadWalkerRig({ path: runnerManifest(id).files.runtimeModel, withMesh: true });
     scene.updateMatrixWorld(true);
     const mesh = scene.getObjectByName('studio-runner');

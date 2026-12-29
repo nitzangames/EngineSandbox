@@ -37,7 +37,7 @@ Copy `src/crowd/detail.js`, `src/crowd/view.js`, the required GLBs in `public/ch
 import { crowdFrame } from './src/crowd/detail.js';
 import { loadCrowd } from './src/crowd/view.js';
 
-const ids = ['breakwater', 'mira', 'soren', 'hana'];
+const ids = ['breakwater', 'mira', 'arlo', 'hana'];
 const frame = crowdFrame(ids.length);
 const crowd = await loadCrowd(ids, '/characters/');
 scene.add(crowd.mesh);
