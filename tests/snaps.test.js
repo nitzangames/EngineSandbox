@@ -86,7 +86,10 @@ still([
   ['a wall climb hands its knees to the pull up', 'high-wall', 262, 292, .16, 24, /thigh|calf/],
   ['a wall climb hands its elbows to the pull up', 'high-wall', 262, 292, .15, 38, /arm/],
   ['a hold climb hands its feet to the pull up', 'climb-top', 510, 535, .16, 24, /thigh|calf/],
-  ['a tower climb hands its feet to the pull up', 'tower-climb', 604, 625, .18, 34, /thigh|calf/]
+  ['a tower climb hands its feet to the pull up', 'tower-climb', 604, 625, .18, 34, /thigh|calf/],
+  ['a rope swing lands without the legs tucking up again', 'rope', 160, 176, .16, 24, /thigh|calf/],
+  ['a hoist jump lands without the legs tucking up again', 'hoist', 270, 286, .16, 24, /thigh|calf/],
+  ['a wheel jump lands without the legs tucking up again', 'wheel', 322, 339, .16, 24, /thigh|calf/]
 ]);
 
 test('the forearms keep their roll as a wall pull up ends', () => {

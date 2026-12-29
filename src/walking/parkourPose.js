@@ -139,7 +139,6 @@ export function createParkourPose(
       target.addScaledVector(across, sign * .16 * open)
         .addScaledVector(forward, (lead ? -.3 : .24) * open);
       target.y += (lead ? .16 : .34) * open;
-      target.addScaledVector(forward, 0 * (1 - ease(t, .16, .34)));
       rollArm(i, w, target, weight, .1 - .065 * ease(t,.22,.34));
     }
     // Rotate around the tucked mass. Floor fitting follows the changing
@@ -438,11 +437,14 @@ export function createParkourPose(
   // then open the arms to absorb the drop or gather for the next grip.
   function leaveBar(w, weight) {
     const spread = 1 - ease(w.gripLock, .05, .49);
-    const land = ease(-w.verticalVelocity,1.1,3) * (1 - ease(w.y,.10,1.45));
+    // On the contact frame the velocity is already spent while the drawn
+    // height is not quite down. The fall it arrived with keeps the legs out.
+    const vertical = w.impact ? -w.fall : w.verticalVelocity;
+    const land = ease(-vertical,1.1,3) * (1 - ease(w.y,.10,1.45));
     const tuck = (1 - land) * weight;
     const turn = (1 - spread) * w.swingAngle * weight;
     // The chest follows the flight path: open while rising, over while falling.
-    const path = THREE.MathUtils.clamp(-w.verticalVelocity / 9, -.26, .26) * weight;
+    const path = THREE.MathUtils.clamp(-vertical / 9, -.26, .26) * weight;
     tip(pelvis,across,-.38*turn);
     tip(spine,across,.20*turn+.14*weight+path);
     tip(neck,across,.18*turn+.08*weight-path*.6);
