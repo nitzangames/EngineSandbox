@@ -9,7 +9,7 @@ import { VAULT_END } from '../src/walking/walkerData.js';
 import { CLIMB_ONTO, CLIMB_OVER, WALL_PULL } from '../src/walking/vault.js';
 import { tallPlatform } from '../src/walking/ground.js';
 import { contactSamples } from '../src/walking/shoes.js';
-import { HANG } from '../src/walking/traversal.js';
+import { HANG, UP } from '../src/walking/traversal.js';
 import { LEDGE_JUMP, LEDGE_LOAD } from '../src/walking/ledgeJump.js';
 import { playRoute } from './routes.js';
 
@@ -216,5 +216,45 @@ test('the right wrist leaves a wall pull without folding over the lip', () => {
       w.vaultTime > VAULT_END * .40 && w.vaultTime < VAULT_END * .48);
     const worst = Math.max(...frames.map(f => f.wrists[1]));
     assert.ok(worst < most, `${route}: wrist ${worst.toFixed(1)} deg`);
+  }
+});
+
+test('a gap catch presses both palms on the deck', () => {
+  for (const rig of actors) {
+    let top = 0;
+    const frames = replay(rig, 'gap-catch', w => w.vaultGapCatch > .5 && w.vaultTime > VAULT_END * .19 &&
+      w.vaultTime < VAULT_END * .33 && (top = w.vaultTop) > 0);
+    for (const i of [0, 1]) {
+      const over = Math.max(...frames.map(f => f.hands[i].y)) - top;
+      assert.ok(over < .16, `${rig.name}: wrist ${over.toFixed(3)} m over the deck`);
+    }
+  }
+});
+
+test('a wall pull drives the knees up at the face, not out like a frog', () => {
+  for (const rig of actors) {
+    let nx = 0, nz = 0;
+    const frames = replay(rig, 'wall-pull', w => w.action === UP && w.wallRise > 0 && w.actionTime > .36 &&
+      w.actionTime < .46 && ((nx = w.nx, nz = w.nz), true),
+    ({ bones }) => ({ thighs: bones.thigh.map(at), calves: bones.calf.map(at) }));
+    for (const i of [0, 1]) {
+      const open = Math.max(...frames.map(f => {
+        const leg = f.ankles[i].clone().sub(f.thighs[i]).normalize();
+        const pole = f.calves[i].clone().sub(f.thighs[i]);
+        pole.addScaledVector(leg, -pole.dot(leg)).setY(0);
+        return Math.acos((pole.x * nx + pole.z * nz) / pole.length()) * 180 / Math.PI;
+      }));
+      // degrees between where the knee points and into the face
+      assert.ok(open < 62, `${rig.name}: knee ${open.toFixed(1)} deg off the face`);
+    }
+  }
+});
+
+test('the legs reach for the floor coming off the far side', () => {
+  for (const rig of actors) {
+    const frames = replay(rig, 'climb-over', w => w.movingClimb && w.vaultOnto === CLIMB_OVER &&
+      w.vaultTime > VAULT_END * .58 && w.vaultTime < VAULT_END * .70);
+    const short = Math.min(...frames.map(f => f.hips.y - f.ankles[0].y));
+    assert.ok(short > .55, `${rig.name}: ankle only ${short.toFixed(3)} m under the hips`);
   }
 });

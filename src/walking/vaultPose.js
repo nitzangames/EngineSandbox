@@ -769,7 +769,8 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const plant = wallFoot(w, i, edgeX, edgeZ, u, step);
       // Swing the toe around the face before rolling the sole into it.
       foot.target.addScaledVector(forward, -.17 * step * (1 - step));
-      placeFoot(i, w.yaw + side * (.32 + .76 * plant), step);
+      // Knees drive up at the face, open only enough to clear it.
+      placeFoot(i, w.yaw + side * (.24 + .63 * plant), step);
       worldQ.setFromAxisAngle(axis.set(0,1,0), w.yaw).multiply(neutralShoes[i]);
       foot.ankle.quaternion.slerp(foot.ankle.parent.getWorldQuaternion(parentQ).invert().multiply(worldQ), step);
       soleOnWall(i, plant);
@@ -1077,6 +1078,19 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       tip(spine, across, .14 * dip);
       tip(neck, across, -.1 * dip);
     }
+    // Off a gap the face takes the speed and the chest folds over the lip, so
+    // the palms reach the deck they press on. Only a catch with the hips near
+    // the lip does: a lower one drops into a hang.
+    const slam = w.vaultGapCatch > .5 && !wall ? ease(t, .05, .24) * (1 - ease(t, .29, .47))
+      * THREE.MathUtils.smoothstep(w.groundY + w.y - w.vaultTop, -1.0, -.75) : 0;
+    if (slam) {
+      tip(pelvis, across, .34 * slam);
+      tip(spine, across, .46 * slam);
+      tip(neck, across, -.62 * slam);
+      model.position.y -= .05 * slam;
+    }
+    // Coming off the far side he looks down at where he will land.
+    if (w.movingClimb && !onto) tip(neck, across, .25 * ease(t, .56, .68) * (1 - ease(t, .80, .92)));
     // Keep the shoulders in reach until the lead shoe can accept the load.
     // Off a wall pull the press is shallower and longer, so the head and
     // chest do not whip down and stop.
@@ -1197,7 +1211,8 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
         const clearance = lead ? 0.13 * (1 - ease(t, 0.435, 0.50)) + 0.14 * ease(t, 0.665, 0.765) + plantedShoeOffset : 0.17;
         const height = THREE.MathUtils.lerp(w.vaultStartY + w.vaultEntryHeight, w.vaultTop + clearance, lift);
         const landing = w.vaultEndY + w.y + (lead ? 0.10 * (1 - ease(t, 0.89, 0.975)) : 0);
-        shoeY = THREE.MathUtils.lerp(height, landing, ease(t, lead ? 0.77 : 0.70, lead ? 0.875 : 0.835));
+        // The legs reach for the far floor early, the trailing one first.
+        shoeY = THREE.MathUtils.lerp(height, landing, ease(t, lead ? 0.71 : 0.64, lead ? 0.875 : 0.835));
         if (crossing) {
           // Carry the knee drive into the pull instead of extending both
           // legs back toward the floor at the instant of hand contact.
@@ -1337,7 +1352,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const fitted = THREE.MathUtils.clamp(foot.target.y, hips.y - maxDrop, hips.y - minDrop);
       foot.target.y = THREE.MathUtils.lerp(foot.target.y, fitted, free * (1 - kicked)) + tucked;
       const kneeTurn = (lead ? 0.44 : -0.32) * ease(t, 0.12, 0.27) * (1 - ease(t, 0.41, 0.57));
-      const knee = THREE.MathUtils.lerp(THREE.MathUtils.lerp(kneeTurn, lead ? .6 : -.2, dangle), lead ? .32 : -1.08, brace);
+      const knee = THREE.MathUtils.lerp(THREE.MathUtils.lerp(kneeTurn, lead ? .6 : -.2, dangle), lead ? .2 : -.87, brace);
       // Turn the knees and elbows on from where the climb left them.
       const settle = ease(t, .10, .24);
       const facing = THREE.MathUtils.lerp(knee * (1 - .75 * stretch), lead ? .2 : -.2, strike);
