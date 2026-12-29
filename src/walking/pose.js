@@ -4,10 +4,11 @@ import { passageHands } from './passageHands.js';
 import { createPassagePose } from './passagePose.js';
 import { PASSAGE } from './passages.js';
 import { CLIMB } from './explorer.js';
-import { balancingAfterJump, SWING, UP, REACH, HANG, LEDGE_JUMP, PRECISION, SHOULDER, HARD, ROLL } from './traversal.js';
+import { balancingAfterJump, SWING, UP, REACH, HANG, LEDGE_JUMP, PRECISION, SHOULDER, HARD, DEEP, ROLL } from './traversal.js';
 import { createFallPose } from './combatPose.js';
 import { SETTLED } from './reaction.js';
 import { createParkourPose, impactWeight, landingStride } from './parkourPose.js';
+import { createLandingPose } from './landingPose.js';
 import { faceAt, flatGround, groundAt, isBeam } from './ground.js';
 import * as THREE from 'three';
 import { JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_TAKES, LANDING_LOOKAHEAD, REBOUND_CONTACT, REBOUND_LOAD, RECEIVING_STEP, FROM_LANDING, jumpClipTime } from './jump.js';
@@ -490,6 +491,10 @@ function createGroundedPose(model, mixer,
   const takeoffOffsets = legs.map(() => new THREE.Vector3());
   const airSoles = [studioSoleSampler(model, 'L'), studioSoleSampler(model, 'R')];
   let takeoffLift = 0;
+  const landing = createLandingPose({ legs, pelvis, spine, chest, neck, head, arms: upperArms,
+    tip: tipAround, place: placeFoot, soles: airSoles });
+  // How fast the body was coming down when it was last in the air.
+  let touchFall = 0;
   const slideForward = new THREE.Vector3(), slideAnkle = new THREE.Vector3();
   const vertical = new THREE.Vector3(0,1,0);
   const slideRotation = new THREE.Quaternion();
@@ -1375,7 +1380,7 @@ function createGroundedPose(model, mixer,
         * (1 - THREE.MathUtils.smoothstep(t, .092, .205));
     }
     idle.time = idleTime % idle.getClip().duration;
-    let phase = state.phase % 1;
+    let phase = (state.phase + landing.clock(state, dt)) % 1;
     const bound = state.vaultStyle === SPRINT_HURDLE && state.vaultOnto === STEP_VAULT && state.y > 0;
     const progress = state.vaultTime / VAULT_END;
     let lead = 0;
@@ -1423,7 +1428,8 @@ function createGroundedPose(model, mixer,
       THREE.MathUtils.smootherstep(state.jumpTime, 0, .15);
     const exit = runningJump ? THREE.MathUtils.smoothstep(state.jumpTime, JUMP_LAND, JUMP_LAND + .16) :
       THREE.MathUtils.smootherstep(state.jumpTime, JUMP_LAND + (sprintLeap ? .025 : .14), JUMP_END);
-    const takeWeight = jumping ? (1 - crouchBlend(beamStep)) * (1-settle) * loadWeight * (1 - exit) : 0;
+    const takeWeight = jumping && !landing.striding(state) ?
+      (1 - crouchBlend(beamStep)) * (1-settle) * loadWeight * (1 - exit) : 0;
     // The legs hand over to the stride ahead of contact. The arms keep the take
     // until they are down, or both hands arrive side by side.
     const handover = .82 * prepare * state.leap;
@@ -2350,7 +2356,11 @@ function createGroundedPose(model, mixer,
     if (ascending && lastAction !== UP) vault.beginAscent();
     // A contact can switch from a animated leap to a constrained wall,
     // grip or landing between rendered frames. Carry the last seen pose.
-    const flying = state.y > 0 && state.vaultTime === VAULT_END;
+    // The contact tick can be drawn a hair off the ground with the gait already
+    // stopped. It is a landing, or the body stands up for that frame. The combat
+    // shoulder roll blends so fast that it waits for the tick to land.
+    const flying = state.y > 0 && state.vaultTime === VAULT_END &&
+      !(state.impact && state.impact !== SHOULDER && state.y < .02);
     // A grip and its pull-up already share one set of locked contacts.
     // Crossfading twice drags the wrists off the lip as the pelvis rises.
     // Passage poses already release by distance into the live stride.
@@ -2365,7 +2375,12 @@ function createGroundedPose(model, mixer,
     beamFooted = settled;
     if (onBeam) { beamAt = poseTime; beamSupport = -1; beamGive = THREE.MathUtils.clamp(airFall / 2.6, .4, 1); }
     if (flying) airFall = Math.max(0, -state.verticalVelocity);
-    if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action || onBeam ||
+    // The contact tick can read no speed at all. Keep the fall it arrived with.
+    if (flying && Math.abs(state.verticalVelocity) > .1) touchFall = Math.max(0, -state.verticalVelocity);
+    const landed = wasFlying && !flying && !state.action && state.vaultTime === VAULT_END && !state.narrow &&
+      !state.slide && Number.isFinite(lastFeet) && landing.touch(state, poseTime, touchFall, model,
+        i => contactStartOf(i ? 'right' : 'left', state.jog, state.run, 0));
+    if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action || onBeam || landed ||
         (wasFlying && !flying && state.impact > 0))) {
       for (let i=0;i<joints.length;i++) outgoingPose[i].copy(joints[i].quaternion);
       outgoingHip.copy(pelvis.position);
@@ -2377,6 +2392,8 @@ function createGroundedPose(model, mixer,
       // Release the outgoing leap before the shoulder takes weight.
       if (state.impact === SHOULDER && state.combatMoves) transitionDuration = .06;
       if (landingStride(state)) transitionDuration = Math.min(transitionDuration, .24 / state.speed);
+      // The free leg has a whole swing to catch up on. Give it time.
+      if (landed && landing.striding(state)) transitionDuration = .14;
       if (onBeam) transitionDuration = .2;
       transition = 1;
     }
@@ -2484,14 +2501,17 @@ function createGroundedPose(model, mixer,
     if (transition > 0) {
       // On a hard drop the legs are already moving down at touchdown.
       // Preserve that speed into the fold and seat the incoming soles.
-      const bracing = state.impact === HARD;
+      const bracing = state.impact === HARD || state.impact === DEEP;
       transition = bracing ? Math.max(0, 1 - state.impactTime/transitionDuration)
         : Math.max(0,transition - dt/transitionDuration);
       const blend = bracing ? transition ** 3 : crouchBlend(transition);
       model.position.z += transitionZ*blend;
       model.position.y += (oldGround+transitionY-model.position.y)*blend;
       pelvis.position.lerp(outgoingHip,blend);
-      for (let i=0;i<joints.length;i++) joints[i].quaternion.slerp(outgoingPose[i],blend);
+      // The legs give at once. The chest and head keep their line a little longer.
+      for (let i=0;i<joints.length;i++) joints[i].quaternion.slerp(outgoingPose[i],
+        bracing && (joints[i] === spine || joints[i] === chest || joints[i] === neck || joints[i] === head)
+          ? transition : blend);
       if (bracing) {
         if (airSoles[0] && airSoles[1]) {
           model.position.y += state.groundY + state.y + .004 - Math.min(airSoles[0](), airSoles[1]());
@@ -2530,6 +2550,7 @@ function createGroundedPose(model, mixer,
       tipAround(neck,vertical,-.56*hit.turn);
     }
     chainBlend(state, dt, cut);
+    landing.apply(state, poseTime, dt);
     beamReceive(state);
     if (equipment) carry.solve(state,equipment,hit?.fall);
     if(hit?.fall && fallPose){
@@ -2665,6 +2686,8 @@ function createGroundedPose(model, mixer,
     blockPlanted = false;
     blockContact = -Infinity;
     heldJump = 0;
+    touchFall = 0;
+    landing.reset();
     traversalPose.reset();
     shownPose = false; chainAge = CHAIN_STRIDE; lastJumpTime = JUMP_END; braced = false;
     lastBrace = 0; unbracing = chainLoose = false;

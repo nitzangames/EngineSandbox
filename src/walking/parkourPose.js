@@ -23,6 +23,23 @@ export function landingStride(w) {
   return w.impact === SOFT || w.impact === STUMBLE ? ease(w.speed, .12, 1.35) : 0;
 }
 
+// A heavy landing is taken in layers. The hips give from the contact tick,
+// sink a little further while he breathes and drive up first. The chest
+// (layer 1) folds and rises a beat behind them, and the head (layer 2) after
+// the chest. A hard one is at full depth sooner: both palms take the floor.
+const HEAVY = {
+  [HARD]: { give: .18, lag: .03, base: 1, sink: .02, from: .25, rise: .55 },
+  [DEEP]: { give: .22, lag: .055, base: .9, sink: .1, from: .12, rise: .46 }
+};
+function heavyWeight(w, layer = 0) {
+  const { give, lag, base, sink, from, rise } = HEAVY[w.impact];
+  const x = THREE.MathUtils.clamp((w.impactTime - lag * layer) / give, 0, 1);
+  const start = layer ? 0 : .2;
+  const down = start + (1 - start) * (1 - (1 - x) ** 2);
+  const deeper = base + sink * THREE.MathUtils.smoothstep(w.impactTime, from, .55);
+  return down * deeper * (1 - ease(w.impactTime / w.impactDuration, rise + .05 * layer, .9 + .05 * layer));
+}
+
 export function impactWeight(w) {
   if (!w.impact) return 0;
   const t = w.impactTime / w.impactDuration;
@@ -45,12 +62,12 @@ export function impactWeight(w) {
     // of the roll and open the hips as the leading heel comes back down.
     return THREE.MathUtils.smoothstep(t, -.12, .32) * (1 - THREE.MathUtils.smoothstep(t, .66, 1));
   }
-  if (w.impact === HARD) {
-    // The incoming pose already eases out of flight. Start absorbing
-    // immediately instead of easing into the same contact a second time.
-    const load = Math.sqrt(1 - Math.max(0, 1 - t / .16) ** 2);
-    return load * (1 - THREE.MathUtils.smoothstep(t,.57,1));
-  }
+  // The contact flag can arrive one render fraction before the feet, and the
+  // body is still in its flight pose then.
+  if (w.y > 0 && (w.impact === HARD || w.impact === DEEP || w.impact === STUMBLE)) return 0;
+  if (w.impact === HARD || w.impact === DEEP) return heavyWeight(w);
+  // A trip is already on its way down as the shoes arrive.
+  if (w.impact === STUMBLE) return THREE.MathUtils.smoothstep(t, -.1, .18) * (1 - ease(t, .72, 1));
   return ease(t, 0, .24) * (1 - ease(t, .72, 1));
 }
 
@@ -170,28 +187,38 @@ export function createParkourPose(
     // Fold through the hips so the hands can carry the load.
     // Keep both shoes on the ground and let the chest settle between the arms.
     const phase = w.impactTime / w.impactDuration;
-    const brace = kind === HARD ? weight : kind === DEEP ? ease(weight, .18, 1) : 0;
-    const compress = brace * (1 - ease(phase,.145,.48));
+    const heavy = kind === HARD || kind === DEEP;
+    const trunk = heavy ? heavyWeight(w, 1) : weight, crown = heavy ? heavyWeight(w, 2) : weight;
+    const brace = heavy ? weight : 0, fold = heavy ? trunk : 0, nod = heavy ? crown : 0;
     // Let the chin follow the ribs down, then look ahead while the
     // elbows are still taking weight. Release the palms after this lift.
     const look = brace * (.19 * ease(phase,.23,.58) - .115 * ease(phase,.07,.19) * (1 - ease(phase,.19,.38)));
-    const depth = kind === SOFT ? .119 : kind === STUMBLE ? .32 : kind === PRECISION ? .28 : .48;
-    const dip = depth * weight + .045 * brace + .018 * compress;
+    const depth = kind === SOFT ? .119 : kind === STUMBLE ? .26 : kind === PRECISION ? .28 : .48;
+    // After a hard one the hips ease up first, ahead of the chest's rise.
+    const squash = kind === HARD ? .06 * brace * (1 - ease(phase, .34, .58)) : 0;
+    const dip = depth * weight + .045 * brace + squash;
+    const chestDip = depth * trunk + .045 * fold, headDip = depth * crown + .045 * nod;
+    // Held at the bottom, he breathes before he drives up.
+    const held = heavy ? THREE.MathUtils.smoothstep(w.impactTime, .3, .46)
+      * (1 - THREE.MathUtils.smoothstep(phase, HEAVY[kind].rise, HEAVY[kind].rise + .16)) : 0;
+    const breath = held * Math.sin(2 * Math.PI * 1.5 * (w.impactTime - .3));
+    pelvis.position.y += .012 * breath;
+    tip(chest, across, -.045 * breath);
     pelvis.position.y -= dip;
     pelvis.position.z -= dip * 0.19;
     // A block stop sits the hips back to keep the weight over both shoes.
     if (kind === PRECISION) pelvis.position.z -= .06 * weight;
     const twist = kind === STUMBLE ? -0.26 : 0.08;
     tip(pelvis, forward, twist * weight * 0.56);
-    tip(pelvis, across, dip * .84 + .39 * brace);
-    tip(spine, across, dip * 1.05 + .15 * brace);
-    tip(chest, across, dip * 0.41);
-    tip(neck, across, dip * -.68 - .25 * brace - .58 * look);
-    tip(head, across, dip * -0.44 - .42 * look);
+    tip(pelvis, across, chestDip * .84 + .39 * fold);
+    tip(spine, across, chestDip * 1.05 + .15 * fold);
+    tip(chest, across, chestDip * 0.41);
+    tip(neck, across, headDip * -.68 - .25 * nod - .58 * look);
+    tip(head, across, headDip * -0.44 - .42 * look);
     // The head is the last mass to arrive: it whips down after the hips
     // have stopped, then the eyes come back up.
     const whip = Math.sin(Math.PI * THREE.MathUtils.clamp((phase - .04) / .3, 0, 1)) ** 2
-      * (kind === HARD ? weight : kind === DEEP ? brace : kind === PRECISION ? 0 : .5 * weight)
+      * (heavy ? crown : kind === PRECISION ? 0 : .5 * weight)
       * (1 - landingStride(w));
     tip(neck, across, .24 * whip);
     tip(head, across, .2 * whip);
@@ -201,18 +228,21 @@ export function createParkourPose(
     if (kind === HARD) pelvis.position.z += .05 * Math.sin(Math.PI * ease(phase, .6, .99));
     for (let i = 0; i < 2; i++) {
       const f = legs[i], side = i ? -1 : 1;
-      f.target.addScaledVector(forward, (i ? .14 : -.19) * stagger);
+      // The shoes are already apart where they came down. The rear heel
+      // stays up under its sinking knee.
       if (!i) f.target.y += .09 * stagger;
       place(f, weight, w.yaw + side * 0.22 * weight);
       f.ankle.quaternion.copy(f.ankle.parent.getWorldQuaternion(parent).invert().multiply(soles[i]));
       if (!i && stagger) tip(f.ankle, across, .5 * stagger);
-      if (kind === SOFT || kind === PRECISION || kind === STUMBLE) {
+      // A trip's arms are thrown by the landing layer.
+      if (kind === STUMBLE) continue;
+      if (kind === SOFT || kind === PRECISION) {
         // A standing drop lets the arms swing down and behind a beat late,
         // one a little further than the other.
         const swing = kind === SOFT ? (i ? .34 : .46) * (1 - landingStride(w))
           * ease(phase, .06 + .03 * i, .3) * (1 - ease(phase, .5, .92)) : 0;
-        tip(shoulders[i], forward, side * (kind === STUMBLE ? .79 : kind === SOFT ? .2 : .34) * weight);
-        tip(shoulders[i], across, weight * (kind === STUMBLE ? -0.85 + side * 0.44 : -0.18) + swing);
+        tip(shoulders[i], forward, side * (kind === SOFT ? .2 : .34) * weight);
+        tip(shoulders[i], across, weight * -0.18 + swing);
       } else {
         const plant = i === 0 || kind === HARD;
         // For the one-handed catch, sweep the other arm outside the
@@ -223,21 +253,23 @@ export function createParkourPose(
         const pad = palms[i].thickness - (articulated ? .004 : 0);
         // Keep a little bend in the leading elbow through the push up.
         const reachZ = i ? .48 : articulated ? .495 : .525;
-        target.set(w.x, w.groundY + (plant ? pad : .50), w.z)
-          .addScaledVector(across, side * (plant ? .315 : .54))
-          .addScaledVector(forward, plant ? reachZ : .025);
+        // The free arm trails back and low, and settles after the hips stop.
+        const settle = THREE.MathUtils.smoothstep(phase, .14, .46);
+        target.set(w.x, w.groundY + (plant ? pad : .34 - .06 * settle), w.z)
+          .addScaledVector(across, side * (plant ? .315 : .43))
+          .addScaledVector(forward, plant ? reachZ : -.1);
         // The hands find the floor a beat after the shoes, the left first.
         // Start them where the falling arms left off, out ahead.
-        let arrive = weight, down = 1;
-        if (kind === HARD) {
-          down = ease(phase, i ? .025 : 0, i ? .21 : .165);
+        let arrive = plant ? weight : trunk, down = 1;
+        if (plant) {
+          down = kind === HARD ? ease(phase, i ? .025 : 0, i ? .21 : .165) : ease(phase, 0, .3);
           arrive = 1 - THREE.MathUtils.smoothstep(phase, .57, 1);
           shoulders[i].getWorldPosition(anchor);
           anchor.addScaledVector(across, side * .31).addScaledVector(forward, .25);
           anchor.y -= .1 * i;
           target.lerp(anchor, 1 - down);
         }
-        reach(i, w.yaw, target, arrive, plant ? -.1 - .6 * (1 - down) : -.7, plant && down === 1 ? w : undefined);
+        reach(i, w.yaw, target, arrive, plant ? -.1 - .6 * (1 - down) : -.45, plant && down === 1 ? w : undefined);
         if (plant && down < 1) orientPalm(w, i, down);
       }
     }
@@ -350,9 +382,9 @@ export function createParkourPose(
     shoulders[i].getWorldPosition(target);
     // Stay inside arm's length so the circle shows and the elbow stays soft.
     // One arm circles ahead and higher, the other out to the side and low.
-    target.addScaledVector(across, side * ((i ? .37 : .27) + .09 * speed - (i ? .12 : .04) * brace + .5 * radius * Math.sin(turn)))
-      .addScaledVector(forward, (i ? -.1 : .06) + radius * Math.cos(turn) + (i ? .18 : .14) * brace);
-    target.y += (i ? -.24 : -.04) + .14 * speed * (i ? .5 : 1) - (i ? 0 : .2) * brace + (i ? 1.25 : .9) * radius * Math.sin(turn);
+    target.addScaledVector(across, side * ((i ? .37 : .27) + .09 * speed - (i ? .19 : .1) * brace + .5 * radius * Math.sin(turn)))
+      .addScaledVector(forward, (i ? -.1 : .06) + radius * Math.cos(turn) + (i ? .34 : .28) * brace);
+    target.y += (i ? -.24 : -.04) + .14 * speed * (i ? .5 : 1) - (i ? .2 : .34) * brace + (i ? 1.25 : .9) * radius * Math.sin(turn);
   }
 
   // Seconds until the shoes meet the ground under the body.
@@ -377,6 +409,10 @@ export function createParkourPose(
     tip(neck,forward,-.08*Math.sin(7.2*t)*weight*loose);
     tip(head,across,.17*weight*(1-prepare));
     tip(spine,across,.1*weight*prepare);
+    // The hips stay high until the shoes arrive, so the knees can give.
+    // A runner set to roll keeps them bent and comes in tucked.
+    const open = 1 - (w.rollPrep || 0);
+    pelvis.position.y += .022*weight*prepare*open;
     for (let i=0;i<2;i++) {
       const side = i ? -1 : 1, foot = legs[i];
       airCircle(i, t, speed, brace, side);
@@ -389,9 +425,10 @@ export function createParkourPose(
       // The second leg makes a shorter stroke and trails the first, then
       // the feet settle one ahead of the other to meet the floor.
       const fold = Math.sin(4.4*t + (i ? 3.7 : 0)) * (i ? .65 : 1) * loose * (1-prepare);
-      target.set(w.x,model.position.y+.25+.14*gather+.12*fold-(i ? .1 : .15)*prepare,w.z)
-        .addScaledVector(across,side*.155)
-        .addScaledVector(forward,-.06-.22*fold+(i ? .02 : .18)*prepare+(i ? -.26 : .2)*stride*(1-prepare));
+      const down = (i ? .1 : .15) + (i ? .03 : -.025) * open, fore = (i ? .02 : .18) + (i ? .08 : -.24) * open;
+      target.set(w.x,model.position.y+.25+.14*gather+.12*fold-down*prepare,w.z)
+        .addScaledVector(across,side*(.155+.035*prepare*open))
+        .addScaledVector(forward,-.06-.22*fold+fore*prepare+(i ? -.26 : .2)*stride*(1-prepare));
       foot.ankle.getWorldPosition(foot.target).lerp(target,weight);
       foot.ankle.getWorldQuaternion(soles[i]);
       place(foot,weight,w.yaw);
@@ -816,7 +853,8 @@ export function createParkourPose(
   // Turn into the crossing. Lift the receiving knee and let the push-off leg
   // trail, mirrored when leaving the opposite wall. The chest leads the hips.
   function kickPose(w) {
-    const age = Math.max(0, .8 - w.wallKick), fade = ease(w.verticalVelocity, -2.8, -.62);
+    // On the contact tick the velocity reads zero; the fall it came with still counts.
+    const age = Math.max(0, .8 - w.wallKick), fade = ease(w.impact ? -w.fall : w.verticalVelocity, -2.8, -.62);
     const lift = ease(age, 0, .22) * fade, lead = ease(age + .06, 0, .22) * fade;
     // The arms follow the hips off the wall.
     const reach = ease(age, .06, .30) * fade;
