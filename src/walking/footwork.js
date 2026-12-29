@@ -11,15 +11,21 @@ export function beginCut(w, x, z, angle, sprint, jog, dt) {
   const sin=Math.sin(w.yaw), cos=Math.cos(w.yaw);
   const side=w.vx*cos-w.vz*sin;
   if (sprint ? Math.abs(angle)<1.8 : Math.abs(side)<.72*speed) return;
-  const foot=sprint ? -Math.sign(angle) : Math.sign(side);
+  aimCut(w,w,w.yaw,sprint ? -Math.sign(angle) : Math.sign(side),sprint,jog);
+  w.cutTime=dt;
+}
+
+// Where the braking shoe lands: ahead of the body along its travel, partly
+// turned into the corner. `yaw` is the heading the runner brakes from.
+export function aimCut(cut, w, yaw, foot, sprint, jog) {
+  const speed=w.speed, sin=Math.sin(yaw), cos=Math.cos(yaw);
   const travel=sprint ? speed*speed/(2*(24.6+speed*.79))+.19 : speed*speed/(jog ? 35.2 : 21.2);
   const width=foot*(sprint ? .135 : .265);
-  w.cutX=w.x+w.vx*travel/speed+width*cos;
-  w.cutZ=w.z+w.vz*travel/speed-width*sin;
-  w.cutYaw=w.yaw+(sprint ? -foot*.79 : foot*.16);
-  w.cutFoot=foot;
-  w.cutSprint=Number(sprint);
-  w.cutTime=dt;
+  cut.cutX=w.x+w.vx*travel/speed+width*cos;
+  cut.cutZ=w.z+w.vz*travel/speed-width*sin;
+  cut.cutYaw=yaw+(sprint ? -foot*.79 : foot*.16);
+  cut.cutFoot=foot;
+  cut.cutSprint=Number(sprint);
 }
 
 function clamp(x, limit = 1) {

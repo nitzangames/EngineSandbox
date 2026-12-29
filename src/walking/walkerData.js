@@ -13,7 +13,7 @@ export const JUMP_END = JUMP_LAND + 0.32;
 // renderer samples these offsets just like the moving stride clock.
 const footworkState = {
   load: 0, drive: 0, lateral: 0, curveLean: 0,
-  guard: 0, cutFoot: 0, cutTime: 0, cutYaw: 0, cutX: 0, cutZ: 0, cutSprint: 0,
+  guard: 0, cutFoot: 0, cutTime: 0, cutYaw: 0, cutX: 0, cutZ: 0, cutSprint: 0, turnAsk: 0,
   pivotFoot: 0, pivotClock: 0, pivotStart: 0, pivotEnd: 0,
   leftYaw: 0, rightYaw: 0, leftLift: 0, rightLift: 0
 };

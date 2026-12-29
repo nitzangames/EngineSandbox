@@ -23,6 +23,7 @@ import { createCarryLayer } from './carryPose.js';
 import { CLIMB_PLANT, createVaultPose } from './vaultPose.js';
 import { CLIMB_ONTO, CLIMB_OVER, climbPhase, HAND_VAULT, LAZY_VAULT, SPRINT_HURDLE, STEP_VAULT, WALL_PULL, VAULT_END, VAULT_TOE_OFF, VAULT_TOUCHDOWN } from './vault.js';
 import { crouchBlend } from './course.js';
+import { aimCut } from './footwork.js';
 import { studioSoleSampler } from './shoes.js';
 import { jogClearance, runClearance, mixGaits, landingPhase, JOG_CONTACT, RUN_CONTACT, WALK_CONTACT, STEP_CONTACT, SLIDE_GLIDE, STRIDE, CAPTURE_SPEED, RUN_STRIDE, runStride } from './controller.js';
 
@@ -60,6 +61,12 @@ export function footRig(model, names) {
 // Combined width of the two posed cuffs and shoes, plus turning clearance.
 const MIN_ANKLE_SPACING = 0.165;
 const MAX_PLANTED_TURN = THREE.MathUtils.degToRad(20);
+// How long an unarmed about-turn holds its braking shoe.
+const TURN_PLANT = .52;
+// When its other shoe lands the new way, and when the gait has both again.
+const TURN_STEP = .3, TURN_END = .6;
+// Ankle to the ball of the foot, which a turning shoe pivots on.
+const BALL = .13;
 // How long a shoe takes to cross over when its contact is moved under it.
 const SLIP_TIME = .16;
 // How far a flat shoe reaches behind and ahead of its ankle.
@@ -683,28 +690,73 @@ function createGroundedPose(model, mixer,
     lowStepTime = 0;
   }
 
-  function plantCut(state) {
-    const i=state.cutFoot>0 ? 0 : 1, support=legs[i], free=legs[1-i];
-    const time=state.cutTime, sprint=state.cutSprint;
-    const press=THREE.MathUtils.smootherstep(time,0,sprint ? .155 : .102)*
-      (1-THREE.MathUtils.smootherstep(time,sprint ? .235 : .19,sprint ? .36 : .30));
+  // An unarmed about-turn has no plant in the sim, so the pose keeps its own:
+  // the outside shoe brakes ahead, the body turns over it, then it lets go.
+  const turnCut = { cutFoot: 0, cutSprint: 1, cutTime: 0, cutYaw: 0, cutX: 0, cutZ: 0, stepX: 0, stepZ: 0 };
+  // Which way the braking knee points, away from the body's own heading.
+  const cutKnee = new Float64Array(2);
+  let turnBegan = false;
+  function turnPlant(w, dt, free) {
+    turnBegan = false;
+    if (turnCut.cutFoot) {
+      turnCut.cutTime += dt;
+      if (turnCut.cutTime >= TURN_END || w.cutFoot) turnCut.cutFoot = 0;
+    } else if (free && !w.cutFoot && w.speed > 2.5 && Math.abs(w.turnAsk) > 1.8 &&
+        // A real reversal: the stick asks for a heading against the travel.
+        w.vx * Math.sin(w.yaw + w.turnAsk) + w.vz * Math.cos(w.yaw + w.turnAsk) < -.68 * w.speed) {
+      aimCut(turnCut, w, Math.atan2(w.vx, w.vz), -Math.sign(w.turnAsk), true);
+      turnCut.cutTime = dt;
+      turnBegan = true;
+    }
+  }
+
+  function plantCut(state, cut) {
+    const i=cut.cutFoot>0 ? 0 : 1, support=legs[i], free=legs[1-i];
+    const time=cut.cutTime, sprint=cut.cutSprint, about=cut===turnCut;
+    const press=about ? THREE.MathUtils.smootherstep(time,0,.1)*
+        (1-THREE.MathUtils.smootherstep(time,.34,TURN_PLANT))*cutGate :
+      THREE.MathUtils.smootherstep(time,0,sprint ? .155 : .102)*
+        (1-THREE.MathUtils.smootherstep(time,sprint ? .235 : .19,sprint ? .36 : .30));
     const sin=Math.sin(state.yaw),cos=Math.cos(state.yaw);
     // Turn the shoe partway into the corner before loading it. Hold its
     // heading through the push so the heel does not swivel with the root.
-    slideRotation.setFromAxisAngle(axis.set(0,1,0),state.cutYaw).multiply(flatShoes[i]);
+    // Unarmed, it turns a little further on its ball as the body passes over.
+    const heading=cut.cutYaw-(about ? cut.cutFoot*1.65*THREE.MathUtils.smoothstep(time,.1,.34) : 0);
+    slideRotation.setFromAxisAngle(axis.set(0,1,0),heading).multiply(flatShoes[i]);
     support.ankle.getWorldQuaternion(sole).slerp(slideRotation,press);
     support.ankle.quaternion.copy(support.ankle.parent.getWorldQuaternion(parent).invert().multiply(sole));
     support.toe.quaternion.slerp(support.restToe,press);
     const height=support.ankle.getWorldPosition(ankle).y-(airSoles[i]?.() ?? 0);
-    to.set(state.cutX,height,state.cutZ);
+    to.set(cut.cutX,height,cut.cutZ);
+    if (about) {
+      // The ball stays where it landed; the heel swings round it.
+      to.x+=(Math.sin(cut.cutYaw)-Math.sin(heading))*BALL;
+      to.z+=(Math.cos(cut.cutYaw)-Math.cos(heading))*BALL;
+    }
+    // It leaves the floor to go: an about-turn's shoe is never dragged off.
+    const leave=about ? THREE.MathUtils.smoothstep(Math.hypot(support.target.x-to.x,support.target.z-to.z),.02,.12)*
+      Math.sin(Math.PI*THREE.MathUtils.smoothstep(time,.34,TURN_END)) : 0;
     support.target.lerp(to,press);
+    support.target.y+=.09*leave;
+    cutKnee[i]=about ? Math.atan2(Math.sin(heading-state.yaw),Math.cos(heading-state.yaw))*press : 0;
     // Let the knee on the inside pass clear of the supporting leg.
-    const across=-state.cutFoot*(sprint ? .21 : .245);
-    const forward=sprint ? -.17+.39*THREE.MathUtils.smoothstep(time,.14,.32) : .04;
-    const lift=(sprint ? .094 : .057)*Math.sin(Math.PI*Math.min(1,time/(sprint ? .37 : .28)));
+    const across=-cut.cutFoot*(sprint ? .21 : .245);
+    const forward=about ? -.17+.45*THREE.MathUtils.smoothstep(time,.08,TURN_STEP) :
+      sprint ? -.17+.39*THREE.MathUtils.smoothstep(time,.14,.32) : .04;
+    const lift=(sprint ? .094 : .057)*Math.sin(Math.PI*Math.min(1,time/(about ? TURN_STEP : sprint ? .37 : .28)));
     const soleY=free.ankle.getWorldPosition(ankle).y-(airSoles[1-i]?.() ?? 0);
     to.set(state.x+cos*across+sin*forward,soleY+lift,state.z-sin*across+cos*forward);
-    free.target.lerp(to,press*.86);
+    if (!about) free.target.lerp(to,press*.86);
+    else {
+      // It swings through and lands as the first step the new way, holds
+      // that mark while the body passes over, then rejoins the run.
+      if (time < TURN_STEP) { cut.stepX=to.x; cut.stepZ=to.z; }
+      else { to.x=cut.stepX; to.z=cut.stepZ; }
+      const off=THREE.MathUtils.smoothstep(time,.44,TURN_END);
+      const held=THREE.MathUtils.smootherstep(time,0,.1)*(1-off)*cutGate;
+      free.target.lerp(to,held);
+      free.target.y+=.07*Math.sin(Math.PI*off);
+    }
 
     return press;
   }
@@ -739,17 +791,17 @@ function createGroundedPose(model, mixer,
     // travel changing sign under a hard push. A stop never crosses over.
     const idle = !w.cutFoot && cutAge < 0 && free;
     const sideways = w.vx * Math.cos(w.yaw) - w.vz * Math.sin(w.yaw);
-    const about = idle && w.speed > 2.5 && w.drive < -.4 && Math.abs(w.lateral) > .35;
+    const about = turnBegan && free && !w.cutFoot;
     const shuffle = idle && sideways * cutPast < 0 && Math.abs(w.lateral) > .5 &&
       Math.abs(w.drive) < .3 && Math.abs(w.yaw - cutYaw) < dt;
     cutYaw = w.yaw;
     if (sideways) cutPast = sideways;
     if (about || shuffle || (w.cutFoot && (cutAge < 0 || w.cutTime < cutAge))) {
       cutAge = w.cutFoot ? w.cutTime : 0;
-      cutSide = w.cutFoot || (shuffle ? -Math.sign(sideways) : w.lateral < 0 ? 1 : -1);
+      cutSide = w.cutFoot || (shuffle ? -Math.sign(sideways) : turnCut.cutFoot);
       cutRun = w.cutFoot ? w.cutSprint : Number(about);
-      // The armed plant already sits its hips down.
-      cutSink = about ? .09 : shuffle ? .045 : 0;
+      // A plant already sits its hips down; the about-turn goes deeper still.
+      cutSink = about ? .03 : shuffle ? .045 : 0;
       // A sidestep is caught as it sets off again, so its old travel is behind.
       const speed = Math.hypot(w.vx, w.vz) * (shuffle ? -1 : 1);
       travelX = speed ? w.vx / speed : Math.sin(w.yaw);
@@ -767,11 +819,13 @@ function createGroundedPose(model, mixer,
     strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
     // The arms are heavier: they open and close a beat behind the trunk.
     const spread = smooth(cutAge, 0, .2) * (1 - smooth(cutAge, cutRun ? .24 : .2, cutRun ? .56 : .46)) * size * (1 - held);
+    // Out of a sprint cut the arms trade places with the push.
+    const pump = cutRun ? smooth(cutAge, .17, .34) : 0;
     for (let i = 0; i < 2 && spread; i++) {
       const side = i ? -1 : 1, high = side !== cutSide;
       upperArms[i].quaternion.slerp(restArms[i], .7 * spread);
-      tipAround(upperArms[i], rightAxis, (high ? .3 : -.65) * spread);
-      tipAround(upperArms[i], strideAxis, side * (high ? .88 : .45) * spread);
+      tipAround(upperArms[i], rightAxis, THREE.MathUtils.lerp(high ? .3 : -.65, high ? -.55 : .45, pump) * spread);
+      tipAround(upperArms[i], strideAxis, side * (high ? cutRun ? .55 : .88 : cutRun ? .3 : .45) * spread);
       flexElbow(i, (high ? .55 : .7) * spread);
     }
     // Head first, then ribs, while the hips are still coming round.
@@ -1448,7 +1502,10 @@ function createGroundedPose(model, mixer,
       pivotFoot(left, state, state.leftYaw, state.leftLift, 1);
       pivotFoot(right, state, state.rightYaw, state.rightLift, -1);
     } else separateFeet(left, right, state.yaw,.091*state.guard);
-    const plant=state.cutFoot && !jumping && vaultT===1 && !slide ? plantCut(state) : 0;
+    turnPlant(state, dt, !jumping && vaultT === 1 && !slide && !state.crouch && !state.action && !state.impact && !state.y);
+    const planting = state.cutFoot ? state : turnCut;
+    cutKnee[0] = cutKnee[1] = 0;
+    const plant=planting.cutFoot && !jumping && vaultT===1 && !slide ? plantCut(state, planting) : 0;
     // Toes turn out with the stance, only ever under a lifted shoe.
     for (let i = 0; i < 2; i++) {
       const turn = stances[i][STANCE_YAW] * (1 - Math.min(1, state.guard));
@@ -1491,7 +1548,7 @@ function createGroundedPose(model, mixer,
     // A crouch already sits under the load, and its hips stay level.
     const compress = .063 * state.load * (1 - .8 * crouch * lowLegs) + .032 * Math.abs(shift) +
       .052*state.guard*(1 - rise) + .069*plant + .026*receiving;
-    pelvis.position.x += .033 * state.lateral + .038 * shift + .036*plant*state.cutFoot;
+    pelvis.position.x += .033 * state.lateral + .038 * shift + .036*plant*planting.cutFoot;
     pelvis.position.y -= compress;
     pelvis.position.z += .047 * state.drive;
     // A smaller transfer at low ready settles into a steady firing stance.
@@ -1543,10 +1600,10 @@ function createGroundedPose(model, mixer,
     pelvis.position.y -= pelvisDrop;
     const guideKnee = Math.max(crouch, .36 * state.load, .52*state.guard,plant, turning ? .55 : 0, cover?.brace ?? 0, groundedCarry?.dash ?? 0);
     const splay = .11 * crouch * lowLegs;
-    const leftKnee = state.yaw + open + spread + splay + state.leftYaw * .6;
+    const leftKnee = state.yaw + open + spread + splay + state.leftYaw * .6 + cutKnee[0];
     // The shoe catching a slide exit steps like any other: knee forward.
     const tucked = slide * (1 - slideGrab);
-    const rightKnee = state.yaw + open - spread - splay + state.rightYaw * .6 - .6 * tucked;
+    const rightKnee = state.yaw + open - spread - splay + state.rightYaw * .6 - .6 * tucked + cutKnee[1];
     placeFoot(left, guideKnee, leftKnee, slide);
     placeFoot(right, Math.max(guideKnee, slideGrab), rightKnee, tucked);
     crouchGround(crouch, guideKnee, leftKnee, rightKnee, slide, state.weight);
@@ -2393,6 +2450,7 @@ function createGroundedPose(model, mixer,
     lowBody = lowLegs = lowDown = lowPitch = lowWalk = lowStride = 0;
     slideIn = slideOut = slideLift = slideGrab = 0; sliding = catching = false;
     cutAge = -1; cutChest = 0; cutGate = 1; cutYaw = cutPast = 0;
+    turnCut.cutFoot = turnCut.cutTime = 0;
     lowStepping = -1;
     lowStepTime = 0;
     lowStanding = true;

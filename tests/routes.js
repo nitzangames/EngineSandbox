@@ -14,6 +14,7 @@ import { LEDGE_JUMP } from '../src/walking/ledgeJump.js';
 import { wallSteering } from '../src/walking/wallTurn.js';
 import { CLIMB } from '../src/walking/explorer.js';
 import { adventureDrill } from '../src/walking/academy.js';
+import { passageCourse } from '../src/walking/passages.js';
 
 // name: [drill, { tick: keys }, last tick]
 export const routes = {
@@ -42,6 +43,18 @@ export const routes = {
   'vault-angle': ['vault-angle', { 0: '+Shift +w', 48: 'Space', 109: '-w -Shift' }, 112],
   // Other catches that share the climb's shoe correction.
   'climb-over': ['climb', { 0: '+w', 59: 'Space', 210: '-w' }, 132],
+  // Ground transitions. 'pan:n' is a camera drag of n pixels a tick, 'c' the crouch key.
+  walk: ['footwork', { 0: '+Alt +w', 96: '-w -Alt' }, 130],
+  jog: ['footwork', { 0: '+w', 88: '-w' }, 116],
+  sprint: ['footwork', { 0: '+Shift +w', 91: '-w -Shift' }, 130],
+  cut: ['footwork', { 0: '+Shift +w', 59: '-w +s', 99: '-s -Shift' }, 135],
+  strafe: ['footwork', { 0: '+q +d', 50: '-d +a', 88: '-a +s', 132: '-s -q' }, 143],
+  starts: ['footwork', { 8: '+w', 34: '-w', 72: '+Shift +w', 130: '-w -Shift', 184: '+Shift +w', 226: '-w +d', 262: '-d -Shift' }, 272],
+  stops: ['footwork', { 0: '+Shift +w', 60: '-w -Shift' }, 140],
+  turns: ['footwork', { 4: '+q +look', 10: 'pan:13', 24: 'pan:0', 60: 'pan:-13', 88: 'pan:0', 120: '-look -q +Shift +w', 160: '+look pan:3', 210: 'pan:-3', 260: 'pan:0 -look -w -Shift' }, 280],
+  carve: ['passages&stage=slide', { 0: '+Alt +w', 99: '+d', 129: '-w +s', 214: '-s +w', 337: '-w -d -Alt' }, 346],
+  crouch: ['footwork', { 0: 'c', 33: '+w', 88: '-w', 104: 'c' }, 134],
+  'crouch-strafe': ['footwork', { 0: 'c', 30: '+q +d', 80: '-d +a', 130: '-a +s', 180: '-s -q', 200: 'c' }, 212],
   'tall-platform': ['tall-platform', { 0: '+Shift +w', 58: 'Space', 105: '-w -Shift' }, 108],
   'gap-catch': ['platforms', { 0: '+Shift +w', 57: 'Space', 136: 'Space', 220: '-w -Shift' }, 218]
 };
@@ -58,17 +71,20 @@ export function playRoute(name, seen, nudge = 0) {
   const entry = params.get('start');
   const ruins = entry === 'ruins' ? cliffsideRuins(params.get('stage'), params.get('finish')) : undefined;
   const climbing = entry === 'climbing' ? climbingWall({ layout: params.get('wall') }) : undefined;
-  const profile = climbing || ruins ? 'explorer' : adventureDrill(entry) ? 'adventure' : 'shooter';
-  const surfaces = ruins ? ruins.path.surfaces : climbing ? climbing.surfaces : [...studioGround, ...practiceSurfaces];
-  const parts = ruins ? ruins.parts : climbing ? climbing.parts : [...courseParts, ...practiceParts];
+  const passages = entry === 'passages' ? passageCourse() : ruins?.path;
+  const profile = climbing || passages ? 'explorer' : adventureDrill(entry) ? 'adventure' : 'shooter';
+  const surfaces = passages ? passages.surfaces : climbing ? climbing.surfaces : [...studioGround, ...practiceSurfaces];
+  const parts = ruins ? ruins.parts : passages ? passages.parts : climbing ? climbing.parts : [...courseParts, ...practiceParts];
   const shoes = [...surfaces, ...parts.filter(supportsFeet).map(barTop)];
   if (!ruins && !climbing) shoes.climbs = surfaces.climbs = climbFaces(parts);
-  if (ruins) shoes.passages = surfaces.passages;
+  if (passages) shoes.passages = surfaces.passages;
   if (surfaces.explorer) shoes.explorer = surfaces.explorer;
 
   let steering = entry === 'vault-angle' ? -Math.PI / 4 : 0;
   const w = createWalker(steering + Math.PI, { profile, autoHurdle: !!ruins });
-  const drill = climbing ? climbingStart : drills[entry];
+  Object.assign(w, { cameraSprint: 1, forwardMantle: 1 });
+  if (entry === 'passages') w.z = passages.stages.find(x => x.id === params.get('stage')).front + 3.1;
+  const drill = climbing ? climbingStart : passages && !ruins ? undefined : drills[entry];
   if (drill) Object.assign(w, { x: drill.x, z: drill.z, groundY: drill.y });
   if (ruins) {
     const start = ruins.checkpoints[ruins.first];
@@ -91,13 +107,15 @@ export function playRoute(name, seen, nudge = 0) {
   const crouch = createCrouchControl();
   const previous = { ...w }, display = { ...w };
   const keys = new Set();
-  let tap = false;
+  let tap = false, crouchTap = false, pan = 0;
   for (let tick = -SETTLE; tick <= last; tick++) {
     for (const key of events[tick]?.split(' ') ?? []) {
       if (key[0] === '-') { keys.delete(key.slice(1)); continue; }
       const down = key[0] === '+' ? key.slice(1) : key;
       if (key[0] === '+') keys.add(down);
       if (down === 'Space') tap = true;
+      if (down === 'c') crouchTap = true;
+      if (down.startsWith('pan:')) pan = Number(down.slice(4));
       if (PISTOL_KEYS.test(down)) input.slot = Number(down);
     }
     const held = k => Number(keys.has(k));
@@ -107,11 +125,12 @@ export function playRoute(name, seen, nudge = 0) {
     const strafe = keys.has('q');
     const armed = !!kit?.selected && !kit.holstered;
     const mode = armed ? (strafe ? 'aim' : pace !== 'run' ? 'combat' : 'sprint') : strafe ? 'strafe' : 'adventure';
+    steering -= pan * .008;
     const angle = w.action === CLIMB ? w.yaw - Math.PI : steering;
     const x = side * Math.cos(angle) - forward * Math.sin(angle);
     const z = -side * Math.sin(angle) - forward * Math.cos(angle);
     Object.assign(previous, w);
-    const low = crouch.update(w, false, pace === 'run', tap, -forward, side);
+    const low = crouch.update(w, crouchTap, pace === 'run', tap, -forward, side);
     stepWalker(w, x, z, STEP, pace, tap, angle + Math.PI, low, parts, surfaces, false, false, keys.has('Space'), mode);
     if (ruins) stepRuins(ruins, w, STEP);
     // The camera follows a wall round its corner, and the keys follow the camera.
@@ -123,7 +142,7 @@ export function playRoute(name, seen, nudge = 0) {
       input.yaw = angle;
       stepEquipment(kit, w, input, STEP, parts, surfaces);
     }
-    tap = false;
+    tap = crouchTap = false;
     // The app shows a blend of the last two steps, which also carries its rules for the joins.
     interpolateWalker(previous, w, .999, display);
     if (seen(tick, display, shoes, kit?.carry) === false) break;

@@ -108,6 +108,7 @@ export function interpolateWalker(previous, current, alpha, display) {
   display.cutYaw=current.cutYaw;
   display.cutX=current.cutX;
   display.cutZ=current.cutZ;
+  display.turnAsk=current.turnAsk;
   if (current.vaultTime < previous.vaultTime && current.action !== LOWER && previous.vaultTime === VAULT_END) {
     for (const key of vaultFields) display[key] = current[key];
     display.vaultTime = current.wallRise || previous.climbFace >= 0 || previous.action === CLIMB ? current.vaultTime : current.vaultTime * alpha;
@@ -945,6 +946,9 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   else turnRate = flying ? 3.5 : 7 - 2.5 * w.run;
   const aim = facingYaw !== undefined && amount && !flying ? angle * (1 - Math.exp(-16 * dt)) : angle;
   const turn = Math.sign(aim) * Math.min(Math.abs(aim), turnRate * dt);
+  // How much further the stick asks the body to turn. Only the pose reads
+  // it, to plant an unarmed about-turn. Nothing in the simulation does.
+  w.turnAsk = grounded && adventure && !armed && amount > .35 ? angle - turn : 0;
   const alignment = Math.max(0, Math.cos(angle));
   const balancing = !flying && ((w.narrow && w.jumpTime === JUMP_END) || balancingAfterJump(w));
   const selected = typeof pace === 'boolean' ? (pace ? 'jog' : 'walk') : pace;
