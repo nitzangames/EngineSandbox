@@ -2554,6 +2554,7 @@ function createGroundedPose(model, mixer,
     cutAge = -1; cutChest = 0; cutGate = 1; cutYaw = cutPast = 0;
     turnCut.cutFoot = turnCut.cutTime = 0;
     pushArm = 0;
+    toeHeld.fill(0);
     stepper = -1;
     toesSeen = false;
     stepWeight = 0;
