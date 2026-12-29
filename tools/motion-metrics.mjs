@@ -1,6 +1,8 @@
-// Joint metrics for the captures written by `DENSE=1 node tools/animation-review.mjs`.
+// Joint metrics for the captures written by `DENSE=1` or `JOINTS=1 node tools/animation-review.mjs`.
 //   node tools/motion-metrics.mjs <captureDir>              writes metrics.md/json there
 //   node tools/motion-metrics.mjs <captureDirA> <captureDirB>   before/after deltas, written in B
+//   node tools/motion-metrics.mjs --changed <before> <after>    prints only what moved and what
+//                                  got worse, writes nothing, exits 1 if a root path differs
 // Every number is a measurement to look at on the sheets, not a verdict.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
@@ -102,6 +104,9 @@ function label(s) {
 
 function measure(d, axes, rest) {
   const n = d.n, T = d.ticks, result = {};
+  // Every tick's value, for --changed. Not written out with the results.
+  const raw = { change: [], slid: {}, depth: {}, flex: {}, wrist: {} };
+  Object.defineProperty(result, 'raw', { value: raw });
   const name = t => label(d.state[t]);
   const rootMoves = t => t > 0 && length(sub(d.root[t].slice(0, 3), d.root[t - 1].slice(0, 3))) * HZ > .2;
 
@@ -122,6 +127,7 @@ function measure(d, axes, rest) {
   const pops = [];
   d.bones.forEach((bone, j) => {
     const change = omega[j].map((w, t) => t > 1 ? length(sub(w, omega[j][t - 1])) : 0);
+    raw.change[j] = change;
     for (let t = 2; t < n; t++) {
       if (change[t] < 250) continue;
       const near = [];
@@ -130,6 +136,7 @@ function measure(d, axes, rest) {
     }
   });
   pops.sort((a, b) => b.change - a.change);
+  raw.pops = pops;
   result.popCount = pops.length;
   result.pops = pops.slice(0, 8);
 
@@ -165,15 +172,17 @@ function measure(d, axes, rest) {
       const step = sub(d.p(t, 'toe_' + side), d.p(t - 1, 'toe_' + side));
       return Math.hypot(step[0], step[2]) * HZ;
     };
+    raw.slid[side] = T.map(() => 0);
     for (const [a, b] of spans(n, contact)) {
       let dist = 0, peak = 0;
-      for (let t = a; t <= b; t++) { dist += pace(t) / HZ; peak = Math.max(peak, pace(t)); }
+      for (let t = a; t <= b; t++) { raw.slid[side][t] = pace(t) / HZ; dist += pace(t) / HZ; peak = Math.max(peak, pace(t)); }
       slid += dist;
       contactTicks += b - a + 1;
       if (dist > .02) slides.push({ foot: side, from: T[a], to: T[b], metres: round(dist, 3), peak: round(peak, 2), state: name(a) });
     }
   }
   slides.sort((a, b) => b.metres - a.metres);
+  raw.slides = slides;
   result.slide = { metres: round(slid, 3), contactTicks, worst: slides.slice(0, 5) };
 
   // LIMITS
@@ -183,6 +192,7 @@ function measure(d, axes, rest) {
       const h = hinge(d, t, joint);
       return h.flex > 5 && dot(h.axis, axes[k]) < -.5 ? -h.flex : h.flex;
     });
+    raw.flex[joint[0]] = flex;
     let min = 0, max = 0;
     flex.forEach((f, t) => { if (f < flex[min]) min = t; if (f > flex[max]) max = t; });
     const locked = spans(n, t => Math.abs(flex[t]) < 4).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
@@ -200,8 +210,9 @@ function measure(d, axes, rest) {
     return { min: round(lo), minTick: T[loT], minState: name(loT), max: round(hi), maxTick: T[hiT], maxState: name(hiT) };
   };
   for (const side of ['L', 'R']) {
-    result.limits['wrist_' + side] = extreme(t => angle(sub(d.p(t, 'hand_' + side), d.p(t, 'forearm_' + side)),
+    const wrist = raw.wrist[side] = T.map((_, t) => angle(sub(d.p(t, 'hand_' + side), d.p(t, 'forearm_' + side)),
       sub(d.p(t, 'middle_01_' + side), d.p(t, 'hand_' + side))));
+    result.limits['wrist_' + side] = extreme(t => wrist[t]);
     result.limits['ankle_' + side] = extreme(t => angle(sub(d.p(t, 'foot_' + side), d.p(t, 'calf_' + side)),
       sub(d.p(t, 'toe_' + side), d.p(t, 'foot_' + side))), rest.ankle[side]);
   }
@@ -276,8 +287,9 @@ function measure(d, axes, rest) {
       const limbs = [['forearm', add(elbow, mul(sub(wrist, elbow), .33)), wrist, .035], ['hand', wrist, tip, .03]];
       for (const [limb, a, b, r] of limbs) for (const [part, c, e, radius] of body) {
         const depth = r + radius - between(a, b, c, e);
-        if (depth <= .02) continue;
         const key = limb + '_' + side + ' in ' + part;
+        if (depth > 0) (raw.depth[key] ??= T.map(() => 0))[t] = depth;
+        if (depth <= .02) continue;
         const hit = contacts[key] ??= { pair: key, depth: 0, tick: 0, ticks: 0, state: '' };
         hit.ticks++;
         if (depth > hit.depth) Object.assign(hit, { depth: round(depth, 3), tick: T[t], state: name(t) });
@@ -319,18 +331,176 @@ function measure(d, axes, rest) {
   return result;
 }
 
-const dirs = process.argv.slice(2).map(d => d.replace(/\/$/, ''));
-if (!dirs.length || dirs.length > 2) throw Error('Usage: motion-metrics.mjs <captureDir> [<captureDirB>]');
+const flags = process.argv.slice(2).filter(a => a.startsWith('--'));
+const dirs = process.argv.slice(2).filter(a => !a.startsWith('--')).map(d => d.replace(/\/$/, ''));
+const changedOnly = flags.includes('--changed');
+if (!dirs.length || dirs.length > 2 || flags.length > Number(changedOnly) || (changedOnly && dirs.length !== 2))
+  throw Error('Usage: motion-metrics.mjs <captureDir> [<captureDirB>] | --changed <before> <after>');
 const names = Object.fromEntries(dirs.map(dir => [dir, readdirSync(dir).filter(f => f.endsWith('.joints.json'))
   .map(f => f.slice(0, -'.joints.json'.length)).sort()]));
 for (const dir of dirs) if (!names[dir].length) throw Error('No joints.json in ' + dir);
 
 // Rest pose: the standing first tick of the idle route (or of the first route).
-const restRoute = load(dirs[0], names[dirs[0]].includes('idle') ? 'idle' : names[dirs[0]][0]);
-const rest = { quat: {}, ankle: {} };
-for (const bone of ['neck', 'head', 'chest', 'spine']) rest.quat[bone] = restRoute.q(0, bone);
-for (const side of ['L', 'R']) rest.ankle[side] = angle(sub(restRoute.p(0, 'foot_' + side), restRoute.p(0, 'calf_' + side)),
-  sub(restRoute.p(0, 'toe_' + side), restRoute.p(0, 'foot_' + side)));
+function restPose(dir) {
+  const route = load(dir, names[dir].includes('idle') ? 'idle' : names[dir][0]);
+  const rest = { quat: {}, ankle: {} };
+  for (const bone of ['neck', 'head', 'chest', 'spine']) rest.quat[bone] = route.q(0, bone);
+  for (const side of ['L', 'R']) rest.ankle[side] = angle(sub(route.p(0, 'foot_' + side), route.p(0, 'calf_' + side)),
+    sub(route.p(0, 'toe_' + side), route.p(0, 'foot_' + side)));
+  return rest;
+}
+
+// --changed: how far the pose moved on each route and which faults are new or worse.
+// Below these the captures are the same: rounding in the files is far smaller.
+const SAME_CM = .05, SAME_DEG = .5, MOVED_CM = .5, ROOT_MM = 1;
+
+// Spans of indices as ticks, joining gaps of a tick or two.
+function tickSpans(ticks, list, most = 8) {
+  const out = [];
+  for (const i of [...list].sort((a, b) => a - b)) {
+    const last = out.at(-1);
+    if (last && i - last[1] <= 3) last[1] = i;
+    else out.push([i, i]);
+  }
+  const text = out.slice(0, most).map(([a, b]) => 't' + ticks[a] + (b > a ? '-' + ticks[b] : ''));
+  if (out.length > most) text.push('+' + (out.length - most) + ' more');
+  return text.join(' ');
+}
+
+function pose(a, b) {
+  const n = Math.min(a.n, b.n), out = { cm: 0, bone: '', tick: 0, deg: 0, degBone: '', degTick: 0, rootMm: 0, rootTick: 0, yaw: 0, moved: [] };
+  if (a.bones.join() !== b.bones.join()) throw Error('The captures have different bones');
+  out.ticksDiffer = a.ticks.join() !== b.ticks.join();
+  for (let t = 0; t < n; t++) {
+    const from = a.root[t], to = b.root[t], shift = sub(to, from);
+    const off = length(shift) * 1000;
+    if (off > out.rootMm) Object.assign(out, { rootMm: off, rootTick: a.ticks[t] });
+    out.yaw = Math.max(out.yaw, Math.abs(Math.atan2(Math.sin(to[3] - from[3]), Math.cos(to[3] - from[3]))) * DEG);
+    let moved = false;
+    a.bones.forEach((bone, j) => {
+      const p = a.pos[t], q = b.pos[t];
+      const cm = 100 * Math.hypot(q[j * 3] - p[j * 3] - shift[0], q[j * 3 + 1] - p[j * 3 + 1] - shift[1],
+        q[j * 3 + 2] - p[j * 3 + 2] - shift[2]);
+      if (cm > MOVED_CM) moved = true;
+      if (cm > out.cm) Object.assign(out, { cm, bone, tick: a.ticks[t] });
+      let along = 0, aa = 0, bb = 0;
+      for (let k = j * 4; k < j * 4 + 4; k++) {
+        along += a.quat[t][k] * b.quat[t][k];
+        aa += a.quat[t][k] ** 2;
+        bb += b.quat[t][k] ** 2;
+      }
+      const deg = 2 * Math.acos(Math.min(1, Math.abs(along) / Math.sqrt(aa * bb))) * DEG;
+      if (deg > out.deg) Object.assign(out, { deg, degBone: bone, degTick: a.ticks[t] });
+    });
+    if (moved) out.moved.push(t);
+  }
+  return out;
+}
+
+// Only what the second capture does worse than the first, tick by tick.
+function worse(a, b, before, after) {
+  const A = before.raw, B = after.raw, T = b.ticks, lines = [];
+  const at = tick => T.indexOf(tick);
+  const list = (kind, items) => {
+    items.sort((x, y) => y.score - x.score);
+    if (items.length) lines.push(kind + ': ' + items.slice(0, 4).map(i => i.text).join('; ') +
+      (items.length > 4 ? '; +' + (items.length - 4) + ' more' : ''));
+  };
+
+  // Several bones or ticks of one event make one item.
+  const pops = [];
+  for (const p of B.pops) {
+    const t = at(p.tick), j = b.bones.indexOf(p.bone);
+    const was = Math.max(0, ...(A.change[j]?.slice(Math.max(0, t - 2), t + 3) ?? []));
+    if (p.change <= Math.max(was * 1.2, was + 60)) continue;
+    const same = pops.find(k => Math.abs(k.tick - p.tick) <= 6);
+    if (same) { same.bones.add(p.bone); continue; }
+    pops.push({ tick: p.tick, score: p.change, bones: new Set([p.bone]),
+      head: 't' + p.tick + ' ' + p.bone + ' ' + p.change + ' deg/s ' + p.cm + ' cm (was ' + Math.round(was) + ')' });
+  }
+  list('pop', pops.map(p => ({ score: p.score, text: p.head + (p.bones.size > 1 ? ' and ' + (p.bones.size - 1) + ' more bone' + (p.bones.size > 2 ? 's' : '') : '') })));
+
+  list('foot slide', B.slides.flatMap(s => {
+    const was = A.slid[s.foot].slice(at(s.from), at(s.to) + 1).reduce((sum, v) => sum + v, 0);
+    return s.metres > was + .02 ? [{ score: s.metres - was,
+      text: s.foot + ' t' + s.from + '-' + s.to + ' ' + s.metres + ' m (was ' + round(was, 3) + ')' }] : [];
+  }));
+
+  // Ticks where test holds, the worst value there and what the first capture had.
+  const where = (values, test, rank) => {
+    const hit = [];
+    let top = -1;
+    values.forEach((v, t) => {
+      if (!test(v, t)) return;
+      hit.push(t);
+      if (top < 0 || rank(v) > rank(values[top])) top = t;
+    });
+    return top < 0 ? null : { hit, top };
+  };
+  list('self-contact', Object.entries(B.depth).flatMap(([pair, depth]) => {
+    const old = t => A.depth[pair]?.[t] ?? 0;
+    const found = where(depth, (v, t) => v > .02 && v > old(t) + .01, v => v);
+    return found ? [{ score: depth[found.top], text: pair + ' ' + round(depth[found.top] * 100) + ' cm (was ' +
+      round(old(found.top) * 100) + ') ' + tickSpans(T, found.hit, 3) }] : [];
+  }));
+  list('backwards', Object.entries(B.flex).flatMap(([joint, flex]) => {
+    const found = where(flex, (v, t) => v < -5 && v < (A.flex[joint][t] ?? 0) - 3, v => -v);
+    return found ? [{ score: -flex[found.top], text: joint + ' ' + round(flex[found.top]) + ' deg (was ' +
+      round(A.flex[joint][found.top] ?? 0) + ') ' + tickSpans(T, found.hit, 3) }] : [];
+  }));
+  list('wrist > 65', Object.entries(B.wrist).flatMap(([side, bend]) => {
+    const found = where(bend, (v, t) => v > 65 && v > (A.wrist[side][t] ?? 0) + 2, v => v);
+    return found ? [{ score: bend[found.top], text: side + ' ' + round(bend[found.top]) + ' deg (was ' +
+      round(A.wrist[side][found.top] ?? 0) + ') ' + tickSpans(T, found.hit, 3) }] : [];
+  }));
+  return lines;
+}
+
+function changed(beforeDir, afterDir) {
+  const file = (dir, name) => readFileSync(dir + '/' + name + '.joints.json');
+  const shared = names[afterDir].filter(name => names[beforeDir].includes(name));
+  if (!shared.length) throw Error('No route is in both captures');
+  let axes, rest, same = 0, rootBad = 0, faulty = 0;
+  const rows = [];
+  for (const name of shared) {
+    if (file(beforeDir, name).equals(file(afterDir, name))) { same++; continue; }
+    const a = load(beforeDir, name), b = load(afterDir, name), m = pose(a, b);
+    if (!m.ticksDiffer && m.cm <= SAME_CM && m.deg <= SAME_DEG && m.rootMm <= SAME_CM * 10 && m.yaw <= SAME_DEG) { same++; continue; }
+    axes ??= hingeAxes([beforeDir], names);
+    rest ??= restPose(beforeDir);
+    const lines = worse(a, b, measure(a, axes, rest), measure(b, axes, rest));
+    const bad = m.ticksDiffer || m.rootMm > ROOT_MM;
+    if (bad) rootBad++;
+    if (lines.length) faulty++;
+    rows.push([name, m.cm > SAME_CM ? round(m.cm) + ' cm ' + m.bone + ' t' + m.tick : '-',
+      m.deg > SAME_DEG ? round(m.deg) + ' deg ' + m.degBone + ' t' + m.degTick : '-',
+      (bad ? 'ROOT DIFFERS ' : '') + round(m.rootMm) + ' mm' + (bad ? ' t' + m.rootTick : '') +
+        (m.yaw > SAME_DEG ? ', yaw ' + round(m.yaw) + ' deg' : '') +
+        (m.ticksDiffer ? ', TICKS ' + a.n + ' -> ' + b.n : ''),
+      tickSpans(a.ticks, m.moved) || '-', lines]);
+  }
+  if (rows.length) {
+    const head = ['route', 'max move', 'max joint turn', 'root', 'ticks moved > ' + MOVED_CM + ' cm'];
+    const width = head.slice(0, -1).map((h, k) => Math.max(h.length, ...rows.map(r => r[k].length)));
+    const line = cells => cells.map((c, k) => k < width.length ? c.padEnd(width[k]) : c).join('  ');
+    console.log(line(head));
+    for (const row of rows) {
+      console.log(line(row.slice(0, -1)));
+      for (const text of row.at(-1)) console.log('    new/worse ' + text);
+    }
+  }
+  console.log(same + ' routes unchanged');
+  console.log(rows.length + ' changed, ' + faulty + ' with new or worse faults, ' + rootBad + ' with a different root path');
+  for (const [dir, other, text] of [[beforeDir, afterDir, 'not captured'], [afterDir, beforeDir, 'without a baseline']]) {
+    const only = names[dir].filter(name => !names[other].includes(name));
+    if (only.length) console.log(only.length + ' routes ' + text + (only.length > 10 ? '' : ': ' + only.join(' ')));
+  }
+  return rootBad ? 1 : 0;
+}
+
+if (changedOnly) process.exit(changed(...dirs));
+
+const rest = restPose(dirs[0]);
 // Both captures are judged against the hinge axes of the first.
 const axes = hingeAxes([dirs[0]], names);
 const results = dirs.map(dir => Object.fromEntries(names[dir].map(name => [name, measure(load(dir, name), axes, rest)])));

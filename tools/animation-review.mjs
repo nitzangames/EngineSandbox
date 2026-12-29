@@ -5,6 +5,7 @@
 //   DENSE=1   also <route>.joints.json for every tick and <route>/sheet-NN.jpg
 //   SLOWMO=4  with DENSE and VIDEO_LABEL, also <route>-slow.mp4 (every tick, 15 fps)
 //   SHARD=2/5 run one of five tick-balanced parts of the route list
+//   JOINTS=1  only <route>.joints.json, the same as DENSE writes, with no drawing
 import { chromium } from '@playwright/test';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -21,10 +22,11 @@ import { sheetInit } from './review-sheets.mjs';
 
 const base=process.env.SANDBOX_URL || 'http://127.0.0.1:5190/';
 const out=process.env.SHOTS || 'artifacts/animation-review';
-const label=process.env.VIDEO_LABEL;
-const hand=process.env.HAND;
+const jointsOnly=!!process.env.JOINTS;
+const label=jointsOnly ? undefined : process.env.VIDEO_LABEL;
+const hand=jointsOnly ? undefined : process.env.HAND;
 if (hand) assert.ok(hand==='L'||hand==='R','Use HAND=L or HAND=R');
-const dense=!!process.env.DENSE;
+const dense=jointsOnly || !!process.env.DENSE;
 const slowmo=Number(process.env.SLOWMO||0);
 // A labeled 30 fps strip can be stacked with an earlier run of the same keys.
 function movie(name,fps=30) {
@@ -60,6 +62,13 @@ await page.route('**/src/walking/main.js*',async route=>{
     const marker='renderer.render(scene,camera);';
     assert.ok(reviewed.includes(marker));
     reviewed=reviewed.replace(marker,'renderer.render(scene, camera);window.review?.(renderer,scene,camera,'+rig+',true);');
+  }
+  if(jointsOnly){
+    // Draw nothing, but keep the matrix updates that render() makes, which
+    // the next pose reads back.
+    const made=/const renderer = new THREE\.WebGLRenderer\([^;]*\);/;
+    assert.match(reviewed,made);
+    reviewed=reviewed.replace(made,'$&renderer.render=(scene,camera)=>{scene.updateMatrixWorld();camera.updateMatrixWorld();};');
   }
   await route.fulfill({response,body:reviewed});
 });
@@ -158,6 +167,9 @@ await page.addInitScript(hand=>{
     }
     return {image:save ? canvas.toDataURL('image/jpeg',.94).split(',')[1] : null, sampled};
   };
+  // Several ticks in one call when no input falls between them.
+  window.advanceMany=list=>list.map(([request,check])=>({tick:request?.tick,
+    sampled:window.advance(false,null,request).sampled, seen:check ? window.__walking.sample() : null}));
 },hand);
 await page.addInitScript(sheetInit);
 // Sixteen stills spread evenly over the ticks that show a move.
@@ -415,6 +427,8 @@ const sheets={
 function cost(name) {
   const spec=sheets[name]??{}, windows=spec.window??[];
   const ticks=Math.max(runs[name][2].at(-1),...windows.map(w=>w[1]));
+  // Without drawing, the ticks and the page load are all there is.
+  if(jointsOnly)return ticks+60;
   return ticks+4*windows.reduce((n,[a,b,step=spec.step??2])=>n+Math.floor((b-a)/step)+1,0)+60;
 }
 function shardOf(names,text) {
@@ -470,9 +484,11 @@ async function record(name) {
     for(const [a,b,step=spec.step??2] of windows)for(let t=a;t<=b;t+=step)if(!columns.has(t))columns.set(t,step);
     from=Math.min(spec.first??first,...windows.map(w=>w[0]));
     end=Math.max(end,...windows.map(w=>w[1]));
-    await mkdir(out+'/'+name,{recursive:true});
-    for(const file of await readdir(out+'/'+name))
-      if(/^sheet-\d+\.jpg$/.test(file))await rm(out+'/'+name+'/'+file);
+    if(!jointsOnly){
+      await mkdir(out+'/'+name,{recursive:true});
+      for(const file of await readdir(out+'/'+name))
+        if(/^sheet-\d+\.jpg$/.test(file))await rm(out+'/'+name+'/'+file);
+    }
   }
   const order=[...columns.keys()].sort((a,b)=>a-b);
   const slow=dense&&slowmo&&label && movie(name+'-slow',60/slowmo);
@@ -480,7 +496,29 @@ async function record(name) {
   // Pixels per tick of a held camera drag.
   let pan=0, mouseX=400, sheetCount=0;
   const held=new Set(), buttons=new Set();
+  function keep(tick,sampled){
+    const j=sampled.joints;
+    joints.bones=j.bones;
+    joints.parents=j.parents;
+    joints.ticks.push(tick);
+    joints.root.push(j.root);
+    joints.pos.push(j.pos);
+    joints.quat.push(j.quat);
+    joints.wquat.push(j.wquat);
+    joints.state.push(sampled.state);
+  }
+  let queued=[];
+  async function flush(){
+    if(!queued.length)return;
+    for(const {tick,sampled,seen} of await page.evaluate(list=>window.advanceMany(list),queued)){
+      if(sampled)keep(tick,sampled);
+      if(seen)trace.push({frame:tick,...seen});
+    }
+    queued=[];
+  }
   for(let i=0;i<=end;i++){
+    // Input has to land between the same two ticks as in a drawn run.
+    if(events[i]||pan)await flush();
     if(events[i])for(const key of events[i].split(' ')){
       if(key.startsWith('pan:'))pan=Number(key.slice(4));
       else if(key==='+look'){
@@ -506,6 +544,11 @@ async function record(name) {
     }
     if(pan)await page.mouse.move(mouseX+=pan,270);
     const selected=frames.includes(i);
+    if(jointsOnly){
+      queued.push([i>=from ? {tick:i,subject:spec.subject} : null, selected]);
+      if(queued.length===60||i===end)await flush();
+      continue;
+    }
     const encode=video && i>=first && i<=frames.at(-1) && i%2===0;
     const slowed=slow && i>=from;
     let request=null;
@@ -520,15 +563,7 @@ async function record(name) {
     const {image,sampled}=await page.evaluate(([save,title,request])=>window.advance(save,title,request),
       [!!(selected||encode||slowed),encode||slowed?title:null,request]);
     if(sampled){
-      const j=sampled.joints;
-      joints.bones=j.bones;
-      joints.parents=j.parents;
-      joints.ticks.push(i);
-      joints.root.push(j.root);
-      joints.pos.push(j.pos);
-      joints.quat.push(j.quat);
-      joints.wquat.push(j.wquat);
-      joints.state.push(sampled.state);
+      keep(i,sampled);
       if(sampled.sheet){
         sheetCount++;
         await writeFile(out+'/'+name+'/sheet-'+String(sheetCount).padStart(2,'0')+'.jpg',
@@ -550,7 +585,7 @@ async function record(name) {
   if(video)await video.close();
   if(slow)await slow.close();
   if(dense)await writeFile(out+'/'+name+'.joints.json',JSON.stringify(joints));
-  await writeFile(out+'/'+name+'.json',JSON.stringify(trace,null,2));
+  if(!jointsOnly)await writeFile(out+'/'+name+'.json',JSON.stringify(trace,null,2));
   assert.deepEqual(errors,[]);
     const expected={
       hard:s=>s.impact===HARD, vault:s=>s.vaultTime<.5, 'vault-run':s=>s.vaultTime<.5 && s.speed>3, hang:s=>s.action===HANG, swing:s=>s.action===SWING,
@@ -604,5 +639,6 @@ async function record(name) {
       climb:s=>s.action===CLIMB, 'climb-top':s=>s.groundY>5.4
     };
   if(expected[name])assert.ok(trace.some(expected[name]),'Did not reach '+name);
-  console.log(name,trace.length,'frames'+(dense?', '+joints.ticks.length+' ticks, '+sheetCount+' sheets':''));
+  console.log(name,jointsOnly ? joints.ticks.length+' ticks' :
+    trace.length+' frames'+(dense?', '+joints.ticks.length+' ticks, '+sheetCount+' sheets':''));
 }
