@@ -729,6 +729,8 @@ export function createParkourPose(
   function kickPose(w) {
     const age = Math.max(0, .8 - w.wallKick), fade = ease(w.verticalVelocity, -2.8, -.62);
     const lift = ease(age, 0, .22) * fade, lead = ease(age + .06, 0, .22) * fade;
+    // The arms follow the hips off the wall.
+    const reach = ease(age, .06, .30) * fade;
     const turn = -w.wallLean * lift, chestTurn = -w.wallLean * lead;
     tip(pelvis, vertical, .23 * turn);
     tip(spine, forward, -.18 * chestTurn);
@@ -737,8 +739,8 @@ export function createParkourPose(
     for (let i = 0; i < 2; i++) {
       const side = i ? -1 : 1;
       const receiving = side !== w.wallLean;
-      tip(shoulders[i], forward, side * (receiving ? .16 : .22) * lift);
-      tip(shoulders[i], across, (receiving ? -.32 : .34) * lead);
+      tip(shoulders[i], forward, side * (receiving ? .16 : .22) * reach);
+      tip(shoulders[i], across, (receiving ? -.32 : .34) * reach);
       const foot = legs[i];
       target.set(w.x, w.groundY + w.y + (receiving ? .51 : .21), w.z)
         .addScaledVector(across, side * (receiving ? .26 : .34))
