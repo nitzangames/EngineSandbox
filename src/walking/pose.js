@@ -1253,7 +1253,7 @@ function createGroundedPose(model, mixer,
       !state.launchPad && !state.slideJump && !state.crouch;
     const clipTime = !armedTakeoff ? state.jumpTime : state.jumpTime - .07 *
       THREE.MathUtils.smootherstep(state.jumpTime, .13, .22) *
-      (1 - THREE.MathUtils.smootherstep(state.jumpTime, .22, .34));
+      (1 - THREE.MathUtils.smootherstep(state.jumpTime, .22, .40));
     // A pad's short load starts partway through the clip, so ease a walking
     // body into it. A bounce out of a fall already holds that weight.
     const loadWeight = state.launchPad && state.jumpTime < JUMP_LOAD ?
