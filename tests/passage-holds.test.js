@@ -34,9 +34,10 @@ function record(actor,names,route,from,to) {
   return ticks;
 }
 
-test('each palm holds one spot on the wall while the body passes, then moves ahead in turn',()=>{
-  for(const [rig,actor,names] of actors)for(const [route,from,to] of [['squeeze',170,272],['sidle',285,405]]) {
-    const ticks=record(actor,names,route,from,to);
+test('in the slot each palm holds one spot on the wall while the body passes, then moves ahead in turn',()=>{
+  const route='squeeze';
+  for(const [rig,actor,names] of actors) {
+    const ticks=record(actor,names,route,170,272);
     for(let i=0;i<2;i++) {
       let held=0, longest=0, run=0;
       for(let t=1;t<ticks.length;t++) {
@@ -54,6 +55,35 @@ test('each palm holds one spot on the wall while the body passes, then moves ahe
       both=Math.min(...[0,1].map(i=>Math.abs(ticks[t].wrists[i].z-ticks[t-1].wrists[i].z)))<.016 ? 0 : both+1;
       assert.ok(both<2,rig+' '+route+' both palms sliding at '+ticks[t].tick);
     }
+  }
+});
+
+test('on the ledge the arms hang long, the hands spread outside the hips', () => {
+  for (const [rig, actor] of actors) {
+    const bones=(rig==='runner' ? ['hand_L','hand_R','hips'] : ['LeftHand','RightHand','Hips'])
+      .map(name=>actor.model.getObjectByName(name));
+    const shoulder=new Vector3(), elbow=new Vector3(), wrist=new Vector3(), hips=new Vector3();
+    let bend=0, near=1;
+    actor.releaseContacts();
+    // Out along the ledge, a rest, a few steps back and on again.
+    playRoute('sidle',(tick,w,shoes)=>{
+      actor.pose(w,STEP,shoes);
+      if(tick<150)return true;
+      actor.model.updateMatrixWorld(true);
+      bones[2].getWorldPosition(hips);
+      for(const hand of bones.slice(0,2)) {
+        hand.getWorldPosition(wrist);
+        hand.parent.getWorldPosition(elbow);
+        hand.parent.parent.getWorldPosition(shoulder);
+        wrist.sub(elbow);
+        bend=Math.max(bend,elbow.sub(shoulder).angleTo(wrist));
+        // The ledge runs along z.
+        near=Math.min(near,Math.abs(hand.getWorldPosition(wrist).z-hips.z));
+      }
+      return tick<405;
+    });
+    assert.ok(bend<.7,rig+' elbow bent '+bend);
+    assert.ok(near>.23,rig+' hand drawn in to '+near+' from the hips');
   }
 });
 

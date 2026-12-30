@@ -21,11 +21,9 @@ const stride=t=>.29-t+smooth(.58,1,t);
 const CLOSE=.25, HIPS=.3;
 // Seconds for one shoe to step between the gait and the passage.
 const HOP=.24;
-// Metres of travel along the wall for each hand to hold and move once.
+// Metres of travel along the slot for each hand to hold and move once.
 // A hand takes half the stroke to move, so one palm is always down.
 const HAND_STROKE=.46;
-// The ledge takes shorter steps, which keeps the far palm inside the arm's reach.
-const LEDGE_STROKE=.39;
 const handOffset=t=>.25-t+smooth(.5,1,t);
 const handLift=t=>Math.sin(Math.PI*clamp((t-.5)*2,0,1))**2;
 
@@ -45,7 +43,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
   // moves only while that shoe is swinging.
   const footAt=new Float32Array(2), footUp=new Float32Array(2), swung=new Float32Array(2);
   let lastTime=-1, lastTravel=0, way=1, still=0, cycleShift=0, centre=0;
-  let closing=-1, closeTime=0, closeFrom=0;
+  let closing=-1, closeTime=0, closeFrom=0, carried=0;
   // How far each shoe has stepped from the gait into the passage, and the
   // spot it keeps on the way in until it does.
   const stepped=new Float32Array(2), wanted=new Uint8Array(2), latched=new Uint8Array(2);
@@ -143,17 +141,19 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     placeFoot(f,weight,w.yaw+knee);
   }
 
-  // One height for the whole hold, on the lower arc of the arm's reach,
-  // low enough that the far end of the stroke is still inside it. It is
-  // taken from the resting shoulder, so a planted palm never slides.
-  function ledgeHeight(i,w,x,z,yaw,curved) {
-    const rest=relaxed[i], c=Math.cos(yaw), n=Math.sin(yaw);
-    const dx=x-(w.x-.064*n+rest.x*c), dz=z-(w.z-.064*c-rest.x*n);
-    const along=Math.abs(dx*c-dz*n)+.25*LEDGE_STROKE, off=dx*n+dz*c;
-    // Extra bend on the straight keeps the elbow from locking at the far end.
-    // Round the bend the two hands stand on different lines and need more.
-    const reach=vault.armReach[i]*(curved ? .93 : .86);
-    return w.groundY+.849+rest.y-Math.sqrt(Math.max(.045,reach*reach-along*along-off*off));
+  // `along` is how far the hands have gone along the wall with the hips.
+  function ledgeHeight(i,w,peel,yaw,along) {
+    // Walk the palm along the lower arc of the arm's reach. On a pause,
+    // use the resting shoulder so breathing flexes the elbow without
+    // dragging the palm up and down the wall.
+    shoulders[i].getWorldPosition(axis);
+    const rest=relaxed[i];
+    const c=Math.cos(yaw), n=Math.sin(yaw);
+    forward.set(w.x-.064*n+rest.x*c+along*c,w.groundY+.849+rest.y,w.z-.064*c-rest.x*n-along*n)
+      .lerp(axis,motion);
+    const reach=vault.armReach[i]*(.966+.024*motion-.01*peel);
+    const dx=point.x-forward.x, dz=point.z-forward.z;
+    return forward.y-Math.sqrt(Math.max(.045,reach*reach-dx*dx-dz*dz));
   }
 
   // Where each shoe stands along the wall. A planted shoe keeps its spot
@@ -200,6 +200,10 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     }
     const middle=closing>=0 ? clamp((footAt[0]+footAt[1])/2-travel,-.15,.15) : 0;
     centre+=(middle-centre)*Math.min(1,dt*9);
+    // The ledge hands go with the hips. As the stance closes they run on to
+    // where the hips will rest, so a resting palm is not left creeping.
+    carried=closing<0 ? centre : mix(centre,clamp(footAt[1-closing]+(closing ? -HIPS : HIPS)/2-travel,-.15,.15),
+      smooth(.17,.34,closeTime));
     return Math.sin(TAU*u)*motion;
   }
 
@@ -253,16 +257,20 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       placeFoot(f,over1,w.yaw+sign*.45);
       shoe(i,w.yaw+sign*(.22+.1*up),.12*up,over1,walkFeet[i]);
 
-      // Each palm holds one spot on the wall while the body passes, then
-      // peels off, travels and plants ahead, one hand and then the other.
-      // Reach ahead with the higher hand in the slot and trail the other
-      // by the ribs. Along the open ledge spread the arms low.
+      // In the slot each palm holds one spot on the wall while the body
+      // passes, then peels off, travels and plants ahead, one hand and then
+      // the other. Reach ahead with the higher hand and trail the other by
+      // the ribs. Along the open ledge spread the arms low and let both
+      // palms trail on the wall.
       const high=squeeze && sign===dir;
-      const reach=squeeze ? HAND_STROKE : LEDGE_STROKE;
-      const arm=phase(travel/reach+i*.5+.41);
-      const peel=handLift(arm)*motion, stroke=handOffset(arm)*reach;
-      const span=squeeze ? (high ? .445 : .475) : .32+.03*sign*dir;
+      const arm=phase(travel/(squeeze ? HAND_STROKE : .78)+i*.5+.41);
+      const peel=(squeeze ? handLift(arm) : lift(arm))*motion;
+      const span=squeeze ? (high ? .445 : .475) : (s.curve ? .444 : .466)+.087*sign*dir;
       const center=w.z-sign*span;
+      // The trailing palms go along with the hips, so neither hand is ever
+      // drawn in toward them.
+      const along=over+(carried-centre)*m;
+      const z=squeeze ? center-handOffset(arm)*HAND_STROKE : center+.019*Math.cos(TAU*arm)-along;
       const edge=s.curve ? Math.min(travel+sign*span,s.length-travel-sign*span) : Math.min(s.front-center,center-s.back);
       const support=smooth(-.12,.40,edge);
       // The leading arm rises with the body turn, even on a fast entry.
@@ -270,14 +278,12 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       const exit=dir>0 ? w.z-s.back : s.front-w.z;
       const brace=!squeeze ? support : high ? smooth(-.69,-.08,exit-span) : smooth(-.5,.1,edge);
       const setback=pads[i]+(squeeze ? .046*peel+.064*(1-support)+(high ? .021 : .0195) : .037*peel+.011);
-      const z=center-stroke;
       point.set(plane-side*setback,0,z);
       normal.set(-side,0,0);
-      // The fingers keep one line while the palm is down.
+      // The fingers keep one line while a palm is down.
       if(!squeeze)fingers.set(0,-1,-sign*.32);
       else if(high)fingers.set(0,1,-sign*1.2);
       else fingers.set(0,-.09,-sign*.31);
-      let height;
       if(s.curve) {
         // Each hand samples its own contact, including when one is
         // already around a corner and the other is on the straight.
@@ -285,13 +291,10 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
         normal.set(Math.sin(frame.yaw),0,Math.cos(frame.yaw));
         point.set(frame.x,0,frame.z).addScaledVector(normal,setback-.25);
         fingers.set(sign*.32*normal.z,-1,-sign*.32*normal.x);
-        sidleFrame(s,travel+sign*span,frame);
-        height=ledgeHeight(i,w,frame.x+(setback-.25)*Math.sin(frame.yaw),
-          frame.z+(setback-.25)*Math.cos(frame.yaw),frame.yaw,true);
-      } else if(!squeeze)height=ledgeHeight(i,w,plane-side*setback,center,yaw);
-      // The planted spot varies a little from one hold to the next.
+      }
+      // The slot's planted spot varies a little from one hold to the next.
       point.y=squeeze ? w.groundY+(high ? 1.31 : 1.08)+.014*Math.sin((s.front-z)*2.12+sign)+.04*peel
-        : height+.04*peel;
+        : ledgeHeight(i,w,peel,yaw,along);
       if(squeeze){
         // Fold in front of the chest as the shoulders turn into the gap.
         const turn=w.yaw-Math.PI/2;
@@ -304,12 +307,13 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
         fingers.x=Math.min(fingers.x,0);
       }
       // In the slot the elbows stay by the sides, down and a little toward
-      // the wall, which keeps each forearm in line with its hand.
+      // the wall, which keeps each forearm in line with its hand. On the ledge
+      // the arms reach all but straight, down and out from the shoulders.
       // An arm not yet on the wall hangs clear of the thigh stepping under it.
       if(brace<1)tip(shoulders[i],forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw)),sign*(.24*(1-brace)+.3*Math.sin(Math.PI*brace))*m);
       place(i,w,point,m*brace,normal,fingers,(squeeze ? high ? .31 : .26 : .216)-.075*peel,.044+.19*peel,
-        (squeeze ? .83 : .67)-.19*peel,squeeze ? high ? 0 : .06 : .5,squeeze ? high ? 1.06 : 1.2 : .2,
-        squeeze ? high ? .6 : 1 : .05,true,false,squeeze ? .4+.41*peel : .81);
+        (squeeze ? .83 : .67)-.19*peel,squeeze ? high ? 0 : .06 : 1,squeeze ? high ? 1.06 : 1.2 : -.1,
+        squeeze ? high ? .6 : 1 : -.36,true,false,squeeze ? .4+.41*peel : .81,squeeze ? .055 : .004);
     }
   }
 
