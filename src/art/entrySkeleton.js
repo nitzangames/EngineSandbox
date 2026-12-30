@@ -12,6 +12,8 @@ export function createEntrySkeleton(source){
   model.name='Driver';
   const bone=(name)=>model.getObjectByName(name);
   const hips=bone('hips'),spine=bone('spine1'),chest=bone('chest'),neck=bone('neck');
+  model.updateMatrixWorld(true);
+  const pos=(j)=>j.getWorldPosition(vec());
   const limbs=['L','R'].map((suffix,index)=>({
     sign:index? -1:1, shoulder:bone('upperarm_'+suffix),elbow:bone('forearm_'+suffix),
     hand:bone('hand_'+suffix),finger:bone('middle_01_'+suffix),thigh:bone('thigh_'+suffix),
@@ -19,6 +21,7 @@ export function createEntrySkeleton(source){
   }));
   for(const l of limbs){
     l.hinge=createArmHinge(l.hand);
+    l.length=pos(l.elbow).distanceTo(pos(l.shoulder))+pos(l.hand).distanceTo(pos(l.elbow));
     l.digits=[];
     for(const finger of l.hand.children){
       const thumb=finger.name.startsWith('thumb');
@@ -33,7 +36,6 @@ export function createEntrySkeleton(source){
   const joints=[model,spine,chest,neck,...limbs.flatMap(l=>[l.shoulder.parent,l.shoulder,l.elbow,l.hand,
     l.thigh,l.knee,l.ankle,...l.digits.map(d=>d.joint)])];
   const rest=joints.map(j=>j.quaternion.clone());
-  const pos=(j)=>j.getWorldPosition(vec());
   const axis=vec(1,0,0);
   function aim(j,end,dir){
     const q=j.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
