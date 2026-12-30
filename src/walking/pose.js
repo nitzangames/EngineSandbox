@@ -2243,28 +2243,29 @@ function createGroundedPose(model, mixer,
   // landing, finish the sweep while the next takeoff loads.
   let blockContact = -Infinity;
   let heldJump = 0;
-  // Reach ahead for the block, then circle the arms once to catch the
+  // Reach ahead for the block, then settle the arms once to catch the
   // balance over the shoes. A linked jump takes them back at once.
   function precisionArms(w, time) {
     // A new jump fades the reach on its own clock, from wherever it was.
     const linked = w.impact !== PRECISION && time >= 0;
     const brace = THREE.MathUtils.smoothstep(time, -LANDING_LOOKAHEAD, 0)
-      * (1 - THREE.MathUtils.smoothstep(time, .27, .41))
-      * (linked ? 1 - THREE.MathUtils.smoothstep(w.jumpTime, 0, .23) : 1);
+      * (1 - THREE.MathUtils.smoothstep(time, .24, .48))
+      * (linked ? 1 - THREE.MathUtils.smoothstep(w.jumpTime, 0, .3) : 1);
     if (brace) {
-      const turn = 2 * Math.PI * THREE.MathUtils.smoothstep(time, .02, .45);
       rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
       strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
       // Hands lead the way in ahead of the chest, open by contact.
       const early = 1 - THREE.MathUtils.smoothstep(time, -.14, -.01);
       for (let i = 0; i < 2; i++) {
-        // One wheel: forward and up, over, back, down. The second hand runs behind.
-        const angle = turn - (i ? 1.3 : 0) * Math.sin(turn / 2);
-        const rise = (1 - Math.cos(angle)) / 2;
+        // Both drive forward as the hips go back, then open and sink in one
+        // small circle. The second hand runs behind and lower.
+        const settle = THREE.MathUtils.smootherstep(time, .03 + .06 * i, .36 + .06 * i);
+        const loop = 2 * Math.PI * settle;
         upperArms[i].getWorldPosition(to);
-        to.addScaledVector(rightAxis, (i ? -1 : 1) * (.36 - .1 * rise - .15 * early))
-          .addScaledVector(strideAxis, .12 + .19 * Math.sin(angle) + .26 * early - (linked ? .22 * THREE.MathUtils.smoothstep(w.jumpTime, 0, .16) : 0));
-        to.y += -.24 + .34 * rise - (i ? .11 : -.02);
+        to.addScaledVector(rightAxis, (i ? -1 : 1) * (.32 + .12 * settle - .06 * early + .03 * (1 - Math.cos(loop))))
+          .addScaledVector(strideAxis, .38 - (i ? .2 : .16) * settle + .07 * Math.sin(loop)
+            - (linked ? .3 * THREE.MathUtils.smoothstep(w.jumpTime, 0, .2) : 0));
+        to.y += -.1 - .17 * settle + .05 * (1 - Math.cos(loop)) - (i ? .07 : 0);
         vault.reach(i, w.yaw, to, brace, -.4);
         arms[i].align();
       }
@@ -2464,7 +2465,8 @@ function createGroundedPose(model, mixer,
     // the beam. Check the final soles after the balance pose sets the ankles.
     if (state.narrow && !state.action && !state.impact && state.y === 0 && state.vaultTime === VAULT_END) {
       // Absorb the first step on the beam without moving the planted foot.
-      const sink = .018 * (1 - THREE.MathUtils.smoothstep(state.balance, 0, .48));
+      const sink = .018 * THREE.MathUtils.smoothstep(state.balance, 0, .16) *
+        (1 - THREE.MathUtils.smoothstep(state.balance, .16, .6));
       if (sink > 0) {
         for (const foot of legs) foot.ankle.getWorldPosition(foot.target);
         pelvis.position.y -= sink;

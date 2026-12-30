@@ -124,7 +124,7 @@ export function createParkourPose(
   // Each shoe as it stands, against the body, to plant it flat on a wall.
   const flat = legs.map(leg => model.getWorldQuaternion(new THREE.Quaternion()).invert()
     .multiply(leg.ankle.getWorldQuaternion(new THREE.Quaternion())));
-  const planted = new THREE.Quaternion();
+  const planted = new THREE.Quaternion(), planting = new THREE.Quaternion(), aligned = new THREE.Quaternion();
   const stride = { plant: 0, swing: 0, forward: 0, stance: 0 };
 
   function rollPose(w, weight) {
@@ -524,31 +524,137 @@ export function createParkourPose(
     drift(w, t, rising * ease(contact, .03, .22), rising * ease(contact, 0, .14));
   }
 
+  // Beam balance. `standing` is time at rest, which brings the arms down on a
+  // wide top. A resting runner on a rail holds its shoes heel to toe.
+  let standing = 0, wideness = 0, shownSpeed = 0, clock = 0, step = 0, floor;
+  const rest = { on: false, at: 0, weight: [0, 0], delay: [0, 0], air: [0, 0], release: [0, 0], root: new THREE.Vector3(),
+    from: [new THREE.Vector3(), new THREE.Vector3()], to: [new THREE.Vector3(), new THREE.Vector3()],
+    shown: [new THREE.Vector3(), new THREE.Vector3()] };
+  function beamRest(w, resting) {
+    const p = floor?.[w.narrow - 1];
+    if (resting && p && !rest.on) {
+      const alongZ = p.w < p.front - p.back;
+      const facing = alongZ ? Math.cos(w.yaw) : Math.sin(w.yaw);
+      if (Math.min(p.w, p.front - p.back) < .34 && Math.abs(facing) > .8) {
+        const axis = target.set(0, 0, 0).setComponent(alongZ ? 2 : 0, Math.sign(facing));
+        // The root coasts a little further before it stops.
+        rest.root.copy(model.position).addScaledVector(axis, w.speed * w.speed / 10);
+        for (let i = 0; i < 2; i++) {
+          if (rest.weight[i] > 0) rest.from[i].copy(rest.shown[i]);
+          else legs[i].ankle.getWorldPosition(rest.from[i]);
+        }
+        const along = i => center.copy(rest.from[i]).sub(rest.root).dot(axis);
+        const lead = along(0) >= along(1) ? 0 : 1;
+        const ground = Math.min(rest.from[0].y, rest.from[1].y);
+        for (let i = 0; i < 2; i++) {
+          const spot = i === lead ? .12 : -.13, now = along(i);
+          const to = rest.to[i].copy(rest.root).addScaledVector(axis, Math.abs(spot - now) < .07 ? now : spot);
+          if (alongZ) to.x = p.x; else to.z = (p.front + p.back) / 2;
+          to.addScaledVector(across, i ? -.012 : .012).y = ground;
+          rest.air[i] = Number(rest.from[i].y - ground > .02 && !rest.weight[i]);
+          rest.shown[i].copy(rest.from[i]);
+          rest.release[i] = 0;
+        }
+        // The shoe already in the air sets down first.
+        const first = rest.from[0].y >= rest.from[1].y ? 0 : 1;
+        rest.delay[first] = 0; rest.delay[1 - first] = rest.air[first] ? .2 : 0;
+        rest.on = true; rest.at = clock;
+      }
+    }
+    if (!resting) rest.on = false;
+    for (let i = 0; i < 2; i++) {
+      if (!rest.on && !rest.weight[i]) continue;
+      const foot = legs[i], age = clock - rest.at - rest.delay[i];
+      foot.ankle.getWorldPosition(foot.target);
+      if (rest.on) {
+        const u = ease(age, 0, .28), travel = Math.min(1, rest.from[i].distanceTo(rest.to[i]) / .1);
+        if (rest.air[i]) {
+          // A swinging shoe carries on and comes down on its spot.
+          rest.weight[i] = u;
+          saved.copy(rest.to[i]);
+        } else {
+          rest.weight[i] = Math.max(rest.weight[i], ease(clock - rest.at, 0, .1));
+          saved.lerpVectors(rest.from[i], rest.to[i], u);
+          saved.y += .05 * Math.sin(Math.PI * u) * travel;
+        }
+        foot.target.lerp(saved, rest.weight[i]);
+        rest.shown[i].copy(foot.target);
+        continue;
+      }
+      // Back to the gait once it moves that shoe, in a lifted step.
+      const leaving = w.y || w.jumpTime < JUMP_END && !balancingAfterJump(w);
+      if (rest.release[i] || leaving || foot.swing > .12 || model.position.distanceToSquared(rest.root) > .14)
+        rest.release[i] += step / (leaving ? .1 : .22);
+      const keep = 1 - ease(rest.release[i], 0, 1);
+      if (keep <= 0) { rest.weight[i] = 0; continue; }
+      const held = rest.shown[i];
+      const gap = Math.hypot(foot.target.x - held.x, foot.target.z - held.z);
+      foot.target.lerp(held, rest.weight[i] * keep);
+      foot.target.y += .045 * Math.sin(Math.PI * keep) * Math.min(1, gap / .12);
+    }
+  }
+
+  // Arms out low and uneven, the hips and ribs answering them and the eyes on
+  // the beam. Standing still keeps small corrections.
   function edgeBalance(w, beamStance, impact) {
     tip(spine, across, .105 * w.edge);
     tip(neck, across, 0.21 * w.edge);
-    const balance = Math.max(THREE.MathUtils.smoothstep(w.balance, 0, 1), w.edge * 0.44) * (1 - impact);
-    if (balance > 0) {
-      const sway = Math.sin(w.phase * Math.PI * 2);
-      const counter = w.beamLean * balance;
-      tip(spine, forward, 0.075 * balance * sway - .16 * counter);
-      tip(neck, forward, .09 * counter);
+    const beam = THREE.MathUtils.smoothstep(w.balance, 0, 1) * (1 - impact), lean = w.edge * .44 * (1 - impact);
+    const balance = Math.max(beam, lean);
+    const resting = w.narrow && !w.y && !impact && (w.jumpTime >= JUMP_END || balancingAfterJump(w)) &&
+      w.balance > .5 && (w.speed < .12 || w.speed < .95 && w.speed < shownSpeed - 1.5 * step);
+    shownSpeed = w.speed;
+    if (balance <= 0 && !rest.weight[0] && !rest.weight[1]) return;
+    const sway = Math.sin(w.phase * Math.PI * 2);
+    const gait = Math.min(1, w.speed / 1.2);
+    // Two slow beats that never quite line up, on top of the step.
+    const fix = late => .09 * gait * Math.sin((w.phase - late) * Math.PI * 2) +
+      .07 * Math.sin(2.1 * (clock - late)) + .045 * Math.sin(3.7 * (clock - late) + 1.1);
+    const tipping = fix(0) * beam;
+    const lower = wideness * ease(standing, .9, 1.8);
+    const counter = w.beamLean * balance;
+    const planted = w.balance && !w.y;
+    if (planted) {
+      beamRest(w, resting);
       for (let i = 0; i < 2; i++) {
-        const side = i ? -1 : 1;
-        tip(shoulders[i], forward, side * balance * (1.11 + side * 0.12 * sway) + .26 * counter);
-        // The hinge follows the upper arm as the shoulders open.
-        arms[i].align();
-        const flex = .15 + side * .06 * Math.sin(w.phase * Math.PI * 2 - .55);
-        elbows[i].quaternion.premultiply(parent.setFromAxisAngle(arms[i].hinge, flex * balance));
-        if (w.balance && !beamStance && !w.y) {
-          const f = legs[i];
-          f.ankle.getWorldPosition(f.target);
+        const f = legs[i];
+        if (!rest.weight[i]) f.ankle.getWorldPosition(f.target);
+        if (!beamStance && !rest.weight[i]) {
           const lateral = anchor.copy(f.target).sub(model.position).dot(across);
-          f.target.addScaledVector(across, (side * 0.066 - lateral) * balance);
-          place(f, balance, w.yaw);
+          f.target.addScaledVector(across, ((i ? -1 : 1) * .066 - lateral) * balance);
         }
       }
     }
+    // The hips give against the arms. The shoes are solved again under them.
+    pelvis.getWorldPosition(center).addScaledVector(across, .11 * tipping * (1 - lower));
+    pelvis.position.copy(pelvis.parent.worldToLocal(center));
+    const share = balance ? beam / balance : 0;
+    tip(spine, forward, -.3 * tipping + THREE.MathUtils.lerp(.075, .03, share) * balance * sway - .16 * counter);
+    tip(neck, forward, .15 * tipping + .09 * counter);
+    const eyes = beam * (1 - .9 * lower);
+    tip(spine, across, .05 * eyes);
+    tip(neck, across, .17 * eyes);
+    tip(head, across, .15 * eyes);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1;
+      const open = (i ? .58 - fix(0) : .68 + .8 * fix(0)) * (1 - .82 * lower);
+      const lift = Math.max(lean * (1.11 + side * .12 * sway), beam * open);
+      tip(shoulders[i], forward, side * lift + .26 * counter);
+      tip(shoulders[i], across, -(.16 + .07 * Math.sin(2.6 * clock + 2.2 * i)) * beam * (1 - lower));
+      // The hinge follows the upper arm as the shoulders open.
+      if (balance) {
+        elbows[i].getWorldQuaternion(planting);
+        arms[i].align();
+        elbows[i].getWorldQuaternion(aligned);
+        aligned.slerp(planting, share * (1 - THREE.MathUtils.smoothstep(balance, 0, .6)));
+        elbows[i].quaternion.copy(elbows[i].parent.getWorldQuaternion(parent).invert().multiply(aligned));
+      }
+      const bent = THREE.MathUtils.lerp(i ? .56 : .32, .2, lower) + side * .8 * (fix(.1) - .02) * (1 - lower);
+      const flex = THREE.MathUtils.lerp(.15 + side * .06 * Math.sin(w.phase * Math.PI * 2 - .55), bent, share);
+      elbows[i].quaternion.premultiply(parent.setFromAxisAngle(arms[i].hinge, flex * balance));
+    }
+    if (planted) for (let i = 0; i < 2; i++)
+      place(legs[i], balance, w.yaw);
   }
 
   // Carry the shape of the arc through release. Lead with one knee,
@@ -594,6 +700,11 @@ export function createParkourPose(
     const flying = w.y > 0 && !w.action && w.vaultTime >= VAULT_END && !w.slide;
     const dt = Math.max(0, time - readAt);
     readAt = time;
+    clock = time; floor = surfaces; step = Math.min(.1, dt);
+    const top = w.narrow ? surfaces[w.narrow - 1] : undefined;
+    if (top) wideness = THREE.MathUtils.smoothstep(Math.min(top.w, top.front - top.back), .34, .46);
+    else if (!w.balance) wideness = 0;
+    standing = w.balance && !w.y && w.speed < .15 ? standing + step : Math.max(0, standing - 4 * step);
     if (!flying || !(time >= releasedAt)) {
       releasedAt = flying ? time : NaN;
       near = .5; opened = loosened = 0;
@@ -892,7 +1003,11 @@ export function createParkourPose(
       }
       return;
     }
-    if ((w.jumpTime < JUMP_END && !balancingAfterJump(w)) || w.crouch > 0) return;
+    if ((w.jumpTime < JUMP_END && !balancingAfterJump(w)) || w.crouch > 0) {
+      // A two-foot catch is balancing from contact, so nothing starts late.
+      if (w.impact === PRECISION) edgeBalance(w, beamStance, impact);
+      return;
+    }
     const shift = w.rightLift - w.leftLift, rest = 1 - own;
     const bank = .155 * w.bank * rest + .10 * w.lateral + .054 * shift;
     const load = w.load * rest, drive = w.drive * rest;
@@ -980,5 +1095,6 @@ export function createParkourPose(
       leg.ankle.quaternion.copy(leg.knee.getWorldQuaternion(parent).invert().multiply(soles[i]));
     }
   }
-  return Object.assign(pose,{seat,reset(){releasedAt=NaN;near=.5;readAt=0;opened=0;loosened=0;sink=0;}});
+  return Object.assign(pose,{seat,reset(){releasedAt=NaN;near=.5;readAt=0;opened=0;loosened=0;sink=0;
+    standing=wideness=shownSpeed=0;rest.on=false;rest.weight.fill(0);}});
 }

@@ -1828,12 +1828,15 @@ test('both rigs keep contact through rolls, beam landings, wall steps, safety va
           }
           assert.ok(lowest > -0.004 && lowest < 0.01, name+' beam sole gap '+lowest);
           if (++frames === 12) {
-            for (const hand of hands) assert.ok(Math.abs(hand.getWorldPosition(p).x-w.x)>0.6, name+' late balance pose');
+            for (const hand of hands) {
+              const out = Math.abs(hand.getWorldPosition(p).x-w.x);
+              assert.ok(out > .42 && out < .68, name+' late balance pose, or a T-pose: '+out);
+            }
           }
-          // Sway brings one hand inward while extending the other.
+          // Arms stay low and out. Sway brings one hand in while the other opens.
           if (frames > 12) {
             const span = Math.abs(hands[0].getWorldPosition(p).x - hands[1].getWorldPosition(p).x);
-            assert.ok(span > 1.1, name+' dropped the balance pose during a pace change');
+            assert.ok(span > .85, name+' dropped the balance pose during a pace change');
           }
           if (frames === 128) break;
           continue;
