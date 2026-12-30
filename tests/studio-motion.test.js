@@ -2,7 +2,7 @@ import { cliffsideRuins, stepRuins } from '../src/walking/ruins.js';
 import { passageCourse } from '../src/walking/passages.js';
 import { climbingWall } from '../src/walking/climbingWall.js';
 import { CLIMB } from '../src/walking/explorer.js';
-import { createEquipment, equipmentInput, stepEquipment, weapons } from '../src/walking/equipment.js';
+import { createEquipment, equipmentInput, stepEquipment, weapons, PISTOL, UZI } from '../src/walking/equipment.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { TURN_END, wallSteering } from '../src/walking/wallTurn.js';
 import { runnerFile } from '../src/walking/runner.js';
@@ -2111,7 +2111,7 @@ test('the two-hand layer follows both sockets without changing either rig’s fo
     const hands=(detailed ? ['hand_L','hand_R'] : ['LeftHand','RightHand']).map(name=>actor.model.getObjectByName(name));
     const p=new Vector3(), q=new Vector3(), v=new Vector3();
     const elbows=hands.map(()=>new Vector3());
-    let slip=0, toe=0, frames=0, pickup=0, reach=0;
+    let slip=0, toe=0, frames=0, pickup=0, reach=0, sprinted=-Infinity, pumping=0;
     for(let j=0;j<480;j++){
       const moving=j>=30 && j<210 || j>=350 && j<430;
       input.focus=j>=250 && j<460;
@@ -2126,6 +2126,9 @@ test('the two-hand layer follows both sockets without changing either rig’s fo
       original.pose(w,STEP,[]);
       actor.pose(w,STEP,[],kit.carry);
       const grip=actor.grip;
+      // A sprinter carries a short gun in the firing hand and pumps the other.
+      if(w.run>.3)sprinted=j;
+      const oneHand=(spec.id===PISTOL || spec.id===UZI) && j-sprinted<30;
       if(grip.tokenSize>.8){
         pickup++;
         assert.equal(kit.carry.side,-1);
@@ -2141,6 +2144,7 @@ test('the two-hand layer follows both sockets without changing either rig’s fo
         if(j>0 && j<30) assert.ok(elbows[i].distanceTo(q)<.18,spec.name+' elbow jumped during draw at '+j);
         elbows[i].copy(q);
         if(kit.carry.draw<1 || kit.busy)continue;
+        if(oneHand && i===(kit.carry.side<0 ? 1 : 0)){pumping++;continue;}
         frames++;
         wrist.getWorldPosition(p);
         slip=Math.max(slip,p.distanceTo(grip.sockets[i]));
@@ -2150,7 +2154,7 @@ test('the two-hand layer follows both sockets without changing either rig’s fo
       }
     }
     assert.ok(pickup>=8 && reach>.28,spec.name+' reload frames '+pickup+', reach '+reach);
-    assert.ok(frames>850 && slip<.001 && toe<.00001,spec.name+' error '+slip+', toe '+toe);
+    assert.ok(frames+pumping>850 && slip<.001 && toe<.00001,spec.name+' error '+slip+', toe '+toe);
     t.diagnostic((detailed?'Runner':'NPC')+' '+spec.name+' wrist error '+(slip*1000).toFixed(3)+' mm, toe difference '+toe+' m');
   }
 });

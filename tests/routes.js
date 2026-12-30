@@ -87,8 +87,19 @@ export const routes = {
   'vault-safety': ['safety', { 0: '+Alt +w', 216: 'Space', 300: '-w -Alt' }, 290],
   'vault-kong': ['drop&line=vault', { 0: '+Shift +w', 70: 'Space', 164: 'Space', 225: '-w -Shift' }, 210],
   hurdle: ['hurdle&autoHurdle=1', { 0: '+Shift +w', 96: '-w -Shift' }, 96],
-  platform: ['platform', { 0: '+w', 20: 'Space', 111: '-w' }, 96]
+  platform: ['platform', { 0: '+w', 20: 'Space', 111: '-w' }, 96],
+  // Armed footwork: holster, redraw, aim, fire, reload and run. 'h' stows.
+  pistol: ['footwork&gear=1', armed('1'), 420],
+  shotgun: ['footwork&gear=1', armed('3'), 420],
+  rocket: ['footwork&gear=1', armed('4'), 420],
+  'sprint-armed': ['footwork&gear=1', { 0: '+Shift +w', 90: '-w -Shift' }, 120],
+  'turn-armed': ['footwork&gear=1', { 4: '+q', 10: 'pan:13', 24: 'pan:0', 60: 'pan:-13', 88: 'pan:0', 120: '-q' }, 126],
+  'reverse-armed': ['footwork&gear=1', { 12: '3', 44: '+w', 74: '-w +s', 104: '-s +w', 122: '-w' }, 150]
 };
+function armed(slot) {
+  return { 12: slot, 50: 'h', 80: 'h', 110: '+aim', 140: '+fire', 142: '-fire', 190: '+fire', 192: '-fire',
+    210: 'r', 310: '-aim', 326: '+Shift +w', 390: '-w -Shift' };
+}
 
 // Ticks the capture tool lets pass before the first key.
 const SETTLE = 12;
@@ -150,7 +161,12 @@ export function playRoute(name, seen, nudge = 0) {
   let tap = false, crouchTap = false, lowerTap = false, pan = 0;
   for (let tick = -SETTLE; tick <= last; tick++) {
     for (const key of events[tick]?.split(' ') ?? []) {
-      if (key[0] === '-') { keys.delete(key.slice(1)); continue; }
+      if (key[0] === '-') {
+        keys.delete(key.slice(1));
+        if (key === '-aim') input.focus = false;
+        if (key === '-fire') input.held = false;
+        continue;
+      }
       const down = key[0] === '+' ? key.slice(1) : key;
       if (key[0] === '+') keys.add(down);
       if (down === 'Space') tap = true;
@@ -158,6 +174,10 @@ export function playRoute(name, seen, nudge = 0) {
       if (down === 'f') lowerTap = true;
       if (down.startsWith('pan:')) pan = Number(down.slice(4));
       if (PISTOL_KEYS.test(down)) input.slot = Number(down);
+      if (down === 'h') input.toggle = true;
+      if (down === 'r') input.reload = true;
+      if (down === 'aim') input.focus = true;
+      if (down === 'fire') input.held = input.fire = true;
     }
     const held = k => Number(keys.has(k));
     const side = held('d') - held('a');
@@ -182,6 +202,9 @@ export function playRoute(name, seen, nudge = 0) {
     if (kit) {
       input.yaw = angle;
       stepEquipment(kit, w, input, STEP, parts, surfaces);
+      // A press lasts one step, as in the app.
+      input.fire = input.toggle = input.reload = false;
+      input.slot = 0;
     }
     tap = crouchTap = lowerTap = false;
     // The app shows a blend of the last two steps, which also carries its rules for the joins.

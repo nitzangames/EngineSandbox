@@ -22,6 +22,7 @@ export const focusPitch = (elevation) => Math.max(-.74,Math.min(.78,elevation-.1
 export function interpolateCarry(out,a,b,t) {
   out.item=b.item;
   out.draw=a.draw+(b.draw-a.draw)*t;
+  out.put=b.put;
   out.focus=a.focus+(b.focus-a.focus)*t;
   out.ready=a.ready+(b.ready-a.ready)*t;
   out.hip=a.hip+(b.hip-a.hip)*t;
@@ -450,6 +451,8 @@ export function stepEquipment(k,w,input,dt,
     !input.focus && !input.fire && !input.held && !k.request && !k.reload && !input.reload && a.shotAge>.25;
   const drawing=allowed && !balancing && a.item===k.selected;
   a.draw=approach(a.draw,drawing ? drawLimit ?? 1 : 0,dt*(k.busy ? 10 : drawing ? drawSpeed[a.item] : 6.5));
+  // A plain holster, not a swap or a grab, lets the shown gun take its time.
+  a.put=Number(!!k.holstered && !k.busy);
   k.cooldown=Math.max(0,k.cooldown-dt);
   a.flash=Math.max(0,a.flash-dt/.155);
   if(drawing && !k.reload && (!reserves || reserves[r.id]) && k.ammo[r.id]<r.capacity &&
