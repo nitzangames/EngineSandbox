@@ -56,7 +56,7 @@ export function passageHands(hands,vault,aim) {
     shoulderQ.copy(shoulder.quaternion);
     elbowQ.copy(elbow.quaternion);
     // A hand on a wall stops short of a locked elbow, which would jump.
-    vault.guideArm(i,w.yaw,point,1,out,down,ahead,wall ? .045 : .004);
+    vault.guideArm(i,w.yaw,point,1,out,down,ahead,wall ? .055 : .004);
     arm.align();
     elbow.getWorldQuaternion(parent);
     // On a wall, follow the projection of the forearm onto the contact.
