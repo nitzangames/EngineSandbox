@@ -204,3 +204,24 @@ test('a jump or slide out of the about-turn eases off its planted shoe', () => {
     assert.ok(most < .3, `${rig.name} ${route} ankle ${(most * 100).toFixed(0)} cm in one tick`);
   }
 });
+
+test('a pad flight that ends in a grip does not fold the hips', () => {
+  const states = [];
+  playRoute('hang', (tick, w, surfaces) => { states[tick] = { w: { ...w }, surfaces }; return tick < 110; });
+  const grab = states.findIndex(s => s.w.action);
+  assert.ok(grab > 8 && states[grab - 1].w.y > 0, 'caught the ledge out of a flight');
+  for (const { actor, bones, name } of actors) {
+    const hips = bones[0][1];
+    // The same catch, with and without a fast fall from a pad before it.
+    const [plain, padded] = [false, true].map(pad => {
+      actor.releaseContacts();
+      return states.slice(0, grab + 20).map(({ w, surfaces }, tick) => {
+        actor.pose(pad && tick < grab && tick > grab - 8 ? { ...w, launchPad: 1, verticalVelocity: -7 } : w, STEP, surfaces);
+        actor.model.updateMatrixWorld(true);
+        return hips.getWorldPosition(new Vector3()).y;
+      });
+    });
+    const most = Math.max(...plain.slice(grab).map((y, i) => Math.abs(y - padded[grab + i])));
+    assert.ok(most < .01, `${name} hips dropped ${(most * 100).toFixed(0)} cm on the grip`);
+  }
+});

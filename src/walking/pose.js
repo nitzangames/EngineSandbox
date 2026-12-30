@@ -924,21 +924,27 @@ function createGroundedPose(model, mixer,
   // A pad throws the body high and hands it back with no landing of its own.
   // Take that fall in the knees and trunk while the shoes stay where they are.
   const PAD_CUSHION = .26;
-  let padFall = 0, padAge = PAD_CUSHION, padDepth = 0;
+  let padFall = 0, padAge = PAD_CUSHION, padDepth = 0, padShare = 1;
   const padFeet = legs.map(() => new THREE.Vector3()), padAxis = new THREE.Vector3();
   function cushionPad(w, dt) {
-    if (w.y > 0 && w.launchPad) { padFall = Math.max(padFall, -w.verticalVelocity); return; }
-    if (padFall > 4 && !w.impact) {
+    // Legs hanging from a grip, on a wall or carried over a vault take no
+    // landing; one already under way is let go quickly.
+    const borne = w.action || w.wallBlend > 0 || w.vaultTime < VAULT_END;
+    if (borne) padFall = 0;
+    else if (w.y > 0 && w.launchPad) { padFall = Math.max(padFall, -w.verticalVelocity); return; }
+    else if (padFall > 4 && !w.impact) {
       padAge = 0;
+      padShare = 1;
       padDepth = Math.min(.15, .02 * padFall);
     }
     padFall = 0;
-    if (padAge >= PAD_CUSHION) return;
+    if (borne) padShare = Math.max(0, padShare - dt / .08);
+    if (padAge >= PAD_CUSHION || !padShare) return;
     padAge += Math.min(dt, .1);
     // Down in eight ticks, easing into the knees, then a slower rise.
     const t = Math.min(1, padAge / PAD_CUSHION), bottom = 8 / 60 / PAD_CUSHION;
-    const amount = t < bottom ? THREE.MathUtils.smoothstep(t, 0, bottom)
-      : 1 - THREE.MathUtils.smoothstep(t, bottom, 1);
+    const amount = padShare * (t < bottom ? THREE.MathUtils.smoothstep(t, 0, bottom)
+      : 1 - THREE.MathUtils.smoothstep(t, bottom, 1));
     for (let i = 0; i < legs.length; i++) legs[i].ankle.getWorldPosition(padFeet[i]);
     pelvis.position.y -= padDepth * amount;
     padAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
