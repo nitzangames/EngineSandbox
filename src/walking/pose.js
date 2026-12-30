@@ -55,7 +55,7 @@ export function footRig(model, names) {
     hip, knee, ankle, toe, thigh, shin, kneeSide,
     restAnkle: ankle.quaternion.clone(), restToe: toe.quaternion.clone(),
     anchor: new THREE.Vector3(), target: new THREE.Vector3(), shift: new THREE.Vector3(),
-    swing: 0, contactYaw: 0, inStance: false, planted: false, contactBlend: 0, influence: 0,
+    swing: 0, contactYaw: 0, treadward: 0, inStance: false, planted: false, contactBlend: 0, influence: 0,
     slip: new THREE.Vector3(), slipAge: SLIP_TIME, slipLift: 0
   };
 }
@@ -70,6 +70,9 @@ const TURN_PLANT = .47;
 const TURN_STEP = .3, TURN_END = .6;
 // Ankle to the ball of the foot, which a turning shoe pivots on.
 const BALL = .13;
+// The centre of a standing shoe keeps this far from a riser, and an arriving
+// one crosses to it no faster than this.
+const SIDE_INSET = .13, HEEL_INSET = .165, TOE_INSET = .175, TREAD_REACH = .9;
 // How long a shoe takes to cross over when its contact is moved under it.
 const SLIP_TIME = .16;
 // How far a flat shoe reaches behind and ahead of its ankle.
@@ -97,6 +100,22 @@ function contactStartOf(side, jog, run, directional) {
 
 function bell(t, a, b, c, d) {
   return THREE.MathUtils.smoothstep(t, a, b) * (1 - THREE.MathUtils.smoothstep(t, c, d));
+}
+
+// How far a shoe centred at `centre` has to move to stand on that tread with
+// its toe short of the riser ahead and its heel clear of the one behind.
+function treadShift(surfaces, x, centre, facing) {
+  for (const p of surfaces) {
+    if (p.kind !== 'tread' || Math.abs(x - p.x) > p.w/2 || centre > p.front || centre < p.back) continue;
+    // The pointed toe reaches further from the centre than the heel. Across a
+    // flight only the width of the shoe is near a riser.
+    const depth = p.front - p.back, ahead = Math.cos(facing), along = Math.abs(ahead);
+    const heel = SIDE_INSET + (HEEL_INSET - SIDE_INSET) * along, tip = SIDE_INSET + (TOE_INSET - SIDE_INSET) * along;
+    const back = ahead > 0 ? heel : tip, front = ahead > 0 ? tip : heel;
+    return back + front > depth ? p.back + depth / 2 - centre :
+      THREE.MathUtils.clamp(centre, p.back + back, p.front - front) - centre;
+  }
+  return 0;
 }
 
 function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOverride, surfaces) {
@@ -167,16 +186,19 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
   // A shoe replanted before its old contact let go: note where that one held it.
   const replant = stance && !foot.inStance && foot.influence > .002;
   if (replant) foot.slip.subVectors(foot.anchor, toe).setY(0).clampLength(0, foot.shin * 0.8).multiplyScalar(foot.influence);
+  // Come down over the tread the shoe will stand on, not onto its nosing.
+  if (!stance) {
+    // As the gait fades out, the shoe it sets down has to be clear as well.
+    const going = Math.min(1, weight * 2);
+    const coming = THREE.MathUtils.smoothstep(foot.swing, .5, .85) * going + 1 - going;
+    const wanted = coming && treadShift(surfaces, toe.x, (foot.target.z + toe.z) * .5, yaw) * coming;
+    foot.treadward += THREE.MathUtils.clamp(wanted - foot.treadward, -TREAD_REACH * dt, TREAD_REACH * dt);
+  }
+  foot.target.z += foot.treadward;
+  toe.z += foot.treadward;
   if (stance && !foot.inStance) {
     foot.anchor.copy(toe);
-    const centre = (foot.target.z + toe.z) * 0.5;
-    for (const p of surfaces) {
-      if (p.kind !== 'tread' || Math.abs(toe.x - p.x) > p.w/2 || centre > p.front || centre < p.back) continue;
-      // Leave enough tread under the heel and ball of the arriving foot.
-      const inset = Math.min(0.13, (p.front - p.back) / 2);
-      foot.anchor.z += THREE.MathUtils.clamp(centre, p.back + inset, p.front - inset) - centre;
-      break;
-    }
+    foot.anchor.z += treadShift(surfaces, toe.x, (foot.target.z + toe.z) * .5, yaw);
     foot.contactYaw = yaw;
     foot.planted = true;
   }
@@ -247,12 +269,13 @@ function requiredDrop(foot, bend = 0.006) {
 
 // The hips drop no faster than this after a trailing shoe, and no sooner than
 // a leg is this much too short for it: a runner's heel comes up first.
+const RISER_RETURN = 12, RISER_CLIMB = 2.6;
 const DROP_RATE = .72, HEEL_SLACK = .012, HEEL_ROLL = .78, HEEL_RATE = 4, HEEL_PITCH = 1.3, GRADE_BEND = .03, PUSH_BEND = .03;
 
 // A planted shoe the hips have run on past rolls onto its ball. Moves the
 // ankle target round the ball; turnHeel then pitches the shoe to match. The
 // angle is eased, so a contact letting go never flicks the shoe flat.
-function rollHeel(foot, i, weight, roll, k, yaw, dt, bend) {
+function rollHeel(foot, i, weight, roll, k, yaw, dt, bend, toeLift = .02) {
   const share = weight * THREE.MathUtils.smoothstep(foot.influence, 0, .5);
   const needed = share > 0 && requiredDrop(foot, bend) > HEEL_SLACK;
   heelAngle[i] = 0;
@@ -282,7 +305,7 @@ function rollHeel(foot, i, weight, roll, k, yaw, dt, bend) {
   heelAngle[i] = roll[k];
   foot.target.copy(from).applyAxisAngle(heelAxes[i], roll[k]).add(toe);
   // The toes stay flat, a little below the joint the shoe turns about.
-  foot.target.y += .02 * Math.sin(roll[k]);
+  foot.target.y += toeLift * Math.sin(roll[k]);
 }
 
 // The toes stay flat on the floor as the heel peels away.
@@ -722,7 +745,7 @@ function createGroundedPose(model, mixer,
     for (const foot of legs) {
       const back = behind(w, foot);
       landing = Math.max(landing, Math.min(limit, requiredDrop(foot, bend)) * (1 - back));
-      trailing = Math.max(trailing, Math.min(limit, requiredDrop(foot)) * back);
+      trailing = Math.max(trailing, Math.min(limit, requiredDrop(foot, bend === GRADE_BEND ? bend : .006)) * back);
     }
     return Math.max(landing, Math.min(trailing, drop + DROP_RATE * dt), drop * Math.exp(-release * dt));
   }
@@ -1181,6 +1204,7 @@ function createGroundedPose(model, mixer,
       foot.planted = foot.inStance = false;
       foot.contactBlend = foot.influence = 0;
       foot.slipAge = SLIP_TIME;
+      foot.treadward = 0;
     }
     frontFoot = fresh || stances[1][STANCE_Z] > stances[0][STANCE_Z] ? 1 : 0;
     if (fresh) for (let i = 0; i < 2; i++) standingStance(stances[i], i ? -1 : 1, i === frontFoot);
@@ -2016,6 +2040,8 @@ function createGroundedPose(model, mixer,
   const lastAnkleY = new Float64Array([NaN, NaN]);
   const across = new THREE.Vector3(1, 0, 0);
   let gradeDrop = 0;
+  // How far each passing shoe is held short of a riser.
+  const riserHeld = new Float64Array(2);
   // Align the incoming stride before querying support. Otherwise both shoes
   // can sample the drop beside the beam and drag the pelvis down with them.
   function beamStride(w, surfaces) {
@@ -2087,12 +2113,12 @@ function createGroundedPose(model, mixer,
     courseRise.fill(0);
     sampleMotion(state, dt, surfaces, equipment);
     beamStance = beamStride(state, surfaces);
-    if (state.vaultOnto !== STEP_VAULT && state.vaultTime < VAULT_END) { gradeDrop = 0; lastAnkleY.fill(NaN); return; }
+    if (state.vaultOnto !== STEP_VAULT && state.vaultTime < VAULT_END) { gradeDrop = 0; lastAnkleY.fill(NaN); riserHeld.fill(0); return; }
     let nearby = 'terrain' in surfaces;
     for (const p of surfaces) {
       if (Math.abs(state.x - p.x) <= p.w/2 + 0.8 && state.z >= p.back - 0.8 && state.z <= p.front + 0.8) { nearby = true; break; }
     }
-    if (!nearby) { gradeDrop = 0; lastAnkleY.fill(NaN); return; }
+    if (!nearby) { gradeDrop = 0; lastAnkleY.fill(NaN); riserHeld.fill(0); return; }
     for (let i = 0; i < legs.length; i++) clearance[i] = Math.max(0, airSoles[i]?.() ?? 0);
     model.position.y += state.groundY;
     const airborne = state.y > 0;
@@ -2104,7 +2130,8 @@ function createGroundedPose(model, mixer,
     for (let i = 0; i < legs.length; i++) {
       const foot = legs[i];
       foot.ankle.getWorldPosition(foot.target);
-      const { x, y, z } = foot.target;
+      const { x, y } = foot.target;
+      let { z } = foot.target;
       if (!airborne) {
         // A heel can already be over level ground while the hips are still
         // on the slope. Remove the body's pitch even beyond the ramp.
@@ -2117,35 +2144,70 @@ function createGroundedPose(model, mixer,
         }
         if (incline !== pitch) tipAround(foot.ankle, across, incline - pitch);
       }
-      // A stepping shoe starts to rise before it reaches a riser, not on it.
-      const feather = Math.max(0.10 * (1 - foot.influence) * Math.min(1, state.weight * 2), .12 * stepArc(i));
-      const gap = airSoles[i]?.(surfaces, feather, bound ? Infinity : ceiling, bound ? 0.32 : 0) ?? 0;
-      // A shoe beyond the lip must not drag the hips down to a lower
-      // floor and spring back up as soon as the other foot leaves.
-      const unsupported = gap - clearance[i] > .39;
-      let correction = airborne || bound || unsupported ? Math.max(0, -gap) : clearance[i] * (1 - foot.influence) - gap;
-      let onStairs = false;
+      let stairWeight = 0, swing = 0;
       if (!airborne && !bound && state.weight > 0) {
         foot.toe.getWorldPosition(toe);
         const middle = (foot.target.z + toe.z) / 2;
-        let stairWeight = 0;
         for (const p of surfaces) {
           if (p.kind !== 'tread' || Math.abs(x - p.x) > p.w/2) continue;
           const distance = Math.max(0, p.back - middle, middle - p.front);
           stairWeight = Math.max(stairWeight, 1 - THREE.MathUtils.smoothstep(distance, 0, 0.45));
         }
         if (stairWeight) {
-          onStairs = true;
           gradeBend = GRADE_BEND;
-          const grade = groundAt(x, middle, surfaces, true);
-          const lift = 0.15 * Math.sin(Math.PI * foot.swing) * state.weight;
-          const swing = grade - state.groundY + lift;
-          correction += (swing - correction) * (1 - foot.influence) * Math.min(1, state.weight * 2) * stairWeight;
-          // The extended heel skims the stair edges with the hips. Reaching
-          // down to each tread would drive the shin through the next edge.
-          correction = Math.max(-gap, correction * (1 - slide));
+          // The passing shoe follows the pitch of the flight, then comes
+          // down to the tread it is about to stand on.
+          // Look a little ahead for it, so the next step up is not met all at once.
+          let tread = 0;
+          for (let n = 0; n < 3; n++) tread += groundAt(x, middle + Math.cos(state.yaw) * .07 * n, surfaces) / 3;
+          const grade = THREE.MathUtils.lerp(groundAt(x, middle, surfaces, true), tread,
+            foot.planted ? 1 : THREE.MathUtils.smoothstep(foot.swing, .5, .85));
+          swing = grade - state.groundY + 0.15 * Math.sin(Math.PI * foot.swing) * state.weight;
         }
       }
+      // On a flight the passing shoe stays short of the next face until it
+      // has risen over the nosing: the heel comes up, the knee folds, then
+      // the toe goes through.
+      // A shoe coming up to a riser may rise faster than one that only climbs.
+      const climb = Math.max(riserHeld[i] ? RISER_CLIMB : 1.6, state.speed * .9) * dt;
+      const rise = Math.min(Number.isFinite(lastAnkleY[i]) ? lastAnkleY[i] + climb - y : Infinity,
+        swing + (groundAt(x, z, surfaces) - state.groundY - swing) * foot.influence);
+      // A gait that is fading out hands the shoe back over a few ticks.
+      const need = stairWeight && !slide && !foot.planted && !caughtFeet ?
+        (airSoles[i]?.clearRiser(surfaces, z, rise) ?? 0) * Math.min(1, state.weight * 2) : 0;
+      const kept = riserHeld[i] * Math.exp(-RISER_RETURN * dt);
+      riserHeld[i] = airborne || bound ? 0 : Math.abs(need) > Math.abs(kept) ? need : kept;
+      const held = riserHeld[i] * (foot.planted ? 1 - foot.influence : 1);
+      if (Math.abs(held) > .001) {
+        foot.target.z += held;
+        // Held back past what the leg reaches, the heel comes up instead.
+        foot.hip.getWorldPosition(hip);
+        const reach = foot.thigh + foot.shin - .004, flat = Math.hypot(foot.target.x - hip.x, foot.target.z - hip.z);
+        foot.target.y = Math.max(foot.target.y, hip.y - Math.sqrt(Math.max(0, reach * reach - flat * flat)));
+        placeFoot(foot);
+        foot.ankle.getWorldPosition(foot.target);
+        z = foot.target.z;
+      }
+      // A stepping shoe starts to rise before it reaches a riser, not on it.
+      // A shoe coming in to land has stopped short of the next riser, and is
+      // not lifted for it.
+      const landing = !stairWeight ? 0 : foot.planted ? 1 : THREE.MathUtils.smoothstep(foot.swing, .5, .85);
+      const feather = Math.max(0.10 * (1 - foot.influence) * Math.min(1, state.weight * 2) * (1 - landing), .12 * stepArc(i));
+      // A shoe that has come down stands on what is under it, not clear of the
+      // face beside it.
+      const stood = state.vaultTime > VAULT_END * .6 ? foot.influence : 0;
+      const gap = airSoles[i]?.(surfaces, feather, bound ? Infinity : ceiling, bound ? 0.32 * (1 - stood) : 0) ?? 0;
+      // A shoe beyond the lip must not drag the hips down to a lower
+      // floor and spring back up as soon as the other foot leaves.
+      const unsupported = gap - clearance[i] > .39;
+      let correction = airborne || bound || unsupported ? Math.max(0, -gap) : clearance[i] * (1 - foot.influence) - gap;
+      if (stairWeight) {
+        correction += (swing - correction) * (1 - foot.influence) * Math.min(1, state.weight * 2) * stairWeight;
+        // The extended heel skims the stair edges with the hips. Reaching
+        // down to each tread would drive the shin through the next edge.
+        correction = Math.max(-gap, correction * (1 - slide));
+      }
+      const onStairs = stairWeight > 0;
       // A leg hanging over an open side can extend only as far as its hip permits.
       foot.target.y += Math.max(-0.20, correction);
       // When a swinging toe just clears the higher lip, lower the heel into
@@ -2155,14 +2217,17 @@ function createGroundedPose(model, mixer,
         // A shoe settling on the spot climbs onto a tread, never jumps to it.
         if (caughtFeet) foot.target.y = Math.min(foot.target.y, lastAnkleY[i] + 5 * dt);
         // Nor does one leaving a tread for the one above.
-        else if (onStairs) foot.target.y = Math.min(foot.target.y, lastAnkleY[i] + Math.max(1.6, state.speed * .9) * dt);
+        else if (onStairs) foot.target.y = Math.min(foot.target.y, lastAnkleY[i] + climb);
       }
       lastAnkleY[i] = airborne ? NaN : foot.target.y;
       if (!airborne) courseRise[i] = foot.target.y - y;
     }
     const roll = airborne || slide || bound || state.action || state.impact || state.crouch || state.jumpTime < JUMP_END ? 0 :
       THREE.MathUtils.smoothstep(state.speed, .3, 1.4);
-    for (let i = 0; i < 2; i++) rollHeel(legs[i], i, roll * behind(state, legs[i]), heelRoll, i + 2, state.yaw, dt, .006);
+    // On a flat tread a jointed shoe needs less of the floor's allowance, and
+    // a rigid block boot more, or its front edge dips into the step.
+    for (let i = 0; i < 2; i++) rollHeel(legs[i], i, roll * behind(state, legs[i]), heelRoll, i + 2, state.yaw, dt, gradeBend,
+      gradeBend !== GRADE_BEND ? .02 : rig.heel ? .008 : .034);
     // On stairs a landing knee keeps some give instead of locking to reach.
     gradeDrop = airborne ? 0 : hipDrop(state, gradeDrop, 12, 0.19, dt, gradeBend);
     // Avoid pulling the seated hips below the crest for a dangling heel.
@@ -2237,6 +2302,7 @@ function createGroundedPose(model, mixer,
       foot.inStance = foot.planted = false;
       foot.contactBlend = foot.influence = 0;
       foot.slipAge = SLIP_TIME;
+      foot.treadward = 0;
     }
   }
 
@@ -2835,6 +2901,7 @@ function createGroundedPose(model, mixer,
     hipHeight = NaN;
     pelvisDrop = 0;
     gradeDrop = 0;
+    riserHeld.fill(0);
     heelRoll.fill(0);
     transition = lastAction = 0; wasFlying = false;
     blockPlanted = false;

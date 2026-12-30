@@ -6,6 +6,7 @@ import { createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
 import { STEP } from '../src/walking/controller.js';
 import { playRoute } from './routes.js';
+import { groundAt } from '../src/walking/ground.js';
 
 // Where the feet and hips go at a run start, at take-off and after a step.
 const load = (name, withMesh = false) => loadWalkerRig({ path: 'public/characters/' + name, withMesh });
@@ -55,4 +56,62 @@ test('walking on from a step, the hips do not sink after the shoe left behind', 
   const t = trace('step', 100);
   for (let i = 80; i <= 100; i++)
     assert.ok(t[i].hips > .76, `hips sink to ${t[i].hips.toFixed(3)} m at t${i}`);
+});
+
+// Every vertex of each shoe, to see what it stands on and what it runs into.
+const mesh = actor.model.getObjectByName('studio-runner');
+actor.releaseContacts();
+actor.model.updateMatrixWorld(true);
+const soles = [[], []], point = new Vector3();
+const ankles = actor.feet.map(f => f.ankle.getWorldPosition(new Vector3()));
+for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+  mesh.localToWorld(mesh.getVertexPosition(i, point));
+  if (point.y < .12) soles[Math.abs(point.x - ankles[0].x) < Math.abs(point.x - ankles[1].x) ? 0 : 1].push(i);
+}
+
+// Per tick and shoe: its height over the tread under its ball, and how far any
+// point of it has gone into a step (the shorter way out of it).
+function onTreads(route, seen) {
+  actor.releaseContacts();
+  playRoute(route, (tick, w, surfaces, carry) => {
+    actor.pose(w, STEP, surfaces, carry);
+    actor.model.updateMatrixWorld(true);
+    if (tick < 0) return;
+    for (const [side, foot] of actor.feet.entries()) {
+      const ankle = foot.ankle.getWorldPosition(new Vector3()), toe = foot.toe.getWorldPosition(new Vector3());
+      const ball = toe.sub(ankle).setY(0).setLength(.13).add(ankle);
+      const tread = groundAt(ball.x, ball.z, surfaces);
+      let height = Infinity, into = 0;
+      for (const id of soles[side]) {
+        mesh.localToWorld(mesh.getVertexPosition(id, point));
+        const top = groundAt(point.x, point.z, surfaces);
+        if (top <= tread + .01) height = Math.min(height, point.y - tread);
+        let depth = 0;
+        while (depth < top - point.y && depth < .2 && groundAt(point.x, point.z - depth, surfaces) > point.y + .004 &&
+          groundAt(point.x, point.z + depth, surfaces) > point.y + .004) depth += .002;
+        into = Math.max(into, depth);
+      }
+      seen(tick, side, foot.planted && foot.influence > .995 && !w.y, height, into);
+    }
+  });
+}
+
+test('on a flight the support shoe stands on the tread under its ball and no shoe runs into a step', () => {
+  for (const route of ['stairs-up', 'stairs-down']) {
+    let support = 0;
+    onTreads(route, (tick, side, standing, height, into) => {
+      assert.ok(into < .022, `${route}: shoe ${side} is ${(into * 100).toFixed(1)} cm into a step at t${tick}`);
+      if (!standing) return;
+      support++;
+      assert.ok(height < .015, `${route}: shoe ${side} hovers ${(height * 100).toFixed(1)} cm at t${tick}`);
+    });
+    assert.ok(support > 60, `${route}: ${support} support ticks`);
+  }
+});
+
+test('landing on a step from its side, the shoe comes down onto it and stays', () => {
+  onTreads('step', (tick, side, standing, height) => {
+    if (standing && tick >= 74 && tick <= 90)
+      assert.ok(height < .015, `shoe ${side} hovers ${(height * 100).toFixed(1)} cm at t${tick}`);
+  });
 });

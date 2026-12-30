@@ -3,7 +3,7 @@
 import { ascentLedges, drills, practiceParts, practiceSurfaces } from '../src/parkour/layout.js';
 import { createWalker, interpolateWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { barTop, beam as gate, climbFaces, courseParts, supportsFeet, vaultRail } from '../src/walking/course.js';
-import { jumpHurdle, studioGround, tallPlatform } from '../src/walking/ground.js';
+import { jumpHurdle, stairCourse, studioGround, studioRamp, tallPlatform } from '../src/walking/ground.js';
 import { forwardAxis } from '../src/walking/jump.js';
 import { createCrouchControl } from '../src/walking/crouch.js';
 import { createEquipment, equipmentInput, stepEquipment } from '../src/walking/equipment.js';
@@ -51,6 +51,9 @@ export const routes = {
   'ledge-lower': ['lower', { 10: 'f', 174: '+d', 476: '-d', 507: 'Space' }, 600],
   ladder: ['ladder', { 0: '+w', 77: '+Space', 79: '-w', 159: '+Shift', 289: '-Space -Shift' }, 296],
   'climb-over': ['climb', { 0: '+w', 59: 'Space', 210: '-w' }, 132],
+  // The stair flight from its foot, and over the ramp and down it.
+  'stairs-up': ['stairs', { 0: '+w', 157: '-w' }, 170],
+  'stairs-down': ['ramp', { 0: '+w', 320: '-w' }, 300],
   // Take-off, and a walk on from a step.
   step: ['step', { 0: '+w', 16: 'Space', 97: '-w' }, 105],
   // Flights: standing, side and drop jumps, pads, bars and lines.
@@ -128,7 +131,8 @@ export function playRoute(name, seen, nudge = 0) {
   if (passages) shoes.passages = surfaces.passages;
   if (surfaces.explorer) shoes.explorer = surfaces.explorer;
 
-  let steering = entry === 'vault-angle' ? -Math.PI / 4 : entry === 'step' || entry === 'platform' ? -Math.PI / 2 : 0;
+  let steering = entry === 'vault-angle' ? -Math.PI / 4 : entry === 'step' || entry === 'platform' ? -Math.PI / 2 :
+    entry === 'ramp' ? Math.PI : 0;
   const w = createWalker(steering + Math.PI, { profile, autoHurdle: !!ruins || params.get('autoHurdle') === '1' });
   Object.assign(w, { cameraSprint: 1, forwardMantle: 1 });
   // The first passage starts from the course's own start.
@@ -142,6 +146,8 @@ export function playRoute(name, seen, nudge = 0) {
     const target = entry === 'step' ? studioGround[1] : studioGround.find(p => p.kind === 'landing');
     Object.assign(w, { x: target.x - target.w / 2 - 1.45, z: (target.front + target.back) / 2 });
   }
+  if (entry === 'stairs' || entry === 'ramp')
+    Object.assign(w, { x: stairCourse.x, z: entry === 'stairs' ? stairCourse.front + 1.6 : studioRamp.back - 1.6 });
   if (drill) Object.assign(w, { x: drill.x, z: drill.z, groundY: drill.y });
   if (ruins) {
     const start = ruins.checkpoints[ruins.first];
