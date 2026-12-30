@@ -25,7 +25,7 @@ const HOP=.24;
 // A hand takes half the stroke to move, so one palm is always down.
 const HAND_STROKE=.46;
 // The ledge takes shorter steps, which keeps the far palm inside the arm's reach.
-const LEDGE_STROKE=.39;
+const LEDGE_STROKE=.32;
 const handOffset=t=>.25-t+smooth(.5,1,t);
 const handLift=t=>Math.sin(Math.PI*clamp((t-.5)*2,0,1))**2;
 
@@ -143,23 +143,23 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     placeFoot(f,weight,w.yaw+knee);
   }
 
-  // One height for the whole hold, on the lower arc of the arm's reach,
-  // low enough that the far end of the stroke is still inside it. It is
-  // taken from the resting shoulder, so a planted palm never slides.
+  // One height for the whole hold, on the lower arc of the arm's reach, so
+  // the arm is all but straight at the far end of the stroke. It is taken
+  // from the resting shoulder, so a planted palm never slides.
   function ledgeHeight(i,w,x,z,yaw,curved) {
     const rest=relaxed[i], c=Math.cos(yaw), n=Math.sin(yaw);
     const dx=x-(w.x-.064*n+rest.x*c), dz=z-(w.z-.064*c-rest.x*n);
     const along=Math.abs(dx*c-dz*n)+.25*LEDGE_STROKE, off=dx*n+dz*c;
-    // Extra bend on the straight keeps the elbow from locking at the far end.
     // Round the bend the two hands stand on different lines and need more.
-    const reach=vault.armReach[i]*(curved ? .93 : .86);
+    const reach=vault.armReach[i]*(curved ? .94 : .975);
     return w.groundY+.849+rest.y-Math.sqrt(Math.max(.045,reach*reach-along*along-off*off));
   }
 
   // Where each shoe stands along the wall. A planted shoe keeps its spot
   // until its own swing, so stopping, turning back and setting off again
   // never drag it. Standing still closes the stance in one step.
-  function stance(w,travel,m) {
+  // `lean` is how far the hips may follow the feet off the middle.
+  function stance(w,travel,m,lean) {
     let dt=w.actionTime-lastTime;
     const fresh=!(dt>=0 && dt<.1);
     if(fresh) { dt=0; lastTravel=travel; still=cycleShift=centre=0; way=1; closing=-1; }
@@ -198,7 +198,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       swung[i]=q;
       footUp[i]=.045*Math.sin(Math.PI*q)**2*Math.min(1,motion*5);
     }
-    const middle=closing>=0 ? clamp((footAt[0]+footAt[1])/2-travel,-.15,.15) : 0;
+    const middle=closing>=0 ? clamp((footAt[0]+footAt[1])/2-travel,-lean,lean) : 0;
     centre+=(middle-centre)*Math.min(1,dt*9);
     return Math.sin(TAU*u)*motion;
   }
@@ -225,7 +225,8 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     model.position.x+=sway*c;
     if (!squeeze) {model.position.x-=.044*n*m; model.position.z-=.044*c*m;}
     // The root keeps its own slower sway. The hips follow the feet.
-    const step=stance(w,travel,m);
+    // On the ledge the hips stay nearer the middle of the two palms.
+    const step=stance(w,travel,m,squeeze ? .15 : .05);
     const over=((squeeze ? .03 : .018)*step-(squeeze ? .047 : .024)*rock+centre)*m;
     pelvis.getWorldPosition(point);
     point.x+=over*c; point.z-=over*n; point.y+=.021*(step*step-rock*rock)*m;
@@ -261,7 +262,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       const reach=squeeze ? HAND_STROKE : LEDGE_STROKE;
       const arm=phase(travel/reach+i*.5+.41);
       const peel=handLift(arm)*motion, stroke=handOffset(arm)*reach;
-      const span=squeeze ? (high ? .445 : .475) : .32+.03*sign*dir;
+      const span=squeeze ? (high ? .445 : .475) : .43+.01*sign*dir;
       const center=w.z-sign*span;
       const edge=s.curve ? Math.min(travel+sign*span,s.length-travel-sign*span) : Math.min(s.front-center,center-s.back);
       const support=smooth(-.12,.40,edge);
@@ -303,13 +304,26 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
         point.x=Math.min(point.x,plane-setback);
         fingers.x=Math.min(fingers.x,0);
       }
-      // In the slot the elbows stay by the sides, down and a little toward
-      // the wall, which keeps each forearm in line with its hand.
       // An arm not yet on the wall hangs clear of the thigh stepping under it.
       if(brace<1)tip(shoulders[i],forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw)),sign*(.24*(1-brace)+.3*Math.sin(Math.PI*brace))*m);
-      place(i,w,point,m*brace,normal,fingers,(squeeze ? high ? .31 : .26 : .216)-.075*peel,.044+.19*peel,
-        (squeeze ? .83 : .67)-.19*peel,squeeze ? high ? 0 : .06 : .5,squeeze ? high ? 1.06 : 1.2 : .2,
-        squeeze ? high ? .6 : 1 : .05,true,false,squeeze ? .4+.41*peel : .81);
+      // As the body comes over a palm on the ledge, that shoulder rides up
+      // and the arm stays long.
+      if(!squeeze) {
+        // Ride on the hand's stroke, which is smoother than its distance.
+        const near=clamp(.5-2*sign*handOffset(arm),0,1);
+        tip(collars[i],forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw)),-sign*(.04+.36*near)*m*brace);
+        // In the air the elbow eases between its two holds instead of
+        // following every change of reach.
+        shoulders[i].getWorldPosition(axis);
+        point.sub(axis);
+        point.setLength(mix(point.length(),vault.armReach[i]*.945,.85*handLift(arm)*motion)).add(axis);
+      }
+      // In the slot the elbows stay by the sides, down and a little toward
+      // the wall. On the ledge what bend is left points back to the wall and
+      // in, out of the silhouette.
+      place(i,w,point,m*brace,normal,fingers,(squeeze ? high ? .31 : .26 : .13)-.06*peel,.044+.19*peel,
+        (squeeze ? .83 : .67)-.19*peel,squeeze ? high ? 0 : .06 : -.34,
+        squeeze ? high ? 1.06 : 1.2 : -.08,squeeze ? high ? .6 : 1 : -.66,true,false,squeeze ? .4+.41*peel : .9,squeeze ? .055 : .022);
     }
   }
 

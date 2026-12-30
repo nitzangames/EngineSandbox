@@ -48,7 +48,7 @@ export function passageHands(hands,vault,aim) {
   // the contact and lead with the index finger as the wrist peels away.
   // A hand raised far from its gait pose passes `followed`.
   // `lean` is how far a hand on a wall turns its fingers along the forearm.
-  function place(i,w,point,weight,normal,direction,pitch,curl,fan,out,down,ahead,wall=false,followed=false,lean=.81) {
+  function place(i,w,point,weight,normal,direction,pitch,curl,fan,out,down,ahead,wall=false,followed=false,lean=.81,slack=.055) {
     if(weight<=0)return;
     const hand=hands[i];
     const arm=arms[i], {shaft,elbow,shoulder}=arm;
@@ -56,7 +56,7 @@ export function passageHands(hands,vault,aim) {
     shoulderQ.copy(shoulder.quaternion);
     elbowQ.copy(elbow.quaternion);
     // A hand on a wall stops short of a locked elbow, which would jump.
-    vault.guideArm(i,w.yaw,point,1,out,down,ahead,wall ? .055 : .004);
+    vault.guideArm(i,w.yaw,point,1,out,down,ahead,wall ? slack : .004);
     arm.align();
     elbow.getWorldQuaternion(parent);
     // On a wall, follow the projection of the forearm onto the contact.
