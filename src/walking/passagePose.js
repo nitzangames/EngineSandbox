@@ -142,7 +142,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
         closeTime+=dt;
         const k=clamp(closeTime/CLOSE,0,1);
         footAt[i]=mix(closeFrom,footAt[1-i]+sign*HIPS,smooth(0,1,k));
-        footUp[i]=Math.max(.03*Math.sin(Math.PI*k),footUp[i]-dt*.2);
+        footUp[i]=Math.max(.045*Math.sin(Math.PI*k),footUp[i]-dt*.2);
         continue;
       }
       if(closing>=0 || t<=.58) { footUp[i]=Math.max(0,footUp[i]-dt*.2); if(t<=.58)swung[i]=0; continue; }
@@ -153,7 +153,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       const was=swung[i]<q ? smooth(0,1,swung[i]) : smooth(0,1,q), now=smooth(0,1,q);
       if(was<1)footAt[i]+=(land-footAt[i])*(now-was)/(1-was);
       swung[i]=q;
-      footUp[i]=.03*Math.sin(Math.PI*q)**2*motion;
+      footUp[i]=.045*Math.sin(Math.PI*q)**2*Math.min(1,motion*5);
     }
     const middle=closing>=0 ? clamp((footAt[0]+footAt[1])/2-travel,-.15,.15) : 0;
     centre+=(middle-centre)*Math.min(1,dt*9);
@@ -196,7 +196,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     tip(head,axis.set(0,0,-1),((squeeze ? .09 : .33)*check-.026*breath)*m);
     for (let i=0;i<2;i++) {
       const f=legs[i], sign=i?-1:1;
-      const up=footUp[i]/.03, dz=footAt[i]-travel;
+      const up=footUp[i]/.045, dz=footAt[i]-travel;
       point.set(w.x-.043+.024*up,w.groundY+ankleY[i]+footUp[i],w.z-dz);
       if(s.curve) {
         sidleFrame(s,footAt[i],frame);
