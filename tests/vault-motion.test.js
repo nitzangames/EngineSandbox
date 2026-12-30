@@ -135,3 +135,19 @@ test('a late climb keeps both shoes below the hips', () => {
   });
   assert.ok(highest < .1, `a shoe rose ${highest.toFixed(2)} m over the hips`);
 });
+
+test('letting go of the stick part way up a climb does not throw a leg', () => {
+  const [entry, , ticks] = routes['tall-platform'];
+  const hips = bone('hips');
+  // Forward is let go six ticks after the jump, and in the second run held again.
+  for (const again of [{}, { 65: '+w' }]) {
+    routes['tall-platform-let-go'] = [entry, { 0: '+Shift +w', 58: 'Space', 64: '-w', ...again }, ticks];
+    let last, worst = 0;
+    during('tall-platform-let-go', 0, 1, () => {
+      const at0 = hips.getWorldPosition(new Vector3()), now = [at('foot_L').sub(at0), at('foot_R').sub(at0)];
+      if (last) worst = Math.max(worst, now[0].distanceTo(last[0]), now[1].distanceTo(last[1]));
+      last = now;
+    });
+    assert.ok(worst < .3, `a shoe moved ${worst.toFixed(2)} m from the hips in a tick`);
+  }
+});

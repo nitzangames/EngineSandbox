@@ -2016,7 +2016,7 @@ function createGroundedPose(model, mixer,
     if (vaultT === 1 && offRungs) { offRungs = false; arrivedAt = poseTime; }
     arrive(state, poseTime - arrivedAt);
     if (vaultT < 1) {
-      vault.pose(state, surfaces);
+      vault.pose(state, surfaces, dt);
       offRungs = vault.fromRungs();
       // The lip is the highest surface a climbing shoe can land on.
       // Ignore roof tops even when a leading toe passes under them first.
