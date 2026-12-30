@@ -9,7 +9,7 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
   legs, flatShoes, tip, toeDip = .01) {
   const along = new THREE.Vector3(), left = new THREE.Vector3(), hinge = new THREE.Vector3();
   const shoes=legs.map(foot=>({
-    anchor:new THREE.Vector3(),goal:new THREE.Vector3(),
+    anchor:new THREE.Vector3(),goal:new THREE.Vector3(),to:new THREE.Vector3(),span:0,
     height:foot.ankle.getWorldPosition(new THREE.Vector3()).y,
     yaw:0,heading:0
   }));
@@ -210,6 +210,17 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       // The order of the pair after it stays as if nobody had jumped the queue.
       last=jumped>=0 && next!==jumped ? jumped : next;
       jumped=rising ? next : -1;
+      shoes[free].to.copy(shoes[free].goal);
+      shoes[free].span=shoes[free].anchor.distanceTo(shoes[free].goal);
+    }
+    // A turn on the spot whose spot then runs off, as on dropping back into
+    // the kneel, would skim the floor to it. Set the shoe down where it was
+    // going, and lift it for the rest of the way with the next step.
+    if(free>=0 && !exiting){
+      const shoe=shoes[free];
+      if(shoe.span<.08 && split>.02 && split<.98 && (a.time-start)/duration>.5 &&
+          shoe.anchor.distanceTo(shoe.goal)>shoe.span+.04) shoe.goal.copy(shoe.to);
+      else shoe.to.copy(shoe.goal);
     }
     const t=ease((a.time-start)/duration,0,1);
     for(let i=0;i<legs.length;i++){
