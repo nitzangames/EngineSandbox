@@ -2657,7 +2657,7 @@ function createGroundedPose(model, mixer,
       !state.slide && Number.isFinite(lastFeet) && landing.touch(state, poseTime, touchFall, model,
         i => contactStartOf(i ? 'right' : 'left', state.jog, state.run, 0));
     if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action || onBeam || landed ||
-        (wasFlying && !flying && state.impact > 0))) {
+        (wasFlying && !flying && (state.impact > 0 || traversalPose.fallShare() > .1)))) {
       for (let i=0;i<joints.length;i++) outgoingPose[i].copy(joints[i].quaternion);
       outgoingHip.copy(pelvis.position);
       armNet.adopt();

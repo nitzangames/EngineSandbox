@@ -1190,7 +1190,9 @@ export function createParkourPose(
       leg.ankle.quaternion.copy(leg.knee.getWorldQuaternion(parent).invert().multiply(soles[i]));
     }
   }
-  return Object.assign(pose,{seat,reset(){releasedAt=NaN;near=.5;readAt=0;opened=0;loosened=0;sink=0;
+  // How much of the fall pose the last flying frame wore.
+  const fallShare=()=>opened*loosened;
+  return Object.assign(pose,{seat,fallShare,reset(){releasedAt=NaN;near=.5;readAt=0;opened=0;loosened=0;sink=0;
     standing=wideness=shownSpeed=0;rest.on=false;rest.weight.fill(0);
     ride.at=NaN;}});
 }

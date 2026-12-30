@@ -181,3 +181,14 @@ test('a jump soon after running off a deck loads without a leg jumping', () => {
     assert.ok(most < .3, `${rig.name} ankle ${(most * 100).toFixed(0)} cm in one tick`);
   }
 });
+
+test('a slide jump comes down without the legs snapping', () => {
+  routes['slide-jump'] = ['footwork', { 0: '+Shift +w', 60: 'c', 72: 'Space' }, 147];
+  for (const rig of actors) {
+    const t = trace(rig, 'slide-jump', 147);
+    const down = t.findIndex((f, i) => i > 75 && t[i-1].w.y > 0 && !f.w.y);
+    assert.ok(down > 0 && t[75].w.slideJump && !t[down].w.impact, `${rig.name} slide jump`);
+    const most = snap(t, down - 1, down + 4);
+    assert.ok(most < .2, `${rig.name} ankle ${(most * 100).toFixed(0)} cm in one tick at t${down}`);
+  }
+});
