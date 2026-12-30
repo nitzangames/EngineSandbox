@@ -5,6 +5,7 @@ import { contactSamples } from './shoes.js';
 import { sidleFrame } from './sidlePath.js';
 
 const TAU=2*Math.PI;
+const mix=(a,b,t)=>a+(b-a)*t;
 const phase=t=>t-Math.floor(t);
 // Two short periods of double support. The contact travels backwards
 // relative to the body at exactly walking speed until the limb unloads.
@@ -12,6 +13,12 @@ const offset=t=>.275-t+smooth(.55,1,t);
 const swing=t=>clamp((t-.55)/.45,0,1);
 const lift=t=>Math.sin(Math.PI*swing(t))**2;
 const pulse=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
+// The shuffle's own stride, in metres along the wall: the lead foot steps
+// out, then the trailing one closes, from .13 m apart to .63 m.
+const STRIDE=.5;
+const stride=t=>.29-t+smooth(.58,1,t);
+// Seconds for the open foot to close after stopping, and where it closes to.
+const CLOSE=.25, HIPS=.3;
 // Metres of travel along the wall for each hand to hold and move once.
 // A hand takes half the stroke to move, so one palm is always down.
 const HAND_STROKE=.46;
@@ -32,6 +39,11 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
   const oldHip=new Quaternion(), oldKnee=new Quaternion();
   const dummy=mesh?.name==='humanoid';
   const liftOff=new Float32Array(2);
+  // Each foot's spot along the wall and its height, as shown. A spot
+  // moves only while that shoe is swinging.
+  const footAt=new Float32Array(2), footUp=new Float32Array(2), swung=new Float32Array(2);
+  let lastTime=0, lastTravel=0, way=1, still=0, cycleShift=0, centre=0;
+  let closing=-1, closeTime=0, closeFrom=0;
   const ankleY=legs.map(f=>f.ankle.getWorldPosition(point).y);
   const shoulders=hands.map(h=>h.parent.parent);
   const collars=shoulders.map(j=>j.parent);
@@ -101,6 +113,53 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     return w.groundY+.849+rest.y-Math.sqrt(Math.max(.045,reach*reach-along*along-off*off));
   }
 
+  // Where each shoe stands along the wall. A planted shoe keeps its spot
+  // until its own swing, so stopping, turning back and setting off again
+  // never drag it. Standing still closes the stance in one step.
+  function stance(w,travel,m) {
+    let dt=w.actionTime-lastTime;
+    const fresh=!(dt>=0 && dt<.1);
+    if(fresh) { dt=0; lastTravel=travel; still=cycleShift=centre=0; way=1; closing=-1; }
+    const moved=travel-lastTravel;
+    if(Math.abs(moved)>1e-5)way=Math.sign(moved);
+    lastTime=w.actionTime; lastTravel=travel;
+    still=w.speed<.05 && m>.99 ? still+dt : 0;
+    if(still>.04 && closing<0) {
+      // The foot in the air closes. Else the one left behind does.
+      closing=footUp[0]>footUp[1]+.002 ? 0 : footUp[1]>footUp[0]+.002 ? 1 : w.passageDir>0 ? 1 : 0;
+      closeTime=0; closeFrom=footAt[closing];
+    } else if(w.speed>=.05 && closing>=0) {
+      closing=-1;
+      // The stride starts over with the foot on the leading side.
+      cycleShift=(way>0 ? .581 : .499)-travel/STRIDE;
+      swung.fill(0);
+    }
+    const u=travel/STRIDE+cycleShift;
+    for(let i=0;i<2;i++) {
+      const t=phase(u+i*.5), sign=i?-1:1;
+      if(fresh) { footAt[i]=travel+sign*.19+stride(t)*STRIDE; swung[i]=clamp((t-.58)/.42,0,1); }
+      if(i===closing) {
+        closeTime+=dt;
+        const k=clamp(closeTime/CLOSE,0,1);
+        footAt[i]=mix(closeFrom,footAt[1-i]+sign*HIPS,smooth(0,1,k));
+        footUp[i]=Math.max(.03*Math.sin(Math.PI*k),footUp[i]-dt*.2);
+        continue;
+      }
+      if(closing>=0 || t<=.58) { footUp[i]=Math.max(0,footUp[i]-dt*.2); if(t<=.58)swung[i]=0; continue; }
+      // Head for where this swing lands, never past the widest stance.
+      const q=way>0 ? (t-.58)/.42 : (1-t)/.42;
+      let land=travel+(way>0 ? 1-t : .58-t)*STRIDE+sign*.19+way*.145;
+      land=clamp(land,footAt[1-i]+sign*.38-.25,footAt[1-i]+sign*.38+.25);
+      const was=swung[i]<q ? smooth(0,1,swung[i]) : smooth(0,1,q), now=smooth(0,1,q);
+      if(was<1)footAt[i]+=(land-footAt[i])*(now-was)/(1-was);
+      swung[i]=q;
+      footUp[i]=.03*Math.sin(Math.PI*q)**2*motion;
+    }
+    const middle=closing>=0 ? clamp((footAt[0]+footAt[1])/2-travel,-.15,.15) : 0;
+    centre+=(middle-centre)*Math.min(1,dt*9);
+    return Math.sin(TAU*u)*motion;
+  }
+
   function shuffle(w,s,m) {
     // Take a longer step at the faster passage pace. The stagger leaves
     // room for the trailing shoe when both feet are on the ground.
@@ -121,21 +180,26 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     model.position.z-=sway*n;
     model.position.x+=sway*c;
     if (!squeeze) {model.position.x-=.044*n*m; model.position.z-=.044*c*m;}
+    // The root keeps its own slower sway. The hips follow the feet.
+    const step=stance(w,travel,m);
+    const over=((squeeze ? .03 : .018)*step-(squeeze ? .047 : .024)*rock+centre)*m;
+    pelvis.getWorldPosition(point);
+    point.x+=over*c; point.z-=over*n; point.y+=.021*(step*step-rock*rock)*m;
+    pelvis.position.copy(pelvis.parent.worldToLocal(point));
     axis.set(0,0,-1);
     tip(spine,axis,(squeeze ? .025 : -.061)*m+.019*breath*m);
-    tip(spine,axis.set(1,0,0),(-.075*rock+(squeeze ? .046 : .024)*shift)*m);
-    tip(chest,vertical,((squeeze ? -.126 : -.195)*dir+.055*rock+.042*shift)*m);
+    tip(spine,axis.set(1,0,0),(-.075*step+(squeeze ? .046 : .024)*shift)*m);
+    tip(chest,vertical,((squeeze ? -.126 : -.195)*dir+.055*step+.042*shift)*m);
     // Check the foothold at the open edge before looking ahead again.
     const check=pulse(w.actionTime%5.6,.35,1,1.32,2.01);
-    tip(neck,vertical,(glance-.06*rock-.13*check*dir)*m);
+    tip(neck,vertical,(glance-.06*step-.13*check*dir)*m);
     tip(head,axis.set(0,0,-1),((squeeze ? .09 : .33)*check-.026*breath)*m);
     for (let i=0;i<2;i++) {
       const f=legs[i], sign=i?-1:1;
-      const t=phase(cycle+i*.5), up=lift(t)*motion;
-      const dz=sign*.245+offset(t)*length;
-      point.set(w.x-.043+.024*up,w.groundY+ankleY[i]+.059*up,w.z-dz);
+      const up=footUp[i]/.03, dz=footAt[i]-travel;
+      point.set(w.x-.043+.024*up,w.groundY+ankleY[i]+footUp[i],w.z-dz);
       if(s.curve) {
-        sidleFrame(s,travel+dz,frame);
+        sidleFrame(s,footAt[i],frame);
         point.x=frame.x+(-.043+.024*up)*Math.sin(frame.yaw);
         point.z=frame.z+(-.043+.024*up)*Math.cos(frame.yaw);
       }
