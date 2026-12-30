@@ -1,8 +1,9 @@
-import { HOIST, BEAM, WHEEL, RUNG, STROKE } from './tideData.js';
+import { HOIST, BEAM, WHEEL, RUNG } from './tideData.js';
 import { contactSamples } from './shoes.js';
 import * as THREE from 'three';
 import { turnLift, TURN_END } from './wallTurn.js';
 import { softReach } from './legReach.js';
+import { ROPE_STROKE } from './vaultPose.js';
 import { CLIMB_GRIP_INSET, GRIP_MARGIN, MAX_CLIMB_RISE, VAULT_END } from './vault.js';
 import { JUMP_END, JUMP_FLIGHT, JUMP_LOAD, LANDING_LOOKAHEAD } from './jump.js';
 import { balancingAfterJump, ROLL, SHOULDER, HARD, DEEP, SOFT, PRECISION, STUMBLE, WALL, UP, SWING, WALL_STRIDE, wallLift } from './traversal.js';
@@ -616,6 +617,33 @@ export function createParkourPose(
     ride.at = clock; ride.y = w.poleY; ride.z = w.poleZ;
   }
 
+  // Both shoes hold the rope, one under it and one over. They stay put while
+  // the body rises past them, then the knees draw up for the next push.
+  function clampRope(w, blend) {
+    const span = 2 * ROPE_STROKE, u = (w.gripTravel / span % 1 + 1) % 1, held = .68;
+    const drawn = u < held ? u : held * (1 - ease(u, held, 1));
+    // Sliding, the clamp stays part way down and runs along the rope.
+    const drop = THREE.MathUtils.lerp(.3 + span * drawn, .56, w.gripSlide);
+    // Arriving at a run, the knees come up hard and settle.
+    const caught = .14 * Math.sin(Math.PI * ease(w.actionTime, 0, .45));
+    for (let i = 0; i < 2; i++) {
+      const foot = legs[i], side = i ? -1 : 1;
+      foot.hip.getWorldPosition(center);
+      target.set(w.poleX, center.y - drop + caught - (i ? .02 : .1), w.poleZ)
+        .addScaledVector(across, side * .055).addScaledVector(forward, i ? .03 : -.09);
+      foot.ankle.getWorldPosition(foot.target).lerp(target, blend);
+      softReach(foot, blend);
+      // Knees out to the sides of the rope.
+      const facing = w.yaw + side * .42;
+      foot.ankle.getWorldQuaternion(soles[i]);
+      place(foot, blend, facing);
+      planted.setFromAxisAngle(vertical, facing).multiply(flat[i]);
+      soles[i].slerp(planted, blend);
+      foot.ankle.quaternion.copy(foot.ankle.parent.getWorldQuaternion(parent).invert().multiply(soles[i]));
+      tip(foot.ankle, forward, side * (i ? .2 : .35) * blend);
+    }
+  }
+
   // Arms out low and uneven, the hips and ribs answering them and the eyes on
   // the beam. Standing still keeps small corrections.
   function edgeBalance(w, beamStance, impact) {
@@ -835,7 +863,8 @@ export function createParkourPose(
       tip(neck, across, (.1 * fast - .22 * rise) * held);
       tip(head, across, (.06 * fast - .2 * rise) * held);
       tip(head, vertical, (.45 * Math.sin(1.3 * clock) * Math.sin(.47 * clock + 1) - .6 * twist) * alive);
-      const stroke=Math.PI*w.gripTravel/(climb?STROKE:RUNG);
+      if (climb) { tip(neck, across, -.14 * held); tip(head, across, -.12 * held); }
+      const stroke=Math.PI*w.gripTravel/(climb?ROPE_STROKE:RUNG);
       const motion=Math.min(1,Math.abs(w.gripSpeed))*(climb?1-w.gripSlide:1);
       if(hands){
         const reach=blend*motion*Math.cos(stroke);
@@ -860,8 +889,8 @@ export function createParkourPose(
         let knee = .24 + .10 * effort + .62 * back - .12 * Math.max(0, kneeWave) - .08 * w.swingPump + (hands ? .14 : .22) * i;
         const trail = .035 * Math.sin(w.actionTime * 3.2 - i*1.6) * rest;
         const stride=motion*(i?1:-1)*Math.sin(stroke-.68);
-        const lift=climb?.58+.29*stride:traverse?.16+.35*stride:0;
-        const tuck=climb?.72+.32*stride:traverse?.24-.16*stride:0;
+        const lift=climb?.6:traverse?.16+.35*stride:0;
+        const tuck=climb?1:traverse?.24-.16*stride:0;
         const lag = ride.lag[i] * held;
         // Knees ride up and uneven at speed and over the top of the wheel,
         // then reach out in front on the way down.
@@ -876,6 +905,7 @@ export function createParkourPose(
         // Toes pointed, leading the front swing.
         tip(legs[i].ankle, across, (.22 + .18 * Math.max(0, swingShape(w, -.1))) * blend);
       }
+      if (climb) clampRope(w, blend);
       return;
     }
     // The kick pose rises from the moment of the push, and the wall pose
