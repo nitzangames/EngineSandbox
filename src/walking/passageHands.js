@@ -47,19 +47,21 @@ export function passageHands(hands,vault,aim) {
   // First reach a world-space wrist position. Then rotate the palm into
   // the contact and lead with the index finger as the wrist peels away.
   // A hand raised far from its gait pose passes `followed`.
-  function place(i,w,point,weight,normal,direction,pitch,curl,fan,out,down,ahead,wall=false,followed=false) {
+  // `lean` is how far a hand on a wall turns its fingers along the forearm.
+  function place(i,w,point,weight,normal,direction,pitch,curl,fan,out,down,ahead,wall=false,followed=false,lean=.81) {
     if(weight<=0)return;
     const hand=hands[i];
     const arm=arms[i], {shaft,elbow,shoulder}=arm;
     base.copy(hand.quaternion);
     shoulderQ.copy(shoulder.quaternion);
     elbowQ.copy(elbow.quaternion);
-    vault.guideArm(i,w.yaw,point,1,out,down,ahead,.004);
+    // A hand on a wall stops short of a locked elbow, which would jump.
+    vault.guideArm(i,w.yaw,point,1,out,down,ahead,wall ? .045 : .004);
     arm.align();
     elbow.getWorldQuaternion(parent);
     // On a wall, follow the projection of the forearm onto the contact.
     // A small bias toward the intended reach steadies the fingertips.
-    if(wall)direction.lerp(forearm.copy(shaft).applyQuaternion(parent),.81);
+    if(wall)direction.lerp(forearm.copy(shaft).applyQuaternion(parent),lean);
     across.crossVectors(normal,direction).normalize();
     along.crossVectors(across,normal);
     rotation.setFromRotationMatrix(matrix.makeBasis(across,normal,along)).multiply(vault.palms[i].frame);

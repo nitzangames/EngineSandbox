@@ -14,7 +14,7 @@ import { LEDGE_JUMP } from '../src/walking/ledgeJump.js';
 import { wallSteering } from '../src/walking/wallTurn.js';
 import { CLIMB } from '../src/walking/explorer.js';
 import { adventureDrill } from '../src/walking/academy.js';
-import { passageCourse } from '../src/walking/passages.js';
+import { passageCourse, passageStart } from '../src/walking/passages.js';
 import { quay, quaySpawn } from '../src/walking/showcase/quay.js';
 
 // name: [drill, { tick: keys }, last tick]
@@ -94,7 +94,12 @@ export const routes = {
   rocket: ['footwork&gear=1', armed('4'), 420],
   'sprint-armed': ['footwork&gear=1', { 0: '+Shift +w', 90: '-w -Shift' }, 120],
   'turn-armed': ['footwork&gear=1', { 4: '+q', 10: 'pan:13', 24: 'pan:0', 60: 'pan:-13', 88: 'pan:0', 120: '-q' }, 126],
-  'reverse-armed': ['footwork&gear=1', { 12: '3', 44: '+w', 74: '-w +s', 104: '-s +w', 122: '-w' }, 150]
+  'reverse-armed': ['footwork&gear=1', { 12: '3', 44: '+w', 74: '-w +s', 104: '-s +w', 122: '-w' }, 150],
+  // Through the four narrow passages.
+  squeeze: ['passages&stage=squeeze', { 0: '+w', 380: '-w' }, 396],
+  sidle: ['passages&stage=ledge', { 0: '+w', 171: '-w', 202: '+s', 253: '-s +w', 534: '-w' }, 540],
+  crawl: ['passages&stage=crawl', { 0: '+w', 268: '-w', 310: '+s', 345: '-s +w', 715: '-w' }, 730],
+  duck: ['passages&stage=duck', { 0: '+w', 183: '-w', 229: '+s', 261: '-s +w', 441: '-w' }, 445]
 };
 function armed(slot) {
   return { 12: slot, 50: 'h', 80: 'h', 110: '+aim', 140: '+fire', 142: '-fire', 190: '+fire', 192: '-fire',
@@ -126,7 +131,9 @@ export function playRoute(name, seen, nudge = 0) {
   let steering = entry === 'vault-angle' ? -Math.PI / 4 : entry === 'step' || entry === 'platform' ? -Math.PI / 2 : 0;
   const w = createWalker(steering + Math.PI, { profile, autoHurdle: !!ruins || params.get('autoHurdle') === '1' });
   Object.assign(w, { cameraSprint: 1, forwardMantle: 1 });
-  if (entry === 'passages') w.z = passages.stages.find(x => x.id === params.get('stage')).front + 3.1;
+  // The first passage starts from the course's own start.
+  if (entry === 'passages') w.z = params.get('stage') === 'squeeze' ? passageStart.z :
+    passages.stages.find(x => x.id === params.get('stage')).front + 3.1;
   // The rail and hurdle lanes start where the app's own drills put them.
   const lane = entry === 'vault' ? { x: vaultRail.x, z: vaultRail.z + 4.4, y: 0 } :
     entry === 'hurdle' ? { x: jumpHurdle.x, z: jumpHurdle.front + 5.5, y: 0 } : undefined;

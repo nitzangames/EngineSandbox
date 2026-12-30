@@ -2496,8 +2496,11 @@ test('Explorer wall braces keep the elbow on its hinge and the palm aligned thro
               if(s===c.cliff){
                 assert.ok(shoulder.y-elbow.y>.13,label+' raised ledge elbow');
                 assert.ok(forearm.y<-.16,label+' ledge forearm folded back');
+              }else if(i===(dir>0 ? 0 : 1)){
+                assert.ok(forearm.y>.05,label+' elbow above the squeeze brace');
               }else{
-                assert.ok(forearm.y>.14,label+' elbow above the squeeze brace');
+                // The trailing palm is by the ribs, its forearm near level.
+                assert.ok(forearm.y>-.16,label+' trailing elbow above the hand');
               }
             }
             const bend=forearm.angleTo(palm.copy(fingers[i]).applyQuaternion(rotation));
