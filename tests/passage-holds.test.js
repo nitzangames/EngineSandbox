@@ -99,3 +99,30 @@ test('the shuffle steps out and closes without dragging a planted shoe', async (
     }
   }
 });
+
+test('a flat shoe is not dragged on the way into a passage or out of it', () => {
+  for (const [rig, actor] of actors) {
+    for (const route of ['squeeze', 'sidle', 'duck']) {
+      const feet=(rig==='runner' ? ['foot_L','foot_R'] : ['LeftFoot','RightFoot'])
+        .map(name=>actor.model.getObjectByName(name));
+      const last=feet.map(()=>new Vector3()), now=new Vector3();
+      let flat=[0,0], drag=0, ticks=0, rest=null;
+      actor.releaseContacts();
+      playRoute(route,(tick,w,shoes)=>{
+        actor.pose(w,STEP,shoes);
+        actor.model.updateMatrixWorld(true);
+        const between=w.passageMix>.05 && w.passageMix<.95;
+        feet.forEach((foot,i)=>{
+          foot.getWorldPosition(now);
+          const height=now.y-w.groundY;
+          rest=rest===null ? height : Math.min(rest,height);
+          const down=height<rest+.012;
+          if(between && down && flat[i])drag+=Math.hypot(now.x-last[i].x,now.z-last[i].z);
+          flat[i]=down; last[i].copy(now);
+        });
+        ticks+=between;
+      });
+      assert.ok(ticks>30 && drag<.35,rig+' '+route+' dragged '+drag+' m over '+ticks+' ticks');
+    }
+  }
+});
