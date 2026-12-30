@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { loadWalkerRig } from '../tools/walker-glb.mjs';
-import { createWalkerPose } from '../src/walking/pose.js';
+import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
-import { STEP } from '../src/walking/controller.js';
+import { createWalker, STEP } from '../src/walking/controller.js';
+import { STEP_VAULT, VAULT_END } from '../src/walking/vault.js';
 import { playRoute } from './routes.js';
-import { groundAt } from '../src/walking/ground.js';
+import { groundAt, studioGround } from '../src/walking/ground.js';
 
 // Where the feet and hips go at a run start, at take-off and after a step.
 const load = (name, withMesh = false) => loadWalkerRig({ path: 'public/characters/' + name, withMesh });
@@ -134,5 +135,42 @@ test('coming to rest, a shoe part way through a step is not stopped dead', () =>
       });
       return true;
     });
+  }
+});
+
+// Just after a step up the stride clock can all but stand while the body moves
+// on, leaving the planted shoe behind the gait.
+test('setting off on a step, a planted shoe steps forward instead of dragging', async () => {
+  const dummy = await load('practice-dummy.glb');
+  const tread = studioGround[1];
+  for (const [who, body, names] of [
+    ['runner', actor, ['foot_L', 'foot_R']],
+    ['dummy', createDummyPose(dummy.scene, dummy.animations), ['LeftFoot', 'RightFoot']]
+  ]) {
+    const feet = names.map(name => body.model.getObjectByName(name));
+    // Stride phases that hold the left shoe down, then the right.
+    for (const [side, phase] of [[0, .2], [1, .7]]) {
+      const w = Object.assign(createWalker(Math.PI / 2), {
+        x: tread.x - tread.w / 2 + .5, z: (tread.front + tread.back) / 2, groundY: tread.frontY,
+        vaultOnto: STEP_VAULT, vaultTime: VAULT_END, phase
+      });
+      body.releaseContacts();
+      for (let i = 0; i < 30; i++) {
+        w.actionTime += STEP;
+        body.pose(w, STEP, studioGround);
+      }
+      const at = new Vector3(), last = new Vector3();
+      let slid = 0, rest = Infinity;
+      for (let i = 0; i < 34; i++) {
+        Object.assign(w, { speed: 1.3, vx: 1.3, weight: 1, x: w.x + 1.3 * STEP, actionTime: w.actionTime + STEP });
+        body.pose(w, STEP, studioGround);
+        body.model.updateMatrixWorld(true);
+        feet[side].getWorldPosition(at);
+        rest = Math.min(rest, at.y);
+        if (i && at.y < rest + .025) slid += Math.hypot(at.x - last.x, at.z - last.z);
+        last.copy(at);
+      }
+      assert.ok(slid < .15, `${who} shoe ${side} dragged ${slid.toFixed(3)} m`);
+    }
   }
 });

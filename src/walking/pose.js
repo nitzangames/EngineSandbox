@@ -56,7 +56,7 @@ export function footRig(model, names) {
     restAnkle: ankle.quaternion.clone(), restToe: toe.quaternion.clone(),
     anchor: new THREE.Vector3(), target: new THREE.Vector3(), shift: new THREE.Vector3(),
     swing: 0, contactYaw: 0, treadward: 0, inStance: false, planted: false, contactBlend: 0, influence: 0,
-    slip: new THREE.Vector3(), slipAge: SLIP_TIME, slipLift: 0
+    slip: new THREE.Vector3(), slipAge: SLIP_TIME, slipLift: 0, stepOver: false
   };
 }
 // Combined width of the two posed cuffs and shoes, plus turning clearance.
@@ -74,7 +74,7 @@ const BALL = .13;
 // one crosses to it no faster than this.
 const SIDE_INSET = .13, HEEL_INSET = .165, TOE_INSET = .175, TREAD_REACH = .9;
 // How long a shoe takes to cross over when its contact is moved under it.
-const SLIP_TIME = .16;
+const SLIP_TIME = .16, STEP_OVER = .055;
 // How far a flat shoe reaches behind and ahead of its ankle.
 const SOLE_HEEL = .09, SOLE_TIP = .21;
 const heelAngle = new Float64Array(2), heelAxes = [new THREE.Vector3(), new THREE.Vector3()];
@@ -204,7 +204,7 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
   }
   // End a turning contact before the pelvis winds past its supporting foot.
   const turnLimit = MAX_PLANTED_TURN + run * .22;
-  if (!stance || Math.abs(yaw - foot.contactYaw) > turnLimit) foot.planted = false;
+  if (!stance || Math.abs(yaw - foot.contactYaw) > turnLimit) foot.planted = foot.stepOver = false;
   // A stride clock carried over from a vault or a step can hold a shoe far
   // longer than the body's pace allows. Let go before the leg runs out.
   if (foot.planted && (state.x - foot.anchor.x) * state.vx + (state.z - foot.anchor.z) * state.vz > MAX_TRAIL * state.speed &&
@@ -213,7 +213,7 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
   // Ease both ends of the contact. An exponential release gives the ankle
   // its largest velocity change on the very first frame of toe-off.
   const jumping = state.jumpTime < JUMP_END && state.leap > .5 && state.speed > CAPTURE_SPEED;
-  const contactTime = foot.planted ? mixGaits(0.12, 0.055, jumping ? .066 : .04, jog, run)
+  const contactTime = foot.planted || foot.stepOver ? mixGaits(0.12, 0.055, jumping ? .066 : .04, jog, run)
     : -mixGaits(0.15, 0.07, jumping ? .09 : .05, jog, run);
   foot.contactBlend = THREE.MathUtils.clamp(foot.contactBlend + dt * (1 + extra / RUN_STRIDE + directional * Math.max(0, state.speed - 1)) / contactTime, 0, 1);
   foot.influence = THREE.MathUtils.smootherstep(foot.contactBlend, 0, 1);
@@ -223,19 +223,35 @@ function planFoot(foot, phase, side, state, jog, run, directional, dt, supportOv
     const roll = THREE.MathUtils.smoothstep(contactPhase, supportTime - .015, supportTime + .05);
     foot.influence *= 1 - roll * THREE.MathUtils.smoothstep(extra, 0, .4);
   }
+  // A plant made on a step up can be left most of a leg behind the gait. Step
+  // it forward, lifted, rather than drag it along the tread. It is not planted
+  // again until it has landed, and keeps its hold on the gait meanwhile.
+  if (foot.planted && foot.influence > .5 && state.vaultOnto === STEP_VAULT && state.vaultTime > VAULT_END * .6 && !state.y &&
+      Math.hypot(foot.anchor.x - toe.x, foot.anchor.z - toe.z) > foot.shin * 0.8) {
+    foot.slip.subVectors(foot.anchor, toe).setY(0).multiplyScalar(foot.influence);
+    foot.anchor.copy(toe);
+    foot.anchor.z += treadShift(surfaces, toe.x, (foot.target.z + toe.z) * .5, yaw);
+    foot.slip.x -= (foot.anchor.x - toe.x) * foot.influence;
+    foot.slip.z -= (foot.anchor.z - toe.z) * foot.influence;
+    foot.contactYaw = yaw;
+    foot.slipAge = 0;
+    foot.planted = false;
+    foot.stepOver = true;
+  }
   if (foot.influence > 0.002) {
     from.subVectors(foot.anchor, toe).setY(0).clampLength(0, foot.shin * 0.8);
     foot.target.addScaledVector(from, foot.influence);
     if (replant) foot.slip.addScaledVector(from, -foot.influence);
   }
-  if (replant) foot.slipAge = 0;
+  if (replant) { foot.slipAge = 0; foot.stepOver = false; }
   foot.slipLift = stepOut;
   if (foot.slipAge < SLIP_TIME) {
     // Carry it across with a little lift, so the shoe never drags or jumps.
     foot.slipAge = Math.min(SLIP_TIME, foot.slipAge + dt);
+    if (foot.stepOver && foot.slipAge === SLIP_TIME) { foot.stepOver = false; foot.planted = true; }
     const u = foot.slipAge / SLIP_TIME;
     foot.target.addScaledVector(foot.slip, 1 - THREE.MathUtils.smoothstep(u, 0, 1));
-    foot.slipLift += Math.min(.05, .2 * foot.slip.length()) * Math.sin(Math.PI * u);
+    if (!foot.stepOver) foot.slipLift += Math.min(.05, .2 * foot.slip.length()) * Math.sin(Math.PI * u);
   }
 }
 
@@ -1209,6 +1225,7 @@ function createGroundedPose(model, mixer,
       foot.contactBlend = foot.influence = 0;
       foot.slipAge = SLIP_TIME;
       foot.treadward = 0;
+      foot.stepOver = false;
     }
     frontFoot = fresh || stances[1][STANCE_Z] > stances[0][STANCE_Z] ? 1 : 0;
     if (fresh) for (let i = 0; i < 2; i++) standingStance(stances[i], i ? -1 : 1, i === frontFoot);
@@ -2283,6 +2300,8 @@ function createGroundedPose(model, mixer,
       const onStairs = stairWeight > 0;
       // A leg hanging over an open side can extend only as far as its hip permits.
       foot.target.y += Math.max(-0.20, correction);
+      // A plant stepped forward stays clear of the tread it was grounded to.
+      if (foot.stepOver && foot.slipAge < SLIP_TIME) foot.target.y += STEP_OVER * Math.sin(Math.PI * foot.slipAge / SLIP_TIME);
       // When a swinging toe just clears the higher lip, lower the heel into
       // contact over the remaining landing frames, at the pace of the gait.
       if (!airborne && Number.isFinite(lastAnkleY[i])) {
@@ -2376,6 +2395,7 @@ function createGroundedPose(model, mixer,
       foot.contactBlend = foot.influence = 0;
       foot.slipAge = SLIP_TIME;
       foot.treadward = 0;
+      foot.stepOver = false;
     }
   }
 
