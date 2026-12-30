@@ -103,6 +103,13 @@ export function pivot(w, turn, remaining, stationary, dt) {
     w.pivotClock = 0;
   }
   const t = Math.min(1, (w.pivotClock += dt) / STEP_TIME);
+  // An armed turn follows a quick pan. Carry the swinging shoe on to where
+  // the body has got to, or the step lands behind it and does nothing.
+  if (w.guard && t < .7) {
+    const to = w.yaw + turn + clamp(remaining, MAX_ARC) - w.pivotEnd;
+    const on = Math.atan2(Math.sin(to), Math.cos(to));
+    if (Math.abs(on) > .3) w.pivotEnd += on;
+  }
   const arc = w.pivotEnd - w.pivotStart;
   const weight = Math.min(1, Math.abs(arc) * 1.55);
   const lift = weight * Math.sin(Math.PI * t) ** 2;
