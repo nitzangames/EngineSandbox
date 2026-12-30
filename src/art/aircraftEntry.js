@@ -27,14 +27,11 @@ export function createPilotRig(source){
     const reach=ramp(.01,.155)*(1-ramp(.19,.34));
     const gather=ramp(.04,.17),back=ramp(.16,.31)*(1-ramp(.32,.42));
     const step=ramp(.29,.46),lift=plane?ramp(.39,.55):ramp(.445,.64),sit=ramp(.485,.704);
-    // The hips are over the sill before the trailing shoe leaves the step.
-    const across=ramp(.485,.73);
     const turn=ramp(.405,.695),duck=ramp(.33,.49)*(1-ramp(.61,.74));
     const close=ramp(.615,.71)*(1-ramp(.795,.896));
     const yaw=-s*Math.PI/2*(1+turn);
-    // Step in under the handle rather than reaching for it at full stretch.
-    const stand=lerp(a.doorX,e.x+.74,gather)+(plane?.31:.06)*back-.1*reach;
-    const x=lerp(lerp(stand,e.stepX+.02,step),0,across);
+    const stand=lerp(a.doorX,e.x+.74,gather)+(plane?.31:.06)*back;
+    const x=lerp(lerp(stand,e.stepX+.02,step),0,sit);
     const z=lerp(a.doorZ,plane?-1.02:-1.22,gather)+(plane?.18:.05)*back;
     // The hips drop into the cushion, then ride back up a little.
     const y=lerp(.934-.095*reach-.075*step,1.29,lift)-.07*ramp(.55,.72)-.028*swell(t,.66,.73,.86);
@@ -66,7 +63,7 @@ export function createPilotRig(source){
       const climb=outer?ramp(.26,.415):ramp(.37,.55);
       foot.lerp(vec(s*e.stepX,e.stepY+.088,a.doorZ+(outer?-.045:.1)),climb);
       foot.y+=.145*Math.sin(Math.PI*climb);
-      const inside=outer?ramp(.555,.765):ramp(.437,.638);
+      const inside=outer?ramp(.53,.746):ramp(.437,.638);
       const well=vec(side*.128,e.floor+.101,a.seatZ-(plane?.475:.45));
       foot.lerp(well,inside);
       foot.y+=Math.sin(Math.PI*inside)*(plane?.275:.32);
@@ -80,10 +77,13 @@ export function createPilotRig(source){
       const latch=vec(s*(track+.097*cos+handle*sin),e.sill-.065,front+handle*cos-.097*sin);
       const pull=vec(s*(track-.10*cos+.34*sin),e.sill-.07,front+.34*cos+.1*sin);
       // One hand hauls from high on the front post. The other follows,
-      // pushes low off the rear frame and then finds the seat beside him.
+      // pushes off the rear frame and then finds the seat beside him.
       const brace=outer?vec(s*(e.x+.095),1.45+.17*lift,e.front+.045):
-        vec(s*(e.x+.095),1.04+.2*lift,e.back-.04);
-      const seat=vec(-s*.27,a.seatY+.12,a.seatZ+.05);
+        vec(s*(e.x+.095),1.2+.14*lift,e.back-.04);
+      // The seat edge beside him, met as the hips come across to it.
+      const own=vec(1,0,0).applyQuaternion(model.quaternion);
+      own.multiplyScalar(Math.sign(pos(l.shoulder).sub(pos(chest)).dot(own)));
+      const seat=pos(hips).addScaledVector(own,.3).setY(a.seatY+.16);
       // Neither arm locks out toward a post he has not stepped up to yet.
       const shoulder=pos(l.shoulder),most=.9*l.length;
       brace.sub(shoulder).clampLength(0,most).add(shoulder);
@@ -100,17 +100,18 @@ export function createPilotRig(source){
           hand.lerp(controls,ramp(.5,.72));
         }
       }else{
-        hand.lerp(brace,ramp(.3,.45));
+        // The helicopter's rear post is out of reach from the skid.
+        if(plane)hand.lerp(brace,ramp(.3,.45));
         hand.lerp(seat,ramp(.52,.68));
         hand.lerp(controls,ramp(.73,.89));
+        // Lift it over the thigh on the way to the stick.
+        hand.y+=.09*Math.sin(Math.PI*ramp(.7,.89));
         // The trunk turns past these points, so keep the hand to its own
         // side of it until it reaches round in front.
-        const centre=pos(chest),right=vec(1,0,0).applyQuaternion(model.quaternion);
-        const own=Math.sign(pos(l.shoulder).sub(centre).dot(right));
-        const off=hand.clone().sub(centre);
+        const off=hand.clone().sub(pos(chest));
         const least=.25*(1-smoothstep(off.dot(vec(0,0,1).applyQuaternion(model.quaternion)),.14,.32))*ramp(.3,.45);
-        const short=least-off.dot(right)*own;
-        if(short>0)hand.addScaledVector(right,own*short);
+        const short=least-off.dot(own);
+        if(short>0)hand.addScaledVector(own,short);
       }
       const fingers=vec(-s,-.38,0).lerp(vec(0,.1,-1),turn);
       // Behind the body the fingers trail after the forearm.
@@ -121,7 +122,9 @@ export function createPilotRig(source){
       const grab=outer&&plane?close:0;
       const hold=outer&&plane?ramp(.88,.98):ramp(.55,.72);
       // Elbows stay under a high grip instead of winging out beside the head.
-      grasp(l,hand,fingers,Math.min(1,.53*latchGrip+.45*grab+.67*hold+.62*braced),ramp(0,.12),.55*swell(t,.16,.38,.66));
+      // Reaching back to the seat, the free elbow goes out to the side.
+      grasp(l,hand,fingers,Math.min(1,.53*latchGrip+.45*grab+.67*hold+.62*braced),ramp(0,.12),
+        .55*swell(t,.16,.38,.66),outer?0:1.2*swell(t,.3,.5,.95));
     }
     const start=ramp(0,.1);
     if(start<1)for(let j=1;j<joints.length;j++)joints[j].quaternion.slerp(rest[j],1-start);

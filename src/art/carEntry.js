@@ -151,7 +151,7 @@ export function createEntryRig(source,bodies){
         spec.deck+grip.y+rim*Math.cos(wheelRake),f.wheelZ+grip.z-rim*Math.sin(wheelRake));
       // The rear door frame, and the inboard edge of the seat.
       // Leaving, the hand stays low so it never crowds the ducked head.
-      const frame=vec(s*(half-(out?.04:.13)),spec.deck+(out?-.1:.14),f.back+.02);
+      const frame=vec(s*(half-.13),spec.deck+(out?.06:.14),f.back+.02);
       const cushion=vec(s*(f.seatX-.24),f.seatY+.1,f.seatZ-.06);
       if(outer){
         // Follow the moving latch during the pull. Release as it swings
@@ -178,7 +178,7 @@ export function createEntryRig(source,bodies){
       // shoulder, and take the weight on the seat as the hips come down.
       if(!outer && !roll)hand.lerp(cushion,out?ramp(.39,.60):ramp(.42,.61));
       if(crossing){
-        const support=outer?vec(f.seatX+.15,f.seatY+.05,f.seatZ+.07):vec(-.12,spec.deck+.14,f.wheelZ+.065);
+        const support=outer?vec(.39,f.seatY+.058,f.seatZ-.105):vec(-.12,spec.deck+.14,f.wheelZ+.065);
         hand.lerp(support,outer?ramp(.8,.968):ramp(.67,.96));
         hand.lerp(wheel,outer?ramp(1.04,1.36):ramp(.971,1.243));
       }else if(outer)hand.lerp(wheel,ramp(.855,1));

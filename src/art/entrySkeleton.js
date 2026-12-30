@@ -67,7 +67,7 @@ export function createEntrySkeleton(source){
   // fold the hand back. The driver and pilot share the same grip motion.
   // raised blends the elbow forward and under for a hand above the shoulder,
   // where the usual down-and-back guide lines up with the arm and flips.
-  function reach(l,target,direction,grip,weight,raised=0){
+  function reach(l,target,direction,grip,weight,raised=0,wide=0){
     const {shoulder,elbow,hand,sign,hinge}=l;
     const distance=target.distanceTo(pos(shoulder));
     const extend=weight*THREE.MathUtils.smoothstep(distance,.37,.63);
@@ -75,7 +75,7 @@ export function createEntrySkeleton(source){
     const local=target.clone().sub(pos(shoulder)).applyQuaternion(model.quaternion.clone().invert()).normalize();
     collar.rotateY(-sign*.34*local.z*extend);
     collar.rotateZ(sign*(.11+.31*Math.max(0,local.y))*extend);
-    const pole=vec(sign*.6,-1,-.89+1.5*raised).applyQuaternion(model.quaternion);
+    const pole=vec(sign*(.6+wide),-1,-.89+1.5*raised).applyQuaternion(model.quaternion);
     solve(shoulder,elbow,hand,target,pole,.044);
     hinge.align();
     elbow.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(hinge.shaft,sign*(.13+.47*grip)));

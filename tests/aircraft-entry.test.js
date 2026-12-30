@@ -136,18 +136,25 @@ test('the pilot climbs in with bent arms that stay out of his own trunk',async()
     return point.distanceTo(along.multiplyScalar(t).add(low));
   };
   for(const i of [PLANE,HELI])for(const side of [-1,1]){
-    let inside=Infinity,flex=180;
+    let inside=Infinity,flex=180,flip=0;
+    const last=arms.map(()=>null);
     for(let k=0;k<=aircraft[i].entry.ticks;k++){
       const t=k/aircraft[i].entry.ticks;
       rig.sample(i,side,t);rig.model.updateMatrixWorld(true);
       hips.getWorldPosition(low);neck.getWorldPosition(high);
+      arms.forEach(([upper],j)=>{
+        if(last[j])flip=Math.max(flip,last[j].angleTo(upper.quaternion)*180/Math.PI);
+        last[j]=upper.quaternion.clone();
+      });
       for(const [upper,fore,hand] of arms){
         upper.getWorldPosition(a);fore.getWorldPosition(b);hand.getWorldPosition(c);
         inside=Math.min(inside,clear(c),clear(b.clone().lerp(c,.5)));
         // Standing on one leg to take the posts.
-        if(t>.34 && t<.42)flex=Math.min(flex,b.clone().sub(a).angleTo(c.clone().sub(b))*180/Math.PI);
+        // An arm left hanging is not reaching for anything.
+        if(t>.34 && t<.42 && a.y-c.y<.35)flex=Math.min(flex,b.clone().sub(a).angleTo(c.clone().sub(b))*180/Math.PI);
       }
     }
+    assert.ok(flip<30,(i===PLANE?'plane ':'helicopter ')+side+' arm flipped '+flip);
     assert.ok(inside>.13,(i===PLANE?'plane ':'helicopter ')+side+' arm through the trunk '+inside);
     assert.ok(flex>28,(i===PLANE?'plane ':'helicopter ')+side+' elbows locked '+flex);
   }
