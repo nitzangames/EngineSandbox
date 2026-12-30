@@ -1,4 +1,4 @@
-import { walkerFields as walkerKeys, STEP } from './walkerData.js';
+import { walkerFields as walkerKeys, shownFields, STEP } from './walkerData.js';
 import { createCarry } from './equipment.js';
 
 const carryKeys = Object.keys(createCarry());
@@ -57,6 +57,8 @@ export function movementTrace() {
 export function readMovement(take, frame, w, carry) {
   // Older recordings predate the first stride assist after a corner grip.
   for (const k of walkerKeys) w[k]=take.columns[k]?.[frame] ?? 0;
+  // Before the pose had step columns of its own, it showed the walker's.
+  for (const [shown, kept] of shownFields) if (!take.columns[shown]) w[shown]=w[kept];
   // Recordings made before profiles always used the full traversal set.
   if (!take.columns.adventureMoves) w.adventureMoves=1;
   if (!take.columns.climbFace) w.climbFace=-1;

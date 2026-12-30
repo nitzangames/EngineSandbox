@@ -15,7 +15,9 @@ const footworkState = {
   load: 0, drive: 0, lateral: 0, curveLean: 0,
   guard: 0, cutFoot: 0, cutTime: 0, cutYaw: 0, cutX: 0, cutZ: 0, cutSprint: 0, turnAsk: 0,
   pivotFoot: 0, pivotClock: 0, pivotStart: 0, pivotEnd: 0,
-  leftYaw: 0, rightYaw: 0, leftLift: 0, rightLift: 0
+  leftYaw: 0, rightYaw: 0, leftLift: 0, rightLift: 0,
+  shownPivotFoot: 0, shownPivotClock: 0, shownPivotStart: 0, shownPivotEnd: 0,
+  shownLeftYaw: 0, shownRightYaw: 0, shownLeftLift: 0, shownRightLift: 0
 };
 
 const vaultState = {
@@ -131,7 +133,7 @@ const jumpState = {
 // marked, clear hurdles without a jump press.
 export function createWalker(yaw = 0.63, options) {
   return { ...vaultState, ...traversalState, ...footworkState, ...jumpState, x: 0, z: 0, yaw, crouch: 0, slide: 0, slideRemaining: 0, crouchDown: 0, slideHeld: 0,
-    vx: 0, vz: 0, leftStep: 0, rightStep: 0, backStep: 0, lookYaw: 0, speed: 0, phase: 0.33, weight: 0, jog: 0, run: 0,
+    vx: 0, vz: 0, leftStep: 0, rightStep: 0, backStep: 0, shownLeft: 0, shownRight: 0, shownBack: 0, shownLead: 0, lookYaw: 0, speed: 0, phase: 0.33, weight: 0, jog: 0, run: 0,
     adventureMoves: Number(options?.profile === 'adventure' || options?.profile === 'explorer'),
     explorerMoves: Number(options?.profile === 'explorer'),
     passage: 0, passageMix: 0, passageDir: 0, passageMotion: 0, passageTurn: 0, passageBrake: 0,
@@ -143,4 +145,9 @@ export function createWalker(yaw = 0.63, options) {
 }
 
 export const walkerFields = Object.keys(createWalker());
+
+// Fields only the pose reads, each beside the walker field it follows.
+export const shownFields = [['shownLeft', 'leftStep'], ['shownRight', 'rightStep'], ['shownBack', 'backStep'],
+  ...['PivotFoot', 'PivotClock', 'PivotStart', 'PivotEnd', 'LeftYaw', 'RightYaw', 'LeftLift', 'RightLift']
+    .map(k => ['shown' + k, k[0].toLowerCase() + k.slice(1)])];
 export const vaultFields = Object.keys(vaultState);

@@ -54,8 +54,9 @@ export function transferWeight(w, oldX, oldZ, turn, dt) {
 
 export function clearFootwork(w) {
   w.curveLean=w.cutTime=w.cutFoot=w.guard=0;
-  w.drive = w.lateral = w.load = w.pivotFoot = w.pivotClock = w.pivotStart = w.pivotEnd = 0;
-  w.leftLift = w.rightLift = w.leftYaw = w.rightYaw = 0;
+  w.drive = w.lateral = w.load = 0;
+  clearPivot(w, STEPPED);
+  clearPivot(w, SHOWN);
 }
 
 // Give the incoming crouch or jump anticipation time to take the load.
@@ -69,60 +70,76 @@ export function releaseFootwork(w, dt) {
 
 const STEP_TIME = .18;
 const MAX_ARC = 1.05;
+// The walker's turning steps, and the ones the pose shows. They part only
+// while a drawn weapon turns, when the shown shoe is carried on after the body.
+const STEPPED = { foot: 'pivotFoot', clock: 'pivotClock', start: 'pivotStart', end: 'pivotEnd',
+  leftYaw: 'leftYaw', rightYaw: 'rightYaw', leftLift: 'leftLift', rightLift: 'rightLift' };
+const SHOWN = { foot: 'shownPivotFoot', clock: 'shownPivotClock', start: 'shownPivotStart', end: 'shownPivotEnd',
+  leftYaw: 'shownLeftYaw', rightYaw: 'shownRightYaw', leftLift: 'shownLeftLift', rightLift: 'shownRightLift' };
 
 export function pivot(w, turn, remaining, stationary, dt) {
+  stepPivot(w, STEPPED, turn, remaining, stationary, dt, false);
+  stepPivot(w, SHOWN, turn, remaining, stationary, dt, w.guard);
+}
+
+function clearPivot(w, k) {
+  w[k.foot] = w[k.clock] = w[k.start] = w[k.end] = 0;
+  w[k.leftLift] = w[k.rightLift] = w[k.leftYaw] = w[k.rightYaw] = 0;
+}
+
+function stepPivot(w, k, turn, remaining, stationary, dt, carryOn) {
   if (!stationary) {
-    w.pivotFoot = w.pivotClock = w.pivotStart = w.pivotEnd = 0;
-    w.leftYaw = ease(w.leftYaw, 0, 24, dt);
-    w.rightYaw = ease(w.rightYaw, 0, 24, dt);
-    w.leftLift = ease(w.leftLift, 0, 24, dt);
-    w.rightLift = ease(w.rightLift, 0, 24, dt);
+    w[k.foot] = w[k.clock] = w[k.start] = w[k.end] = 0;
+    w[k.leftYaw] = ease(w[k.leftYaw], 0, 24, dt);
+    w[k.rightYaw] = ease(w[k.rightYaw], 0, 24, dt);
+    w[k.leftLift] = ease(w[k.leftLift], 0, 24, dt);
+    w[k.rightLift] = ease(w[k.rightLift], 0, 24, dt);
     return;
   }
 
-  w.leftYaw -= turn;
-  w.rightYaw -= turn;
-  if (!w.pivotFoot) {
-    w.leftLift = w.rightLift = 0;
-    const left = remaining - w.leftYaw, right = remaining - w.rightYaw;
+  w[k.leftYaw] -= turn;
+  w[k.rightYaw] -= turn;
+  if (!w[k.foot]) {
+    w[k.leftLift] = w[k.rightLift] = 0;
+    const left = remaining - w[k.leftYaw], right = remaining - w[k.rightYaw];
     if (Math.max(Math.abs(left), Math.abs(right)) < .12) {
       // A slow pan still accumulates a step. Only relax a small offset
       // once the camera has settled.
       if (!turn) {
-        w.leftYaw = ease(w.leftYaw, 0, 7, dt);
-        w.rightYaw = ease(w.rightYaw, 0, 7, dt);
+        w[k.leftYaw] = ease(w[k.leftYaw], 0, 7, dt);
+        w[k.rightYaw] = ease(w[k.rightYaw], 0, 7, dt);
       }
       return;
     }
     // Open the inside foot first. The trailing foot then catches up, or
     // steps past it if the turn continues.
-    w.pivotFoot = Math.abs(Math.abs(left) - Math.abs(right)) < .04 ?
+    w[k.foot] = Math.abs(Math.abs(left) - Math.abs(right)) < .04 ?
       Math.sign(left + right) : Math.abs(left) > Math.abs(right) ? 1 : -1;
-    w.pivotStart = w.yaw + turn + (w.pivotFoot > 0 ? w.leftYaw : w.rightYaw);
-    w.pivotEnd = w.yaw + turn + clamp(remaining, MAX_ARC);
-    w.pivotClock = 0;
+    w[k.start] = w.yaw + turn + (w[k.foot] > 0 ? w[k.leftYaw] : w[k.rightYaw]);
+    w[k.end] = w.yaw + turn + clamp(remaining, MAX_ARC);
+    w[k.clock] = 0;
   }
-  const t = Math.min(1, (w.pivotClock += dt) / STEP_TIME);
+  const t = Math.min(1, (w[k.clock] += dt) / STEP_TIME);
   // An armed turn follows a quick pan. Carry the swinging shoe on to where
   // the body has got to, or the step lands behind it and does nothing.
-  if (w.guard && t < .7) {
-    const to = w.yaw + turn + clamp(remaining, MAX_ARC) - w.pivotEnd;
+  if (carryOn && t < .7) {
+    const to = w.yaw + turn + clamp(remaining, MAX_ARC) - w[k.end];
     const on = Math.atan2(Math.sin(to), Math.cos(to));
-    if (Math.abs(on) > .3) w.pivotEnd += on;
+    if (Math.abs(on) > .3) w[k.end] += on;
   }
-  const arc = w.pivotEnd - w.pivotStart;
+  const arc = w[k.end] - w[k.start];
   const weight = Math.min(1, Math.abs(arc) * 1.55);
   const lift = weight * Math.sin(Math.PI * t) ** 2;
-  const offset = w.pivotStart + t * t * (3 - 2 * t) * arc - (w.yaw + turn);
-  if (w.pivotFoot > 0) {
-    w.leftYaw = offset;
-    w.leftLift = lift;
+  const offset = w[k.start] + t * t * (3 - 2 * t) * arc - (w.yaw + turn);
+  if (w[k.foot] > 0) {
+    w[k.leftYaw] = offset;
+    w[k.leftLift] = lift;
   } else {
-    w.rightYaw = offset;
-    w.rightLift = lift;
+    w[k.rightYaw] = offset;
+    w[k.rightLift] = lift;
   }
   if (t === 1) {
-    w.pivotFoot = w.pivotClock = w.pivotStart = w.pivotEnd = 0;
-    w.leftLift = w.rightLift = 0;
+    w[k.foot] = w[k.clock] = w[k.start] = w[k.end] = 0;
+    w[k.leftLift] = w[k.rightLift] = 0;
   }
 }

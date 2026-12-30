@@ -1,7 +1,7 @@
 import { atWheelStop, tideGrip } from './tideworks.js';
 import { stepPassage } from './passages.js';
 import { CLIMB, atFirstGrip, stepExplorer } from './explorer.js';
-import { walkerFields, vaultFields } from './walkerData.js';
+import { walkerFields, vaultFields, shownFields } from './walkerData.js';
 export { STEP, createWalker } from './walkerData.js';
 import { approachingWallInJump, MAX_WALL_RISE, WALL_OFFSET, balancingAfterJump, clearPath, stepTraversal, keepGrip, land, runningRoll, floorInfo, GRIP_TIME, LOWER, LEDGE_JUMP, SWING, SOFT, PRECISION, ROLL, ROLL_DRAG, SHOULDER, HARD, DEEP, STUMBLE } from './traversal.js';
 import { clearDeckFace, faceAt, flatGround, groundAt, isBeam, jumpSupportAhead, padContact, parapetAhead, sweepGround, uphillTakeoff } from './ground.js';
@@ -103,6 +103,9 @@ const STEP_OFF_TIME = .4;
 export function interpolateWalker(previous, current, alpha, display) {
   // A finished action clock must stay exactly at its endpoint between ticks.
   for (const key of walkerFields) display[key] = previous[key] + (current[key] - previous[key]) * alpha;
+  // In the shown state the pose's own columns stand in for the walker's.
+  for (const [shown, kept] of shownFields) display[kept] = display[shown];
+  display.phase += display.shownLead;
   display.cutFoot=current.cutFoot;
   display.cutSprint=current.cutSprint;
   display.cutYaw=current.cutYaw;
@@ -275,7 +278,7 @@ function moveRelative(w, inputX, inputZ, movementYaw, turn, pace, flying, dt, gr
   return Math.hypot(w.vx, w.vz);
 }
 
-function directionalStride(w, frontStride, dt, adventure, intendedSide, hold) {
+function directionalStride(w, frontStride, dt, adventure, intendedSide, coasting) {
   let side = w.vx * Math.cos(w.yaw) - w.vz * Math.sin(w.yaw);
   const forward = w.vx * Math.sin(w.yaw) + w.vz * Math.cos(w.yaw);
   // Lead the blend during braking. The planted leg takes the load while
@@ -288,15 +291,24 @@ function directionalStride(w, frontStride, dt, adventure, intendedSide, hold) {
   const along = Math.abs(forward) / (forward > 0 ? frontStride : BACK_STRIDE);
   const total = across + along;
   const inverse = !adventure && total > 1e-8 ? 1 / total : 0;
-  const blend = hold ? 0 : 1 - Math.exp(-(reversing ? 21 : 14) * dt);
+  const blend = 1 - Math.exp(-(reversing ? 21 : 14) * dt);
   w.leftStep += ((side > 0 ? across * inverse : 0) - w.leftStep) * blend;
   w.rightStep += ((side < 0 ? across * inverse : 0) - w.rightStep) * blend;
   w.backStep += ((forward < 0 ? along * inverse : 0) - w.backStep) * blend;
+  // The pose keeps the gait it was stepping in while a released stick
+  // coasts to a stop. Nothing in the simulation reads these shares.
+  const shown = coasting ? 0 : blend;
+  w.shownLeft += ((side > 0 ? across * inverse : 0) - w.shownLeft) * shown;
+  w.shownRight += ((side < 0 ? across * inverse : 0) - w.shownRight) * shown;
+  w.shownBack += ((forward < 0 ? along * inverse : 0) - w.shownBack) * shown;
   // Run the shared clip clock at the stride length actually being shown.
   // A new heading can arrive several ticks before its strafe clip takes over.
-  const forwardShare = Math.max(0, 1 - w.leftStep - w.rightStep - w.backStep);
-  return Math.hypot(w.leftStep * LEFT_STRIDE + w.rightStep * RIGHT_STRIDE,
-    forwardShare * frontStride + w.backStep * BACK_STRIDE);
+  return mixedStride(w.leftStep, w.rightStep, w.backStep, frontStride);
+}
+
+function mixedStride(left, right, back, frontStride) {
+  const forwardShare = Math.max(0, 1 - left - right - back);
+  return Math.hypot(left * LEFT_STRIDE + right * RIGHT_STRIDE, forwardShare * frontStride + back * BACK_STRIDE);
 }
 
 // Sweep the extended shoe ahead of the torso against low solids. As the
@@ -530,6 +542,7 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
         w.run += (exitRun - w.run) * blend;
         w.jog += (exitJog - w.jog) * blend;
         w.leftStep *= 1 - blend; w.rightStep *= 1 - blend; w.backStep *= 1 - blend;
+        w.shownLeft *= 1 - blend; w.shownRight *= 1 - blend; w.shownBack *= 1 - blend;
       }
     }
     return;
@@ -1211,9 +1224,8 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
   const frontStride = mixGaits(STRIDE, JOG_STRIDE, runStride(nextSpeed), w.jog, w.run);
   const intendedSide=w.cutFoot ? inputX*Math.cos(w.yaw)-inputZ*Math.sin(w.yaw) : 0;
   // A released stick leaves the facing mode while the body still travels.
-  // Keep the gait it was stepping in until the walk has faded out.
-  const released = adventure && !amount && w.weight > 0;
-  const clipStride = facingYaw === undefined ? frontStride : directionalStride(w, frontStride, dt, adventure,intendedSide, released);
+  const coasting = adventure && !amount && w.weight > 0;
+  const clipStride = facingYaw === undefined ? frontStride : directionalStride(w, frontStride, dt, adventure,intendedSide, coasting);
   // Extend the contact distance for a full-speed armed sidestep. Simply
   // speeding up the short walking cycle produced four cycles per second.
   const stride = armed ? Math.max(clipStride, Math.min(1.48,nextSpeed / 2.14)) : clipStride;
@@ -1233,10 +1245,21 @@ export function stepWalker(w, inputX, inputZ, dt, pace = 'walk', jumpPressed = f
     w.flightPhaseRate = Math.max(0, nextContact - w.phase) / duration;
   }
   w.phase += flying ? phaseStep * (1 - w.leap) + w.flightPhaseRate * (w.launchFoot ? airDt : dt) * w.leap : phaseStep;
+  // A held gait keeps its own stride length. The shown clock runs apart by
+  // the difference until he walks on, or nothing of the walk is left to see.
+  if (!w.weight) w.shownLead = 0;
+  else if (coasting && facingYaw !== undefined) {
+    const held = mixedStride(w.shownLeft, w.shownRight, w.shownBack, frontStride);
+    const length = armed ? Math.max(held, Math.min(1.48,nextSpeed / 2.14)) : held;
+    let step = travel / (length * Math.max(w.weight, 0.32));
+    if (armed && grounded) step = Math.min(step, dt*2.25);
+    w.shownLead += (step - phaseStep) * (flying ? 1 - w.leap : 1);
+  } else w.shownLead *= Math.exp(-6 * dt);
   if (w.launchFoot && flying && !w.y) {
     // A higher step or lower roof changes the duration of the flight.
     const contact = landingPhase(w);
     w.phase = Math.round(w.phase - contact) + contact;
+    w.shownLead = 0;
   }
   if (bounce) {
     // Absorb the incoming fall, then spend the last part of the crouch

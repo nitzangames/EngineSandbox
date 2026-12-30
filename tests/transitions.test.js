@@ -4,7 +4,9 @@ import { Vector3 } from 'three';
 import { loadWalkerRig } from '../tools/walker-glb.mjs';
 import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
-import { STEP } from '../src/walking/controller.js';
+import { createWalker, interpolateWalker, stepWalker, STEP } from '../src/walking/controller.js';
+import { pivot } from '../src/walking/footwork.js';
+import { speedBlend } from '../src/walking/gait.js';
 import { playRoute } from './routes.js';
 
 // Getting going, stopping and turning round on flat ground.
@@ -116,4 +118,45 @@ test('a shoe that moves as the body stops is lifted over, never dragged', () => 
       }
     }
   }
+});
+
+// What the pose holds on to must not reach the walker: a jump reads its step shares.
+test('a released sidestep fades out of the walker, and sets the next jump', () => {
+  for (let gap = 1; gap <= 20; gap++) {
+    const w = createWalker(Math.PI);
+    const step = (x, z, mode, jump = false) =>
+      stepWalker(w, x, z, STEP, 'run', jump, Math.PI, false, [], [], false, false, jump, mode);
+    for (let i = 0; i < 60; i++) step(0, -1, 'adventure');
+    for (let i = 0; i < 14; i++) step(1, 0, 'strafe');
+    const held = [w.shownLeft, w.shownRight, w.shownBack];
+    assert.deepEqual(held, [w.leftStep, w.rightStep, w.backStep]);
+    assert.ok(held[0] + held[1] > .3);
+    let sum, speed;
+    for (let i = 1; i <= gap; i++) {
+      const before = [w.leftStep, w.rightStep, w.backStep];
+      sum = before[0] + before[1] + before[2];
+      speed = w.speed;
+      step(0, 0, 'adventure', i === gap);
+      for (const [k, now] of [w.leftStep, w.rightStep, w.backStep].entries())
+        assert.ok(Math.abs(now - before[k] * Math.exp(-14 * STEP)) < 1e-12, `gap ${gap} tick ${i} share ${k} ${now}`);
+      if (w.weight) assert.deepEqual([w.shownLeft, w.shownRight, w.shownBack], held, `gap ${gap}: the shown gait is kept`);
+    }
+    const shown = { ...w };
+    interpolateWalker(w, w, 1, shown);
+    assert.deepEqual([shown.leftStep, shown.rightStep, shown.backStep], [w.shownLeft, w.shownRight, w.shownBack]);
+    const leap = speedBlend(speed, .45, 2.6) * Math.max(0, 1 - sum);
+    assert.ok(Math.abs(w.leap - leap) < 1e-12, `gap ${gap} leap ${w.leap.toFixed(3)} for ${leap.toFixed(3)}`);
+    assert.equal(w.launchFoot !== 0, leap > .5, `gap ${gap} launch foot ${w.launchFoot}`);
+  }
+});
+
+test('only the shown shoe is carried on after a drawn weapon turns', () => {
+  const w = createWalker(0);
+  w.guard = 1;
+  pivot(w, 0, .5, true, STEP);
+  const end = w.pivotEnd;
+  // The pan runs on while the shoe is in the air.
+  for (let i = 0; i < 5; i++) pivot(w, 0, 1, true, STEP);
+  assert.equal(w.pivotEnd, end);
+  assert.ok(w.shownPivotEnd > end + .3, `shown step ends at ${w.shownPivotEnd.toFixed(2)}`);
 });

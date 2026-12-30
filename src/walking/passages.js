@@ -83,7 +83,7 @@ function begin(w,s,index,dir) {
   w.passageMotion=smooth(0,.55,Math.abs(w.vz));
   w.vaultReady=w.stepVaultReady=w.climbReady=w.jumpBuffer=w.lookYaw=0;
   w.jumpTime=JUMP_END;
-  w.leftStep=w.rightStep=w.backStep=w.narrow=w.balance=0;
+  w.leftStep=w.rightStep=w.backStep=w.shownLeft=w.shownRight=w.shownBack=w.shownLead=w.narrow=w.balance=0;
   w.vx=0;
 }
 
