@@ -109,3 +109,35 @@ for (const runner of runners) test(runner.name + ' — entry and exit maintain k
     assert.ok(Math.abs(p.x+spec.width/2+releaseGap)<.001 && Math.abs(p.z-releaseZ)<.001);
   }
 });
+
+test('getting in and out moves one arm after the other, keeps the hands low and plants a shoe early',async()=>{
+  const {scene,animations}=await loadWalkerRig();
+  const mixer=new AnimationMixer(scene);
+  mixer.clipAction(animations.find(a=>a.name==='idle')).play();mixer.update(0);
+  const rig=createEntryRig(scene,practiceCars.map(c=>c.body));
+  const bone=n=>rig.model.getObjectByName(n),hips=bone('hips');
+  const arms=['L','R'].map(s=>['upperarm_','forearm_','hand_'].map(n=>bone(n+s)));
+  const feet=['L','R'].map(s=>bone('foot_'+s));
+  const [a,b,c]=[new Vector3(),new Vector3(),new Vector3()];
+  for(const {body,id} of practiceCars)for(const side of [-1,1]){
+    const ticks=doorTicks(side);
+    // Both arms locked out together read as a sleepwalker.
+    let locked=0,raised=-Infinity,planted=0;
+    for(let k=0;k<=ticks;k++){
+      rig.sample(id,side,k/ticks);rig.model.updateMatrixWorld(true);
+      const t=k/100;
+      const straight=arms.filter(([upper,fore,hand])=>{
+        upper.getWorldPosition(a);fore.getWorldPosition(b);hand.getWorldPosition(c);
+        return b.clone().sub(a).angleTo(c.sub(b))<.5 && c.add(b).y>a.y-.3;
+      }).length;
+      if(t>.2 && t<.45 && straight===2)locked++;
+      rig.exit(id,side,k/ticks);rig.model.updateMatrixWorld(true);
+      for(const [upper,,hand] of arms)if(t<.6)
+        raised=Math.max(raised,hand.getWorldPosition(c).y-upper.getWorldPosition(a).y);
+      if(t>.44 && t<.52)planted+=feet.some(f=>f.getWorldPosition(a).y<.2);
+    }
+    assert.equal(locked,0,body+' '+side+' both arms locked');
+    assert.ok(raised<-.05,body+' '+side+' hand flung up '+raised);
+    assert.ok(planted>0,body+' '+side+' no shoe down as the hips leave');
+  }
+});
