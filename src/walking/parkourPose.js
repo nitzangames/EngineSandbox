@@ -1,4 +1,4 @@
-import { HOIST, BEAM, RUNG, STROKE } from './tideData.js';
+import { HOIST, BEAM, WHEEL, RUNG, STROKE } from './tideData.js';
 import { contactSamples } from './shoes.js';
 import * as THREE from 'three';
 import { turnLift, TURN_END } from './wallTurn.js';
@@ -594,6 +594,28 @@ export function createParkourPose(
     }
   }
 
+  // What a moving grip does to the body hung from it. The two legs trail on
+  // their own springs, so they separate and never quite repeat.
+  const ride = { at: NaN, y: 0, z: 0, vy: 0, vz: 0, az: 0, lag: [0, 0], rate: [0, 0] };
+  function followGrip(w) {
+    if (!(clock - ride.at >= 0 && clock - ride.at < .1)) {
+      ride.vy = ride.vz = ride.az = 0;
+      ride.lag.fill(0); ride.rate.fill(0);
+    } else if (step > 0) {
+      const sign = w.moveSign || 1, k = 1 - Math.exp(-20 * step), was = ride.vz;
+      ride.vz += (sign * (w.poleZ - ride.z) / step - ride.vz) * k;
+      ride.vy += ((w.poleY - ride.y) / step - ride.vy) * k;
+      ride.az += ((ride.vz - was) / step - ride.az) * (1 - Math.exp(-9 * step));
+      const push = THREE.MathUtils.clamp(ride.az * .12, -.45, .45);
+      for (let i = 0; i < 2; i++) {
+        const omega = i ? 5.3 : 6.9;
+        ride.rate[i] += (omega * omega * (push - ride.lag[i]) - .6 * omega * ride.rate[i]) * step;
+        ride.lag[i] += ride.rate[i] * step;
+      }
+    }
+    ride.at = clock; ride.y = w.poleY; ride.z = w.poleZ;
+  }
+
   // Arms out low and uneven, the hips and ribs answering them and the eyes on
   // the beam. Standing still keeps small corrections.
   function edgeBalance(w, beamStance, impact) {
@@ -776,9 +798,11 @@ export function createParkourPose(
     if (w.action === SWING && w.swingBlend > 0) {
       const blend = w.swingBlend;
       const effort = Math.min(1, Math.hypot(w.swingAngle, w.swingRate / 3));
+      const climb=w.tideGrip===HOIST, traverse=w.tideGrip===BEAM, hands = climb || traverse;
       // The body shape runs as a wave from chest to feet, read from where
-      // the pendulum is about to be, so it needs no state of its own.
-      const chestWave = swingShape(w, .09), hipWave = swingShape(w, .02), kneeWave = swingShape(w, -.05);
+      // the pendulum is about to be, so it needs no state of its own. The
+      // legs hang behind it.
+      const chestWave = swingShape(w, .09), hipWave = swingShape(w, -.07), kneeWave = swingShape(w, -.12);
       // Hanging weight drags the shoulders up toward the ears at the bottom.
       const stretch = Math.cos(w.swingAngle) ** 2 * (.45 + .55 * effort);
       for (let i = 0; i < 2; i++) tip(collars[i], forward, (i ? -1 : 1) * (.14 + .16 * stretch) * blend);
@@ -790,27 +814,64 @@ export function createParkourPose(
       // Hollow on the way forward, arched on the way back.
       tip(spine, across, (chestWave * .34 + breath) * blend);
       tip(neck, across, (w.swingAngle * .56 - chestWave * .14 - breath) * blend);
-      const climb=w.tideGrip===HOIST, traverse=w.tideGrip===BEAM;
+      // A zip or the wheel carries the grip along; a rope or a bar only swings.
+      followGrip(w);
+      const carried = hands || w.ropeLength ? 0 : THREE.MathUtils.smoothstep(Math.hypot(ride.vz, ride.vy), .3, 1.2);
+      const fast = carried * THREE.MathUtils.smoothstep(Math.abs(ride.vz), 1.5, 7);
+      const rise = carried * THREE.MathUtils.clamp(ride.vy / 1.4, -1, 1) * (w.tideGrip === WHEEL ? 1 : 0);
+      const held = hands ? 0 : ease(w.actionTime, .15, .7) * blend;
+      const alive = held * Math.max(carried, .6 * rest);
+      // Two beats that never line up, rolled and twisted under the hands.
+      const roll = late => Math.sin(2.3 * (clock - late)) + .6 * Math.sin(3.7 * (clock - late) + 1.3);
+      const twist = .13 * Math.sin(1.7 * clock) + .07 * Math.sin(2.9 * clock + .4);
+      // Every couple of seconds the loaded shoulder takes a fresh set.
+      const settle = Math.max(0, Math.sin(2.9 * clock)) ** 8;
+      tip(pelvis, vertical, twist * alive);
+      tip(spine, forward, .05 * roll(0) * alive);
+      tip(chest, forward, (.05 - .06 * settle) * alive);
+      tip(collars[0], forward, (.1 - .14 * settle) * alive);
+      tip(collars[1], forward, -(.02 + .08 * settle) * alive);
+      // The eyes go where the ride goes: up with the wheel, then out to land.
+      tip(neck, across, (.1 * fast - .22 * rise) * held);
+      tip(head, across, (.06 * fast - .2 * rise) * held);
+      tip(head, vertical, (.45 * Math.sin(1.3 * clock) * Math.sin(.47 * clock + 1) - .6 * twist) * alive);
       const stroke=Math.PI*w.gripTravel/(climb?STROKE:RUNG);
       const motion=Math.min(1,Math.abs(w.gripSpeed))*(climb?1-w.gripSlide:1);
-      if(climb || traverse){
+      if(hands){
         const reach=blend*motion*Math.cos(stroke);
         tip(spine,forward,.074*reach);
         tip(pelvis,forward,-.088*reach);
         for(let i=0;i<2;i++)tip(collars[i],forward,.086*reach);
       }
       gripBar(w, blend);
+      // Catching a moving grip swings the legs through once and back.
+      const swung = late => {
+        const t = Math.max(0, w.actionTime - late);
+        return carried * .8 * Math.exp(-3.5 * t) * Math.sin(2 * Math.PI * t / .55);
+      };
+      // Taps under the bar, and opens toward the release on the way up.
+      const tap = hands ? 0 : .22 * (1 - ease(Math.abs(w.swingAngle), 0, .3)) * ease(w.swingRate, .5, 2);
+      const open = hands ? 0 : .35 * ease(w.swingAngle, .45, .8) * ease(w.swingRate, 0, 1);
       for (let i = 0; i < 2; i++) {
         // Long through the bottom, piked in front, heels trailing behind,
         // and both knees relaxed at rest.
         const back = Math.max(0, -kneeWave);
-        const hip = .12 + .16 * effort + .78 * hipWave + .2 * w.swingPump + (.03 + .09 * effort) * i;
-        const knee = .24 + .10 * effort + .62 * back - .12 * Math.max(0, kneeWave) - .08 * w.swingPump + .14 * i;
+        let hip = .12 + .16 * effort + .55 * hipWave + .12 * w.swingPump + (hands ? .03 + .09 * effort : .16) * i - tap - open;
+        let knee = .24 + .10 * effort + .62 * back - .12 * Math.max(0, kneeWave) - .08 * w.swingPump + (hands ? .14 : .22) * i;
         const trail = .035 * Math.sin(w.actionTime * 3.2 - i*1.6) * rest;
         const stride=motion*(i?1:-1)*Math.sin(stroke-.68);
         const lift=climb?.58+.29*stride:traverse?.16+.35*stride:0;
         const tuck=climb?.72+.32*stride:traverse?.24-.16*stride:0;
+        const lag = ride.lag[i] * held;
+        // Knees ride up and uneven at speed and over the top of the wheel,
+        // then reach out in front on the way down.
+        hip += ((i ? .18 : .46) * fast - .3 * Math.max(0, rise) + (i ? .3 : .45) * Math.max(0, -rise)) * held -
+          lag + swung(.02 * i) * held + .13 * Math.sin(3.3 * clock + 2.1 * i) * alive;
+        knee += ((i ? .25 : .6) * fast + (i ? .75 : .45) * Math.max(0, rise)) * held +
+          .7 * Math.abs(lag) + .5 * Math.max(0, swung(.07 + .02 * i)) * held +
+          .19 * Math.sin(2.6 * clock + 1.4 * i + .8) * alive;
         tip(legs[i].hip, across, -(hip + trail + lift) * blend);
+        tip(legs[i].hip, forward, -.05 * roll(.25) * alive);
         tip(legs[i].knee, across, (knee + tuck) * blend);
         // Toes pointed, leading the front swing.
         tip(legs[i].ankle, across, (.22 + .18 * Math.max(0, swingShape(w, -.1))) * blend);
@@ -1096,5 +1157,6 @@ export function createParkourPose(
     }
   }
   return Object.assign(pose,{seat,reset(){releasedAt=NaN;near=.5;readAt=0;opened=0;loosened=0;sink=0;
-    standing=wideness=shownSpeed=0;rest.on=false;rest.weight.fill(0);}});
+    standing=wideness=shownSpeed=0;rest.on=false;rest.weight.fill(0);
+    ride.at=NaN;}});
 }

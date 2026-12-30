@@ -7,7 +7,7 @@ import { runnerFile } from '../src/walking/runner.js';
 import { STEP } from '../src/walking/controller.js';
 import { playRoute } from './routes.js';
 
-// Balance on a rail and on a two-foot block.
+// Balance on a rail and on a two-foot block, and a body carried by its grip.
 const actors = [];
 for (const dummy of [false, true]) {
   const load = (name, withMesh = false) => loadWalkerRig({ path: 'public/characters/' + name, withMesh });
@@ -17,9 +17,11 @@ for (const dummy of [false, true]) {
     : createWalkerPose(rig.scene, rig.animations, clips.flatMap(c => c.animations));
   const names = dummy
     ? { head: 'Head', neck: 'Neck', ankleL: 'LeftFoot', ankleR: 'RightFoot', armL: 'LeftArm', armR: 'RightArm',
-      elbowL: 'LeftForeArm', elbowR: 'RightForeArm', handL: 'LeftHand', handR: 'RightHand' }
+      elbowL: 'LeftForeArm', elbowR: 'RightForeArm', handL: 'LeftHand', handR: 'RightHand',
+      thighL: 'LeftUpLeg', thighR: 'RightUpLeg', kneeL: 'LeftLeg', kneeR: 'RightLeg' }
     : { head: 'head', neck: 'neck', ankleL: 'foot_L', ankleR: 'foot_R', armL: 'upperarm_L', armR: 'upperarm_R',
-      elbowL: 'forearm_L', elbowR: 'forearm_R', handL: 'hand_L', handR: 'hand_R' };
+      elbowL: 'forearm_L', elbowR: 'forearm_R', handL: 'hand_L', handR: 'hand_R',
+      thighL: 'thigh_L', thighR: 'thigh_R', kneeL: 'calf_L', kneeR: 'calf_R' };
   const bones = Object.entries(names).map(([key, name]) => [key, actor.model.getObjectByName(name)]);
   actors.push({ actor, bones, name: dummy ? 'dummy' : 'studio' });
 }
@@ -102,5 +104,22 @@ test('a two-foot catch drives the arms forward, then lowers them on the block', 
       assert.ok(forward > .24, `${rig.name} hand ${side} only ${forward.toFixed(2)} m ahead at the catch`);
       assert.ok(out(t[255], side) < 26, `${rig.name} arm ${side} still held ${out(t[255], side).toFixed(0)} deg out`);
     }
+  }
+});
+
+const knee = (f, side) => f['knee' + side].clone().sub(f['thigh' + side])
+  .angleTo(f['ankle' + side].clone().sub(f['knee' + side])) * 180 / Math.PI;
+
+test('the legs keep living under a zip and the wheel', () => {
+  for (const rig of actors) for (const [route, from, to, least] of [['zip', 180, 245, 12], ['wheel', 140, 270, 30]]) {
+    const t = trace(rig, route).slice(from, to);
+    let apart = 0;
+    for (const side of ['L', 'R']) {
+      const bend = t.map(f => knee(f, side));
+      assert.ok(Math.max(...bend) - Math.min(...bend) > least,
+        `${rig.name} ${route} knee ${side} moved ${(Math.max(...bend) - Math.min(...bend)).toFixed(0)} deg`);
+    }
+    for (const f of t) apart = Math.max(apart, Math.abs(knee(f, 'L') - knee(f, 'R')));
+    assert.ok(apart > 10, `${rig.name} ${route} legs move as one, ${apart.toFixed(0)} deg apart`);
   }
 });
