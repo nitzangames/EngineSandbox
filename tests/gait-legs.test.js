@@ -105,3 +105,26 @@ test('a steady walk, jog and sprint show the approved knees on flat ground', asy
     });
   }
 });
+
+// The jump and leap takes may rekey an arm, not how a hand sits in its cuff.
+// Approved hand turns, left then right, at four frames of each take.
+const hands = {
+  jump: [[[0.00445, -0.00021, 0.0473, 0.99887], [0.00138, -0.00006, 0.04281, 0.99908], [-0.02008, 0.00023, 0.01139, 0.99973], [-0.01925, 0.00024, 0.0126, 0.99974]],
+    [[0.00536, -0.00002, 0.00366, 0.99998], [-0.0011, -0.00001, -0.00581, 0.99998], [-0.03074, -0.00152, -0.04923, 0.99831], [-0.02574, -0.00108, -0.0419, 0.99879]]],
+  leap: [[[-0.01018, 0.00026, 0.02589, 0.99961], [-0.01977, 0.00023, 0.01185, 0.99973], [-0.03316, -0.00026, -0.00776, 0.99942], [-0.02579, 0.00008, 0.00303, 0.99966]],
+    [[-0.00965, -0.00018, -0.01833, 0.99979], [0.00154, 0, -0.00194, 1], [0.01241, -0.00017, 0.01398, 0.99983], [0.00794, -0.00006, 0.00743, 0.99994]]],
+};
+
+test('the jump and leap takes keep the approved hand turns', async () => {
+  for (const [take, sides] of Object.entries(hands)) {
+    const { animations } = await loadWalkerRig({ path: `public/characters/${take}.glb`, withMesh: false });
+    for (const [i, side] of ['L', 'R'].entries()) {
+      const { values } = animations[0].tracks.find(t => t.name === `hand_${side}.quaternion`);
+      for (const [j, frame] of [12, 20, 32, 48].entries()) {
+        const turn = new Quaternion().fromArray(values, frame * 4);
+        const off = turn.angleTo(new Quaternion(...sides[i][j]).normalize()) * 180 / Math.PI;
+        assert.ok(off < .1, `${take} hand_${side} frame ${frame} is ${off.toFixed(2)} deg off`);
+      }
+    }
+  }
+});
