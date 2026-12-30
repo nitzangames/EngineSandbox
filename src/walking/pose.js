@@ -2650,6 +2650,7 @@ function createGroundedPose(model, mixer,
   // Match the hands to the same interpolated leaves seen by the camera.
   const wrist=new THREE.Vector3(),doorNormal=new THREE.Vector3(),alongDoor=new THREE.Vector3();
   const doorWrist=hands.map(h=>h.quaternion.clone());
+  const doorUpper=new THREE.Quaternion(),doorFore=new THREE.Quaternion();
   // placeFoot reuses the shared stride axis, so the door keeps its own.
   const doorShift=new THREE.Vector3(),doorForward=new THREE.Vector3();
   const doorAnkles=legs.map(()=>new THREE.Vector3()),doorSoles=legs.map(()=>new THREE.Quaternion());
@@ -2668,7 +2669,9 @@ function createGroundedPose(model, mixer,
     const stepper=single ? (a.opening?1-near:near) : (a.opening?0:1);
     const turn=(single ? (near?1:-1)*.26 : .11)*(a.opening?1:-.85)*weight;
     const drive=THREE.MathUtils.smoothstep(stroke,0,.45);
-    const carry=weight*(a.opening ? .05+.075*drive : -(.035+.075*drive));
+    // Pulling a pair shut: lean in to take both leaves, then step back with them.
+    const gather=!single && !a.opening && !a.nearTips && e.kind==='swing';
+    const carry=weight*(a.opening ? .05+.075*drive : gather ? .06-.17*drive : -(.035+.075*drive));
     for(let i=0;i<2;i++){
       legs[i].ankle.getWorldPosition(doorAnkles[i]);
       legs[i].ankle.getWorldQuaternion(doorSoles[i]);
@@ -2680,9 +2683,12 @@ function createGroundedPose(model, mixer,
     // Elbows start bent with the chest close, then the arms extend as the
     // weight follows through. A pull opens the chest and sits back.
     const lean=single || a.nearTips ? .2 : .4;
-    tipAround(spine,rightAxis,weight*(a.opening ? .17+.2*drive : lean*(1-stroke)-.13*drive));
-    tipAround(neck,rightAxis,weight*(a.opening ? .03 : .11));
+    tipAround(spine,rightAxis,weight*(a.opening ? .17+.2*drive : gather ? .46-.36*drive : lean*(1-stroke)-.13*drive));
+    // Bending to a pull, the face stays up on the doors.
+    tipAround(neck,rightAxis,weight*(a.opening ? .03 : -.6*lean*(1-(gather ? drive : stroke))));
     if(single)tipAround(chest,vertical,lead*a.side*.24*weight);
+    // One side of a pair leads the pull.
+    else if(gather)tipAround(chest,vertical,a.side*.1*weight*(1-.5*drive));
     // Keep watching the door while the hips and shoulders turn into it.
     tipAround(neck,vertical,-.45*turn);
     tipAround(head,vertical,-.45*turn-(single ? .1*lead*a.side*weight : 0));
@@ -2716,7 +2722,9 @@ function createGroundedPose(model, mixer,
       const p=panels[e.first+j],side=j?1:-1;
       const hand=(single?lead:side)===-a.side?0:1;
       // One hand stays on a moment longer, so the pair never lets go as one.
-      const hold=single || hand ? Math.pow(weight,.78) : weight;
+      // Pulling, it also arrives first.
+      const hold=single || hand ? Math.pow(weight,.78) :
+        gather ? THREE.MathUtils.smoothstep(weight,.12,1) : weight;
       const jamb=e.x+side*e.opening/2;
       const collar=upperArms[hand].parent;
       if(collar!==chest)collar.rotateY((hand ? 1 : -1)*hold*(a.opening ? .28+.13*push : .2));
@@ -2734,18 +2742,32 @@ function createGroundedPose(model, mixer,
         // Nudge the inside edges together and let the leaves swing free.
         wrist.set(jamb-side*(p.w*p.orientation.c+(single ? .087 : .121)),y+.04,
           e.z+2*(p.z-e.z)+a.side*(single ? .112+.145*(1-weight) : .093+.19*stroke));
-      }else{
+      }else if(single){
         // From the far side only the pivot end is within reach. Hook
         // the near face and draw it in until momentum takes over.
-        wrist.set(jamb-side*(.055+.36*stroke),y+(single ? .05 : 0),e.z+a.side*((single ? .135 : .04)+.19*stroke));
+        wrist.set(jamb-side*(.055+.36*stroke),y+.05,e.z+a.side*(.135+.19*stroke));
+      }else{
+        // Both pivot ends are wider than bent arms. Take each bar as far
+        // out as the elbows allow and draw the hands in as the leaves come.
+        wrist.set(jamb-side*(.27+.24*drive),y+(hand ? .085 : .055),e.z+a.side*(.06+.28*drive));
       }
+      // Ease into a straight arm. A hard stop snaps the elbow as the leaf
+      // swings out of reach.
+      upperArms[hand].getWorldPosition(doorShift);
+      const far=wrist.distanceTo(doorShift)/vault.armReach[hand];
+      if(far>.9)wrist.sub(doorShift).multiplyScalar((.9+.08*(1-Math.exp((.9-far)/.08)))/far).add(doorShift);
       if(a.opening){
         alongDoor.set(-side*(p.orientation?.c ?? 1),single ? 1.15 : .46,side*(p.orientation?.s ?? 0));
-        contacts.place(hand,w,wrist,hold,doorNormal,alongDoor,(single ? .938 : .73)+.17*push,.046,.65,1.36,1,-.52);
+        // The elbows push from under the hands, close off the ribs.
+        contacts.place(hand,w,wrist,hold,doorNormal,alongDoor,(single ? .938 : .73)+.17*push,.046,.65,1,1.2,-.4);
       }else{
-        // Elbows hang under the grip, not out to the sides.
-        vault.guideArm(hand,w.yaw,wrist,hold,.42,1.45,-.73,.004);
+        // Elbows hang under the grip, not out to the sides. Solve the whole
+        // reach and ease both joints in, so the forearm roll never snaps.
+        doorUpper.copy(upperArms[hand].quaternion);doorFore.copy(elbows[hand].quaternion);
+        vault.guideArm(hand,w.yaw,wrist,1,.42,1.45,-.73,.004);
         arms[hand].align();
+        upperArms[hand].quaternion.slerp(doorUpper,1-hold);
+        elbows[hand].quaternion.slerp(doorFore,1-hold);
         // Release the resting wrist angle before curling around the edge.
         hands[hand].quaternion.slerp(doorWrist[hand],hold);
         curlFingers(hand,hold*.74);

@@ -334,3 +334,40 @@ test('the skinned hand meets each push bar and clears the moving edge on release
     if(!direction)assert.ok(touched,'missed the '+shop.kind+' push bar');
   }
 });
+
+test('both doors are pulled shut with bent arms and no snap of the forearms',async()=>{
+  const runner=await loadWalkerRig({path:'public/characters/'+runnerFile,withMesh:true});
+  const clip=await loadWalkerRig({path:'public/characters/walk.glb'});
+  const actor=createWalkerPose(runner.scene,runner.animations,clip.animations);
+  const arms=['L','R'].map(s=>['upperarm_','forearm_','hand_'].map(n=>actor.model.getObjectByName(n+s)));
+  const [a0,a1,a2]=[new Vector3(),new Vector3(),new Vector3()];
+  for(const side of [-1,1]){
+    const d=createDoors([shops[0]]),e=d.entries[0],parts=[...shopParts(shops[0]),...d.panels],a=createDoorAction();
+    const w=Object.assign(createWalker(side>0?Math.PI:0),{x:e.x,z:e.z+side*.55});
+    d.target[0]=1;
+    for(let n=0;n<duration;n++)stepDoors(d,e.x,e.y,e.z+side,STEP);
+    actor.releaseContacts();
+    useDoor(a,d,0,w);
+    const last=arms.map(()=>null);
+    let flex=180,wide=0,snap=0;
+    for(let n=0;n<190 && a.stage!=='idle';n++){
+      stepDoorAction(a,d,w,parts,[]);
+      actor.pose(w,STEP,[]);
+      actor.poseDoor(w,a,d,d.panels,1);
+      actor.model.updateMatrixWorld(true);
+      arms.forEach(([upper,fore,hand],i)=>{
+        if(last[i])snap=Math.max(snap,last[i].angleTo(fore.quaternion));
+        last[i]=fore.quaternion.clone();
+        upper.getWorldPosition(a0);fore.getWorldPosition(a1);hand.getWorldPosition(a2);
+        if(a.weight<.8 || a.stage==='align')return;
+        const out=Math.abs(a2.x-w.x)-Math.abs(a0.x-w.x);
+        flex=Math.min(flex,a1.clone().sub(a0).angleTo(a2.sub(a1))*180/Math.PI);
+        wide=Math.max(wide,out);
+      });
+    }
+    assert.equal(d.travel[0],0);
+    assert.ok(flex>28,'elbows locked at '+flex);
+    assert.ok(wide<.43,'arms spread '+wide);
+    assert.ok(snap<.4,'forearm snapped '+snap*180/Math.PI+' degrees in a tick');
+  }
+});
