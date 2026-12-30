@@ -6,6 +6,7 @@ import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
 import { STEP } from '../src/walking/controller.js';
 import { playRoute } from './routes.js';
+import { ROLL, SHOULDER } from '../src/walking/traversal.js';
 
 // What the body does from the tick its shoes come down.
 const actors = [];
@@ -100,5 +101,34 @@ for (const route of ['wheel', 'hoist', 'rope', 'zip', 'wallrun']) test(`${route}
     const frames = landing(rig, route, 16);
     const turn = fastest(frames, 'upperarm');
     assert.ok(turn < 50, `${rig.name}: an upper arm turns ${turn.toFixed(0)} deg in a tick`);
+  }
+});
+
+test('going into a roll the shoes touch once and leave, not drag along the floor', () => {
+  for (const rig of actors) for (const route of ['rope', 'zip', 'wheel']) {
+    const { actor, bones } = rig, entries = [];
+    let rolling = false;
+    actor.releaseContacts();
+    playRoute(route, (tick, w, surfaces, carry) => {
+      actor.pose(w, STEP, surfaces, carry);
+      const roll = (w.impact === ROLL || w.impact === SHOULDER) && w.y < .02 && w.impactTime < .2;
+      if (roll) {
+        actor.model.updateMatrixWorld(true);
+        if (!rolling) entries.push([]);
+        entries.at(-1).push(bones.toe.map(toe => toe.getWorldPosition(new Vector3()).add({ x: 0, y: -w.groundY, z: 0 })));
+      }
+      rolling = roll;
+    });
+    assert.ok(entries.length, rig.name + ' ' + route + ' never rolled');
+    for (const ticks of entries) for (let i = 0; i < 2; i++) {
+      const floor = Math.min(...ticks.map(t => t[i].y));
+      let drag = 0;
+      for (let t = 1; t < ticks.length; t++) {
+        const now = ticks[t][i], was = ticks[t - 1][i];
+        // Down and level is planted: moving then is a slide.
+        if (now.y < floor + .025 && Math.abs(now.y - was.y) < .0025) drag += Math.hypot(now.x - was.x, now.z - was.z);
+      }
+      assert.ok(drag < .11, rig.name + ' ' + route + ' shoe ' + i + ' dragged ' + drag);
+    }
   }
 });

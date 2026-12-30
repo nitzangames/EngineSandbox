@@ -1214,6 +1214,31 @@ function createGroundedPose(model, mixer,
     if (fresh) for (let i = 0; i < 2; i++) standingStance(stances[i], i ? -1 : 1, i === frontFoot);
   }
 
+  // Going into a roll the balls tap once, then ride through just off the
+  // floor and leave with the tuck, so the shoes are not dragged along at the
+  // running speed. This moves them after the floor fit, or the body would
+  // only follow them down.
+  function rollFeet(w) {
+    if (w.impact !== ROLL && w.impact !== SHOULDER || w.y > .02 || w.action || w.vaultTime < VAULT_END) return;
+    const t = w.impactTime;
+    // The reach is at its lowest here by itself.
+    const tap = 1 - THREE.MathUtils.smoothstep(Math.abs(t - .1), 0, .085);
+    const clear = .055 * (1 - THREE.MathUtils.smoothstep(t, .19, .27));
+    if (clear <= 0) return;
+    for (let i = 0; i < 2; i++) {
+      const foot = legs[i];
+      const height = foot.toe.getWorldPosition(to).y - w.groundY;
+      // A shoe already tucked up is left alone.
+      let lift = THREE.MathUtils.lerp(Math.max(0, clear - height), .023 - height,
+        tap * (1 - THREE.MathUtils.smoothstep(height, .045, .085)));
+      // The tap never sinks a deep sole into the floor.
+      if (lift < 0) lift = Math.max(lift, Math.min(0, w.groundY - .022 - (airSoles[i]?.() ?? w.groundY)));
+      if (!lift) continue;
+      foot.ankle.getWorldPosition(foot.target).y += lift;
+      placeFoot(foot, 1, w.yaw);
+    }
+  }
+
   function rememberFeet() {
     for (let i = 0; i < 2; i++) {
       legs[i].ankle.getWorldPosition(lastAnkles[i]);
@@ -2748,6 +2773,7 @@ function createGroundedPose(model, mixer,
     // A hand on a ledge, rail, floor or gun keeps its own solve. Only its elbow fades.
     armNet(dt, equipment?.draw, equipment && carry.onGun, !!state.action || state.vaultTime < VAULT_END || !!state.touchSurface
       || state.impact === ROLL || state.impact === SHOULDER || state.impact === HARD);
+    rollFeet(state);
     rememberFeet();
   }
   // The normal gait owns the legs through the approach and retreat. At the
