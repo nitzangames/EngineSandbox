@@ -513,7 +513,7 @@ function createGroundedPose(model, mixer,
   // How far the course raised each shoe off the flat pose, this tick.
   const courseRise = new Float64Array(2);
   const shoeFacing = legs.map(() => new THREE.Quaternion());
-  let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, onLeg = 0, rested = 0, atDoor = false, armed = 0;
+  let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, onLeg = 0, rested = 0, atDoor = false, armed = 0, still = 0;
   const heelAxis = new THREE.Vector3();
   // The dummy's blockier toe box reaches further below a raised heel.
   const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround,
@@ -1307,14 +1307,13 @@ function createGroundedPose(model, mixer,
       tipAround(chest, vertical, side * .06 * Math.sin(turn) * amount);
     } else if (id === WRIST_CHECK) {
       const up = bell(t, .1, .75, 2.05, 2.7) * amount, turn = bell(t, 1, 1.35, 1.55, 1.95) * amount;
-      tipAround(upperArms[0], rightAxis, -.3 * up);
+      tipAround(upperArms[0], rightAxis, -.5 * up);
       tipAround(upperArms[0], vertical, -.55 * up);
-      flexElbow(0, 1.52 * up);
+      flexElbow(0, 1.4 * up);
       elbows[0].quaternion.multiply(rotation.setFromAxisAngle(arms[0].shaft, -.8 * up + .55 * turn));
-      tipAround(neck, vertical, .2 * up);
-      tipAround(head, vertical, .18 * up);
-      tipAround(neck, rightAxis, .22 * up);
-      tipAround(head, rightAxis, .2 * up);
+      // The wrist is held out ahead of the chin: the eyes drop straight to it.
+      tipAround(neck, rightAxis, .3 * up);
+      tipAround(head, rightAxis, .27 * up);
       tipAround(chest, rightAxis, .04 * up);
     } else if (id === LOOK_BACK) {
       const look = bell(t, .05, .75, 1.7, 2.55) * way * amount;
@@ -1338,6 +1337,10 @@ function createGroundedPose(model, mixer,
   function stand(w, weight, draw) {
     const t = poseTime + (w.idleOffset ?? 0), ease = THREE.MathUtils.smootherstep;
     const breath = idling[IDLE_BREATH], calmBreath = THREE.MathUtils.clamp(breath, -1, 1);
+    // Breathing that reads from behind: shoulders up and ribs back with the
+    // arms riding along, over hips that drift a few millimetres on their feet.
+    // The hips only leave their old line once both shoes are down to stay.
+    const air = breath * still, turn = 2 * Math.PI * t, planted = Math.min(still, onLeg);
     // Behind a drawn weapon the trunk squares up and only the hips shift.
     const square = 1 - Math.min(1, 2*draw), hips = idling[IDLE_SHIFT] * onLeg, ribs = idling[IDLE_CHEST] * onLeg * square;
     // The glance makes way for a fidget and returns after it, never in one frame.
@@ -1350,8 +1353,10 @@ function createGroundedPose(model, mixer,
     const glance = (.39*ease(cycle,1.8,2.48)*(1-ease(cycle,3.2,4.35))
       - .31*ease(cycle,8.1,8.68)*(1-ease(cycle,9.05,9.97))) * weight
       * (1-ease(Math.abs(w.lookYaw),0,.22)) * (1-fidgeting);
-    pelvis.position.x += .043*hips;
-    pelvis.position.y -= (.012 + .008*idling[IDLE_DIP] - .003*calmBreath)*weight;
+    pelvis.position.x += .043*hips + (.004*Math.sin(turn/6.7) + .0018*Math.sin(turn/3.8))*planted;
+    pelvis.position.z += .003*Math.sin(turn/8.3)*planted;
+    // The breath belongs to the chest: the hips hardly ride it.
+    pelvis.position.y -= (.012 + .008*idling[IDLE_DIP])*weight - (.003*weight - .002*planted)*calmBreath;
     rightAxis.set(Math.cos(w.yaw),0,-Math.sin(w.yaw));
     strideAxis.set(Math.sin(w.yaw),0,Math.cos(w.yaw));
     // The loaded hip rides high and the shoulders tip the other way.
@@ -1360,15 +1365,20 @@ function createGroundedPose(model, mixer,
     tipAround(spine,strideAxis,-.65*(list+tilt)+bend);
     tipAround(chest,strideAxis,-.35*(list+tilt));
     tipAround(neck,strideAxis,tilt-bend);
-    tipAround(chest,rightAxis,-.024*breath*weight*square);
+    tipAround(chest,rightAxis,-.024*breath*weight*square - .006*air);
     tipAround(chest,vertical,.09*glance);
     tipAround(neck,vertical,.46*glance);
     tipAround(head,vertical,.45*glance);
-    tipAround(neck,rightAxis,.01*breath*weight);
-    tipAround(head,rightAxis,.014*breath*weight-.18*glance);
+    tipAround(neck,rightAxis,.01*breath*weight + .012*air);
+    tipAround(head,rightAxis,.014*breath*weight - .006*air - .18*glance);
+    const lift = .022*breath*weight + .026*air;
     for (let i=0;i<2;i++) {
-      const collar = upperArms[i].parent;
-      if (collar !== chest) tipAround(collar,strideAxis,(i ? -1 : 1)*.022*breath*weight);
+      const collar = upperArms[i].parent, side = i ? -1 : 1;
+      if (collar === chest) continue;
+      tipAround(collar,strideAxis,side*lift);
+      // The arm rises with its shoulder instead of swinging with the trunk.
+      tipAround(upperArms[i],strideAxis,-side*lift*still);
+      tipAround(upperArms[i],rightAxis,.03*air);
     }
     // Leave both wrists to the carry solve as the grip takes weight.
     weight *= 1 - draw;
@@ -1382,7 +1392,7 @@ function createGroundedPose(model, mixer,
       // thumbs toward the legs by rolling along the forearm after flexion.
       tipAround(upperArms[i],strideAxis,(-.012*ribs + side*(.07+.004*calmBreath))*weight);
       tipAround(upperArms[i],rightAxis,(-.004-.007*swing+.072*slack)*weight);
-      flexElbow(i,(.042-.016*swing+.018*calmBreath+.175*slack)*weight);
+      flexElbow(i,(.042-.016*swing+.175*slack)*weight + (.018*weight-.012*still)*calmBreath);
       elbows[i].quaternion.multiply(rotation.setFromAxisAngle(arms[i].shaft,side*(.77+.04*swing+.026*side)*weight));
       hands[i].rotateX((.127+.012*calmBreath)*weight);
       hands[i].rotateZ(-side*(.064+.01*swing)*weight);
@@ -1735,6 +1745,10 @@ function createGroundedPose(model, mixer,
     const arriving = state.vaultOnto && vaultT > .5 && vaultT < 1 ?
       THREE.MathUtils.smoothstep(vaultT, .84, .93) :
       Number(!state.y || !state.vaultOnto && state.vaultTime < VAULT_END && vaultT < .3);
+    // The visible breath and sway stop for anything that holds the chest or
+    // hands: a weapon, a door, a hit, a move. They come back gently.
+    const unheld = atDoor || state.action || state.impact ? 0 : rest * arriving * Math.max(0, 1 - 2 * draw);
+    still = unheld > still ? Math.min(unheld, still + 1.5 * dt) : Math.max(unheld, still - 30 * dt);
     if (rest * arriving > 0 && !state.action && !state.impact) stand(state, rest * arriving, draw);
     if (state.guard || plant || state.curveLean) {
       rightAxis.set(Math.cos(state.yaw),0,-Math.sin(state.yaw));
@@ -2808,7 +2822,7 @@ function createGroundedPose(model, mixer,
     for (const s of stances) s.fill(0);
     for (const foot of legs) foot.shift.set(0, 0, 0);
     seenFeet = caughtFeet = false;
-    poise = onLeg = rested = 0;
+    poise = onLeg = rested = still = 0;
     crouchLast = crouchRise = overshoot = overshootRate = heelIn = 0;
     lowBody = lowLegs = lowDown = lowPitch = lowWalk = lowStride = 0;
     slideIn = slideOut = slideLift = slideGrab = 0; sliding = catching = false;

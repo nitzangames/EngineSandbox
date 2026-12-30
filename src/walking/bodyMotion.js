@@ -235,10 +235,11 @@ export function stepIdle(s, clock, dt, calm, sprinting, offset = 0) {
   s[IDLE_CHEST] = (from - 2 * from * smoother(clamp((t - .1) / 2.3, 0, 1)))
     * smoother(clamp((settle - .2) / 2, 0, 1));
 
-  // Breathe faster after a sprint, settling over the next seven seconds.
+  // Breathe faster and a little deeper after a sprint, settling over the next
+  // seven seconds.
   s[EFFORT] = sprinting ? Math.min(1, s[EFFORT] + dt / 1.5) : Math.max(0, s[EFFORT] - dt / 7);
   s[PHASE] += dt * 2 * Math.PI * (14 + 18 * s[EFFORT]) / 60;
-  s[IDLE_BREATH] = Math.sin(s[PHASE] + .24 * Math.sin(s[PHASE] * .6)) * (1 + .8 * s[EFFORT]);
+  s[IDLE_BREATH] = Math.sin(s[PHASE] + .24 * Math.sin(s[PHASE] * .6)) * (1 + .4 * s[EFFORT]);
 
   if (!calm) {
     s[CALM] = 0;
