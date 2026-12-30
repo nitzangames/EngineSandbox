@@ -259,6 +259,8 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       }
       // In the slot the elbows stay by the sides, down and a little toward
       // the wall, which keeps each forearm in line with its hand.
+      // An arm not yet on the wall hangs clear of the thigh stepping under it.
+      if(brace<1)tip(shoulders[i],forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw)),sign*(.24*(1-brace)+.3*Math.sin(Math.PI*brace))*m);
       place(i,w,point,m*brace,normal,fingers,(squeeze ? high ? .31 : .26 : .216)-.075*peel,.044+.19*peel,
         (squeeze ? .83 : .67)-.19*peel,squeeze ? high ? 0 : .06 : .5,squeeze ? high ? 1.06 : 1.2 : .2,
         squeeze ? high ? .6 : 1 : .05,true,false,squeeze ? .4+.41*peel : .81);
