@@ -1,9 +1,8 @@
-import { HOIST, BEAM, WHEEL, RUNG } from './tideData.js';
+import { HOIST, BEAM, WHEEL, RUNG, STROKE } from './tideData.js';
 import { contactSamples } from './shoes.js';
 import * as THREE from 'three';
 import { turnLift, TURN_END } from './wallTurn.js';
 import { softReach } from './legReach.js';
-import { ROPE_STROKE } from './vaultPose.js';
 import { CLIMB_GRIP_INSET, GRIP_MARGIN, MAX_CLIMB_RISE, VAULT_END } from './vault.js';
 import { JUMP_END, JUMP_FLIGHT, JUMP_LOAD, LANDING_LOOKAHEAD } from './jump.js';
 import { balancingAfterJump, ROLL, SHOULDER, HARD, DEEP, SOFT, PRECISION, STUMBLE, WALL, UP, SWING, WALL_STRIDE, wallLift } from './traversal.js';
@@ -617,10 +616,12 @@ export function createParkourPose(
     ride.at = clock; ride.y = w.poleY; ride.z = w.poleZ;
   }
 
+  // One leg push for every .62 m of rope, about three reaches of the hands.
+  const ROPE_SPAN = .62;
   // Both shoes hold the rope, one under it and one over. They stay put while
   // the body rises past them, then the knees draw up for the next push.
   function clampRope(w, blend) {
-    const span = 2 * ROPE_STROKE, u = (w.gripTravel / span % 1 + 1) % 1, held = .68;
+    const span = ROPE_SPAN, u = (w.gripTravel / span % 1 + 1) % 1, held = .68;
     const drawn = u < held ? u : held * (1 - ease(u, held, 1));
     // Sliding, the clamp stays part way down and runs along the rope.
     const drop = THREE.MathUtils.lerp(.3 + span * drawn, .56, w.gripSlide);
@@ -867,7 +868,7 @@ export function createParkourPose(
         const up = ease(w.actionTime, .15, .7) * blend;
         tip(neck, across, -.14 * up); tip(head, across, -.12 * up);
       }
-      const stroke=Math.PI*w.gripTravel/(climb?ROPE_STROKE:RUNG);
+      const stroke=Math.PI*w.gripTravel/(climb?STROKE:RUNG);
       const motion=Math.min(1,Math.abs(w.gripSpeed))*(climb?1-w.gripSlide:1);
       if(hands){
         const reach=blend*motion*Math.cos(stroke);

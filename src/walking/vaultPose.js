@@ -1,4 +1,4 @@
-import { HOIST, BEAM, RUNG } from './tideData.js';
+import { HOIST, BEAM, RUNG, STROKE } from './tideData.js';
 import { LEDGE_JUMP, LEDGE_LOAD, GRIP_DISTANCE } from './ledgeJump.js';
 import { longMove } from './explorer.js';
 import { HANG, WALL_ASCENT, WALL_REACH } from './traversal.js';
@@ -11,7 +11,6 @@ import { CLIMB_GRIP_INSET, CLIMB_ONTO, CLIMB_OVER, climbPhase, KONG_VAULT, WINDO
 
 const ease = THREE.MathUtils.smootherstep;
 const RUNG_SETBACK = .048;
-export const ROPE_STROKE = .31;
 const HOLD_SINK = .003;
 export const CLIMB_PLANT = .185;
 
@@ -1996,8 +1995,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     // Travel, rather than elapsed time, fixes which hand is loaded. At
     // every integer stroke one hand passes the other. The support stays
     // at the exact same rung when movement pauses or reverses.
-    // The rope is drawn a longer reach than the travel steps, at half the pace.
-    const spacing=rope?ROPE_STROKE:RUNG;
+    const spacing=rope?STROKE:RUNG;
     const s=w.gripTravel/spacing;
     const slide=rope?w.gripSlide:0;
     const grip=1-(1-blend)*.18;
@@ -2005,8 +2003,6 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     upperArms[0].getWorldPosition(hips).lerp(upperArms[1].getWorldPosition(goal),.5);
     model.position.y+=(w.poleY-reach-hips.y)*blend;
     model.position.z+=(w.poleZ+(rope?.425:.066-spacing/2)-hips.z)*blend;
-    // Hang long on the rope. The hips take the drop, so the root keeps its place.
-    if(rope)pelvis.position.y-=hangingReach*.3*blend;
     across.set(-1,0,0);forward.set(0,0,-1);
     for(let i=0;i<2;i++){
       const side=i?1:-1,base=2*Math.floor((s-i)/2)+i;
