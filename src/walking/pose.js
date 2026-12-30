@@ -2083,12 +2083,12 @@ function createGroundedPose(model, mixer,
     for (let i = 0; i < 2; i++) {
       legs[i].toe.getWorldPosition(toe);
       const x = i * 2, z = x + 1;
-      const down = (airSoles[i]?.() ?? 0) < .015;
       // A shoe the gait has in the air is free to travel. One left far behind
       // stays put until it can step, even once the gait has picked up again.
       // An anchored shoe is already held where the gait put it.
-      const pin = grounded && toesSeen && !caughtFeet && down && i !== stepper && !(legs[i].planted && legs[i].influence > .5) &&
-        (holding || Math.hypot(toeHeld[x], toeHeld[z]) > .03);
+      // The sole is read last: it costs far more than the rest.
+      const pin = grounded && toesSeen && !caughtFeet && i !== stepper && !(legs[i].planted && legs[i].influence > .5) &&
+        (holding || Math.hypot(toeHeld[x], toeHeld[z]) > .03) && (airSoles[i]?.() ?? 0) < .015;
       let offX = pin ? toeShown[x] - toe.x : toeHeld[x], offZ = pin ? toeShown[z] - toe.z : toeHeld[z];
       const off = Math.hypot(offX, offZ);
       // Faster than any step is a respawn, with nothing to step from.

@@ -89,8 +89,9 @@ export function studioSoleSampler(model, side = 'both') {
   sample.clearRiser = (surfaces, ankleZ, lift) => {
     model.updateMatrixWorld(true);
     let most = 0;
-    for (const ids of [contactSamples(mesh).soles[side], toe]) for (const id of ids) {
-      mesh.getVertexPosition(id, point).applyMatrix4(mesh.matrixWorld);
+    const sole = contactSamples(mesh).soles[side], count = sole.length + toe.length;
+    for (let n = 0; n < count; n++) {
+      mesh.getVertexPosition(n < sole.length ? sole[n] : toe[n - sole.length], point).applyMatrix4(mesh.matrixWorld);
       for (let i = 0; i < surfaces.length; i++) {
         const p = surfaces[i];
         if (p.kind !== 'tread' || Math.abs(point.x - p.x) > p.w / 2 || (ankleZ <= p.front && ankleZ >= p.back)) continue;

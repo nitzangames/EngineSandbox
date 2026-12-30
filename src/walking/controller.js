@@ -104,7 +104,7 @@ export function interpolateWalker(previous, current, alpha, display) {
   // A finished action clock must stay exactly at its endpoint between ticks.
   for (const key of walkerFields) display[key] = previous[key] + (current[key] - previous[key]) * alpha;
   // In the shown state the pose's own columns stand in for the walker's.
-  for (const [shown, kept] of shownFields) display[kept] = display[shown];
+  for (let i = 0; i < shownFields.length; i++) display[shownFields[i][1]] = display[shownFields[i][0]];
   display.phase += display.shownLead;
   display.cutFoot=current.cutFoot;
   display.cutSprint=current.cutSprint;
