@@ -1074,22 +1074,27 @@ function createGroundedPose(model, mixer,
   // its running contact. The trailing heel stays up until it has passed.
   function hurdleStride(w, t, lead) {
     const smooth = THREE.MathUtils.smoothstep;
-    const drive = smooth(t, .1, .41) * (1 - smooth(t, .48, .83));
+    const drive = smooth(t, .1, .38) * (1 - smooth(t, .55, .85));
     const tuck = smooth(t, .14, .48) * (1 - smooth(t, .63, .88));
+    // The arms trade through while the legs are still passing the bar.
+    const trade = 1 - 1.4 * smooth(t, .35, .75);
     rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
-    tipAround(spine, rightAxis, .21 * drive);
-    tipAround(neck, rightAxis, -.13 * drive);
+    tipAround(spine, rightAxis, .32 * drive);
+    tipAround(neck, rightAxis, -.20 * drive);
     for (let i = 0; i < legs.length; i++) {
-      const front = i === lead, weight = front ? drive : tuck;
-      const foot = legs[i];
-      tipAround(upperArms[i], rightAxis, (front ? .23 : -.24) * drive);
+      const front = i === lead, foot = legs[i];
+      tipAround(upperArms[i], rightAxis, (front ? .30 : -.30) * drive * trade);
       foot.ankle.getWorldPosition(foot.target);
+      // placeFoot borrows this vector, so set it again for each leg.
       strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
-      to.set(w.x, model.position.y + (front ? .3 : .46), w.z)
-        .addScaledVector(rightAxis, i ? -.13 : .13)
-        .addScaledVector(strideAxis, front ? .4 : -.46);
-      foot.target.lerp(to, weight);
-      placeFoot(foot, weight, w.yaw);
+      // The lead shin keeps reaching and the trail knee opens out to the
+      // side and comes through, rather than both legs holding one lunge.
+      const through = smooth(t, .35, .85);
+      to.set(w.x, model.position.y + (front ? .30 : .46 + .05 * through), w.z)
+        .addScaledVector(rightAxis, (i ? -1 : 1) * (front ? .13 : .13 + .11 * through))
+        .addScaledVector(strideAxis, front ? .16 + .36 * smooth(t, .15, .75) : -.54 + .40 * through);
+      foot.target.lerp(to, front ? drive : tuck);
+      placeFoot(foot, front ? drive : tuck, w.yaw);
     }
   }
 
