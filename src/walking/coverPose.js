@@ -16,7 +16,7 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
   const sole=new THREE.Quaternion(), local=new THREE.Quaternion(), flatToe=new THREE.Quaternion();
   const errors=new Float64Array(2);
   const delta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-  let free=-1, last=-1, start=0, duration=1, lastTime=NaN, lastYaw=0;
+  let free=-1, last=-1, jumped=-1, start=0, duration=1, lastTime=NaN, lastYaw=0;
   // How far the low stance has settled from a split step into a kneel.
   let kneel=0, stance=0, held=0, exiting=false;
   // Critically damped followers for the trunk and the watching head, so
@@ -28,7 +28,7 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     speeds[i]=(speeds[i]-rate*b*dt)*k;
     return eased[i]=target+(e+b*dt)*k;
   }
-  function reset(){lastTime=NaN;free=last=-1;kneel=stance=held=0;exiting=false;}
+  function reset(){lastTime=NaN;free=last=jumped=-1;kneel=stance=held=0;exiting=false;}
 
   const slideTarget=new THREE.Vector3();
   function rush(w,a,low){
@@ -168,7 +168,7 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     lastTime=a.time;lastYaw=w.yaw;
     const pace=ease(w.speed,.05,1.65);
     const time=THREE.MathUtils.lerp(.24-.077*pace,.115,ease(Math.abs(rate),.5,6));
-    if(fresh)free=last=-1;
+    if(fresh)free=last=jumped=-1;
     let next=-1, worst=.025;
     // Pivoting, step for where the hips are about to face, not where they were.
     const facingSoon=w.yaw+THREE.MathUtils.clamp(rate*.11,-1.1,1.1)*split;
@@ -195,11 +195,22 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       if(error>worst){next=i;worst=error;}
     }
     // Step with the leading shoe, then draw the other one up after it.
+    let rising=false;
     if(split>.5 && square>.9 && next>=0){
-      const lead=side>0 ? 1 : 0, turnOf=last<0 ? lead : 1-last;
-      if(errors[turnOf]>.025)next=turnOf;
+      const lead=side>0 ? 1 : 0;
+      const turnOf=last<0 ? lead : 1-last;
+      // Turning up out of the kneel can leave the rear shoe far behind.
+      // It goes at once, whoever's turn it is.
+      rising=Math.abs(soon)<Math.abs(side)-.05 && errors[next]>errors[turnOf]+.18;
+      if(errors[turnOf]>.025 && !rising)next=turnOf;
     }
-    if(free<0 && next>=0){free=last=next;start=a.time;duration=time;}
+    if(free<0 && next>=0){
+      // The shoe that jumps the queue has the furthest to travel.
+      free=next;start=a.time;duration=rising ? .2 : time;
+      // The order of the pair after it stays as if nobody had jumped the queue.
+      last=jumped>=0 && next!==jumped ? jumped : next;
+      jumped=rising ? next : -1;
+    }
     const t=ease((a.time-start)/duration,0,1);
     for(let i=0;i<legs.length;i++){
       const shoe=shoes[i], foot=legs[i];
