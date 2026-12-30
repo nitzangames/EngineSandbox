@@ -115,3 +115,24 @@ test('landing on a step from its side, the shoe comes down onto it and stays', (
       assert.ok(height < .015, `shoe ${side} hovers ${(height * 100).toFixed(1)} cm at t${tick}`);
   });
 });
+
+test('coming to rest, a shoe part way through a step is not stopped dead', () => {
+  for (const route of ['jog', 'crouch']) {
+    actor.releaseContacts();
+    const at = [[], []];
+    playRoute(route, (tick, w, surfaces, carry) => {
+      actor.pose(w, STEP, surfaces, carry);
+      actor.model.updateMatrixWorld(true);
+      actor.feet.forEach((foot, side) => {
+        const p = foot.ankle.getWorldPosition(new Vector3()).sub(new Vector3(w.x, 0, w.z));
+        const last = at[side];
+        if (tick > 2 && w.speed < .3) {
+          const jerk = Math.hypot(p.x - 2 * last[1].x + last[0].x, p.z - 2 * last[1].z + last[0].z);
+          assert.ok(jerk < .05, `${route}: ankle ${side} changes speed by ${(jerk * 100).toFixed(1)} cm/tick at t${tick}`);
+        }
+        at[side] = [last[1], p];
+      });
+      return true;
+    });
+  }
+});

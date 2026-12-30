@@ -269,7 +269,7 @@ function requiredDrop(foot, bend = 0.006) {
 
 // The hips drop no faster than this after a trailing shoe, and no sooner than
 // a leg is this much too short for it: a runner's heel comes up first.
-const RISER_RETURN = 12, RISER_CLIMB = 2.6;
+const RISER_RETURN = 12, RISER_CLIMB = 2.6, STEP_RISE = .45, STEP_WAIT = .2;
 const DROP_RATE = .72, HEEL_SLACK = .012, HEEL_ROLL = .78, HEEL_RATE = 4, HEEL_PITCH = 1.3, GRADE_BEND = .03, PUSH_BEND = .03;
 
 // A planted shoe the hips have run on past rolls onto its ball. Moves the
@@ -1165,7 +1165,11 @@ function createGroundedPose(model, mixer,
     const air = w.y > 0 || w.vaultTime < VAULT_END || w.action || w.slide > 0;
     const moving = w.weight > .04 || w.speed > .12;
     const low = w.crouch > 0 && lowLegs > .5;
-    const still = !air && !moving && w.jumpTime >= JUMP_END && (!w.crouch || low) && !w.narrow && !w.balance &&
+    // A step already under way lands first, or the shoe would stop dead. No
+    // longer than one step takes, so the stance is always caught.
+    restFor = air || moving ? 0 : restFor + dt;
+    const still = !air && !moving && (stepper < 0 || restFor > STEP_WAIT) && w.jumpTime >= JUMP_END &&
+      (!w.crouch || low) && !w.narrow && !w.balance &&
       !w.edge && !w.impact && !w.touchWeight && !w.cutFoot && !w.guard;
     if (still) {
       if (!caughtFeet) { catchFeet(); lowStepping = -1; }
@@ -1183,7 +1187,7 @@ function createGroundedPose(model, mixer,
       if (air || (moving && ((!w.crouch && !foot.inStance) || foot.swing > 0))) {
         const fade = Math.exp(-(air ? 16 : 11) * dt);
         for (let k = STANCE_X; k <= STANCE_LIFT; k++) s[k] *= fade;
-      }
+      } else if (moving) s[STANCE_LIFT] *= Math.exp(-11 * dt); // Setting off mid-step, it still comes down.
       const x = s[STANCE_X] * hold, z = s[STANCE_Z] * hold;
       foot.shift.set(x * cos + z * sin, s[STANCE_LIFT] * hold, z * cos - x * sin);
     }
@@ -1946,7 +1950,7 @@ function createGroundedPose(model, mixer,
   // it is and gets to its mark in a small lifted step, one shoe at a time.
   const toeShown = new Float64Array(4), toeHeld = new Float64Array(4), stepFrom = new Float64Array(2);
   const toeMark = new Float64Array(4);
-  let stepper = -1, stepTime = 0, toesSeen = false, stepWeight = 0;
+  let stepper = -1, stepTime = 0, stepRise = 0, risen = 0, restFor = 0, toesSeen = false, stepWeight = 0;
   function stepFeet(w, dt) {
     const smooth = THREE.MathUtils.smoothstep;
     // A cut lifts its own shoes, and its braking one must land where it is aimed.
@@ -1958,7 +1962,7 @@ function createGroundedPose(model, mixer,
     // strafe passes through low speeds too, with the gait still running.
     const fading = dt > 0 && stepWeight - w.weight > dt / 2;
     stepWeight = w.weight;
-    const holding = grounded && toesSeen && !caughtFeet && !w.guard && !w.groundY && fading && w.speed < .7;
+    const holding = grounded && toesSeen && !caughtFeet && !w.guard && !w.groundY && (fading || stepper >= 0 && w.speed < .12) && w.speed < .7;
     // A caught stance was taken from where the shoes are shown.
     if (caughtFeet) { toeHeld.fill(0); stepper = -1; }
     // A step needs the other shoe to stand on. Without it, stay put.
@@ -1977,14 +1981,15 @@ function createGroundedPose(model, mixer,
       const off = Math.hypot(offX, offZ);
       // Faster than any step is a respawn, with nothing to step from.
       // Nor held any further behind than a settling stride.
-      const keep = !grounded || off > .5 ? 0 : (pin && off > .03 ? 1 : Math.exp(-(pin ? 8 : 18) * dt)) * Math.min(1, .26 / off);
+      // A move that starts part way through a step takes the shoe over smoothly.
+      const keep = off > .5 ? 0 : (pin && off > .03 ? 1 : Math.exp(-(pin ? 8 : 18) * dt)) * Math.min(1, .26 / off);
       offX *= keep; offZ *= keep;
       if (pin && keep && off > most && stepper < 0 && (airSoles[1 - i]?.() ?? 0) < .002) { most = off; far = i; }
       toeHeld[x] = offX; toeHeld[z] = offZ;
     }
     if (!grounded) stepper = -1;
     if (far >= 0) {
-      stepper = far; stepTime = 0;
+      stepper = far; stepTime = 0; stepRise = 0;
       legs[far].toe.getWorldPosition(toe);
       stepFrom[0] = toe.x + toeHeld[far * 2]; stepFrom[1] = toe.z + toeHeld[far * 2 + 1];
     }
@@ -2003,9 +2008,14 @@ function createGroundedPose(model, mixer,
         // Up before it travels, and down again before it arrives.
         const left = 1 - THREE.MathUtils.smootherstep(stepTime, .15, .9);
         toeHeld[x] = (stepFrom[0] - toe.x) * left; toeHeld[z] = (stepFrom[1] - toe.z) * left;
-        if ((airSoles[1 - i]?.() ?? 0) < .002)
-          rise = Math.max(0, .03 * Math.sin(Math.PI * stepTime) - Math.max(0, airSoles[i]?.() ?? 0));
-      }
+        const down = 1 - THREE.MathUtils.smoothstep(airSoles[1 - i]?.() ?? 0, .001, .007);
+        rise = down * Math.max(0, .03 * Math.sin(Math.PI * stepTime) - Math.max(0, airSoles[i]?.() ?? 0));
+        // The other shoe can take the load part way through: ease the lift anyway.
+        rise = stepRise = THREE.MathUtils.clamp(rise, stepRise - STEP_RISE * dt, stepRise + STEP_RISE * dt);
+        risen = i;
+      } else if (i === risen && stepRise > 0)
+        // A step given up sets its shoe down, rather than dropping it.
+        rise = stepRise = Math.max(0, stepRise - STEP_RISE * dt);
       if (Math.hypot(toeHeld[x], toeHeld[z]) < .001) toeHeld[x] = toeHeld[z] = 0;
       // The gait's own anchor takes over as it takes the weight.
       const share = foot.planted && i !== stepper ? 1 - foot.influence : 1;
@@ -2932,6 +2942,7 @@ function createGroundedPose(model, mixer,
     pushArm = 0;
     toeHeld.fill(0);
     stepper = -1;
+    stepRise = restFor = 0;
     toesSeen = false;
     stepWeight = 0;
     lowStepping = -1;
