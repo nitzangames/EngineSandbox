@@ -1702,8 +1702,10 @@ function createGroundedPose(model, mixer,
     crouchPelvis(state);
     // A climb ends standing: take the stance in as the feet arrive, or it
     // switches on in one tick when the height reaches zero.
+    // A vault leaves the ground while the stance is still fading out of it.
     const arriving = state.vaultOnto && vaultT > .5 && vaultT < 1 ?
-      THREE.MathUtils.smoothstep(vaultT, .84, .93) : Number(!state.y);
+      THREE.MathUtils.smoothstep(vaultT, .84, .93) :
+      Number(!state.y || !state.vaultOnto && state.vaultTime < VAULT_END && vaultT < .3);
     if (rest * arriving > 0 && !state.action && !state.impact) stand(state, rest * arriving, draw);
     if (state.guard || plant || state.curveLean) {
       rightAxis.set(Math.cos(state.yaw),0,-Math.sin(state.yaw));

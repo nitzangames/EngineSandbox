@@ -3,7 +3,7 @@
 import { ascentLedges, drills, practiceParts, practiceSurfaces } from '../src/parkour/layout.js';
 import { createWalker, interpolateWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { barTop, beam as gate, climbFaces, courseParts, supportsFeet, vaultRail } from '../src/walking/course.js';
-import { studioGround, tallPlatform } from '../src/walking/ground.js';
+import { jumpHurdle, studioGround, tallPlatform } from '../src/walking/ground.js';
 import { forwardAxis } from '../src/walking/jump.js';
 import { createCrouchControl } from '../src/walking/crouch.js';
 import { createEquipment, equipmentInput, stepEquipment } from '../src/walking/equipment.js';
@@ -15,6 +15,7 @@ import { wallSteering } from '../src/walking/wallTurn.js';
 import { CLIMB } from '../src/walking/explorer.js';
 import { adventureDrill } from '../src/walking/academy.js';
 import { passageCourse } from '../src/walking/passages.js';
+import { quay, quaySpawn } from '../src/walking/showcase/quay.js';
 
 // name: [drill, { tick: keys }, last tick]
 export const routes = {
@@ -76,7 +77,14 @@ export const routes = {
   crouch: ['footwork', { 0: 'c', 33: '+w', 88: '-w', 104: 'c' }, 134],
   'crouch-strafe': ['footwork', { 0: 'c', 30: '+q +d', 80: '-d +a', 130: '-a +s', 180: '-s -q', 200: 'c' }, 212],
   'tall-platform': ['tall-platform', { 0: '+Shift +w', 58: 'Space', 105: '-w -Shift' }, 108],
-  'gap-catch': ['platforms', { 0: '+Shift +w', 57: 'Space', 136: 'Space', 220: '-w -Shift' }, 218]
+  'gap-catch': ['platforms', { 0: '+Shift +w', 57: 'Space', 136: 'Space', 220: '-w -Shift' }, 218],
+  // Vaults, the sprint hurdle and the hand mantle.
+  vault: ['vault', { 0: '+Shift +w', 72: 'Space', 130: '-w -Shift' }, 134],
+  'vault-run': ['vault', { 0: '+Shift +w', 51: 'Space', 110: '-w -Shift' }, 104],
+  'vault-safety': ['safety', { 0: '+Alt +w', 216: 'Space', 300: '-w -Alt' }, 290],
+  'vault-kong': ['drop&line=vault', { 0: '+Shift +w', 70: 'Space', 164: 'Space', 225: '-w -Shift' }, 210],
+  hurdle: ['hurdle&autoHurdle=1', { 0: '+Shift +w', 96: '-w -Shift' }, 96],
+  platform: ['platform', { 0: '+w', 20: 'Space', 111: '-w' }, 96]
 };
 
 // Ticks the capture tool lets pass before the first key.
@@ -93,20 +101,24 @@ export function playRoute(name, seen, nudge = 0) {
   const climbing = entry === 'climbing' ? climbingWall({ layout: params.get('wall') }) : undefined;
   const passages = entry === 'passages' ? passageCourse() : ruins?.path;
   const profile = climbing || passages ? 'explorer' : adventureDrill(entry) ? 'adventure' : 'shooter';
-  const surfaces = passages ? passages.surfaces : climbing ? climbing.surfaces : [...studioGround, ...practiceSurfaces];
-  const parts = ruins ? ruins.parts : passages ? passages.parts : climbing ? climbing.parts : [...courseParts, ...practiceParts];
+  const drop = entry === 'drop';
+  const surfaces = passages ? passages.surfaces : climbing ? climbing.surfaces : drop ? [...quay.surfaces] : [...studioGround, ...practiceSurfaces];
+  const parts = ruins ? ruins.parts : passages ? passages.parts : climbing ? climbing.parts : drop ? quay.parts : [...courseParts, ...practiceParts];
   const shoes = [...surfaces, ...parts.filter(supportsFeet).map(barTop)];
   if (!ruins && !climbing) shoes.climbs = surfaces.climbs = climbFaces(parts);
   if (passages) shoes.passages = surfaces.passages;
   if (surfaces.explorer) shoes.explorer = surfaces.explorer;
 
-  let steering = entry === 'vault-angle' ? -Math.PI / 4 : entry === 'step' ? -Math.PI / 2 : 0;
-  const w = createWalker(steering + Math.PI, { profile, autoHurdle: !!ruins });
+  let steering = entry === 'vault-angle' ? -Math.PI / 4 : entry === 'step' || entry === 'platform' ? -Math.PI / 2 : 0;
+  const w = createWalker(steering + Math.PI, { profile, autoHurdle: !!ruins || params.get('autoHurdle') === '1' });
   Object.assign(w, { cameraSprint: 1, forwardMantle: 1 });
   if (entry === 'passages') w.z = passages.stages.find(x => x.id === params.get('stage')).front + 3.1;
-  const drill = climbing ? climbingStart : passages && !ruins ? undefined : drills[entry];
-  if (entry === 'step') {
-    const target = studioGround[1];
+  // The rail and hurdle lanes start where the app's own drills put them.
+  const lane = entry === 'vault' ? { x: vaultRail.x, z: vaultRail.z + 4.4, y: 0 } :
+    entry === 'hurdle' ? { x: jumpHurdle.x, z: jumpHurdle.front + 5.5, y: 0 } : undefined;
+  const drill = climbing ? climbingStart : passages && !ruins ? undefined : lane ?? drills[entry];
+  if (entry === 'step' || entry === 'platform') {
+    const target = entry === 'step' ? studioGround[1] : studioGround.find(p => p.kind === 'landing');
     Object.assign(w, { x: target.x - target.w / 2 - 1.45, z: (target.front + target.back) / 2 });
   }
   if (drill) Object.assign(w, { x: drill.x, z: drill.z, groundY: drill.y });
@@ -114,6 +126,7 @@ export function playRoute(name, seen, nudge = 0) {
     const start = ruins.checkpoints[ruins.first];
     Object.assign(w, { x: start.x ?? 0, z: start.z, groundY: start.y });
   }
+  if (drop) Object.assign(w, { x: quaySpawn.x, z: quaySpawn.z });
   if (entry === 'climb') Object.assign(w, { x: gate.x, z: gate.z + 3.2 });
   if (entry === 'tall-platform') Object.assign(w, { x: tallPlatform.x, z: tallPlatform.front + 4.6 });
   if (entry === 'platforms')
@@ -127,7 +140,7 @@ export function playRoute(name, seen, nudge = 0) {
   w.z += nudge;
   const kit = params.get('gear') === '1' ? createEquipment(false, true) : undefined;
   const input = equipmentInput();
-  w.combatMoves = Number(!!kit);
+  w.combatMoves = Number(!!kit || drop);
   const crouch = createCrouchControl();
   const previous = { ...w }, display = { ...w };
   const keys = new Set();
