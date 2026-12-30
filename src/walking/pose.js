@@ -286,7 +286,7 @@ function requiredDrop(foot, bend = 0.006) {
 // The hips drop no faster than this after a trailing shoe, and no sooner than
 // a leg is this much too short for it: a runner's heel comes up first.
 const RISER_RETURN = 12, RISER_CLIMB = 2.6, STEP_RISE = .45, STEP_WAIT = .2;
-const DROP_RATE = .72, HEEL_SLACK = .012, HEEL_ROLL = .78, HEEL_RATE = 4, HEEL_PITCH = 1.3, GRADE_BEND = .03, PUSH_BEND = .03;
+const SETTLE_DROP = .004, DROP_RATE = .72, HEEL_SLACK = .012, HEEL_ROLL = .78, HEEL_RATE = 4, HEEL_PITCH = 1.3, GRADE_BEND = .03, PUSH_BEND = .03;
 
 // A planted shoe the hips have run on past rolls onto its ball. Moves the
 // ankle target round the ball; turnHeel then pitches the shoe to match. The
@@ -760,7 +760,10 @@ function createGroundedPose(model, mixer,
     let landing = 0, trailing = 0;
     for (const foot of legs) {
       const back = behind(w, foot);
-      landing = Math.max(landing, Math.min(limit, requiredDrop(foot, bend)) * (1 - back));
+      // A few millimetres is no lunge, wherever the shoe is. A steady walk
+      // settles by that much in the middle of its stance.
+      const need = Math.min(limit, requiredDrop(foot, bend));
+      landing = Math.max(landing, need * (1 - back), Math.min(need, SETTLE_DROP));
       trailing = Math.max(trailing, Math.min(limit, requiredDrop(foot, bend === GRADE_BEND ? bend : .006)) * back);
     }
     return Math.max(landing, Math.min(trailing, drop + DROP_RATE * dt), drop * Math.exp(-release * dt));
