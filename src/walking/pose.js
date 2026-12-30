@@ -2571,6 +2571,7 @@ function createGroundedPose(model, mixer,
   const outgoingPose = joints.map(j=>j.quaternion.clone()), outgoingHip = pelvis.position.clone();
   let transitionZ = 0, previousZ = 0, transitionDuration = .14;
   let transition = 0, lastAction = 0, wasFlying = false, oldGround = 0, transitionY = 0, blockPlanted = false;
+  let slideFlight = false, leftGround = 0;
   let lastVaultTime = VAULT_END, lastFeet = NaN, catchRoot = 0, blendingCatch = false;
   const fallPose=face?.isSkinnedMesh ? createFallPose(model,face,pelvis,spine,chest,neck,head,upperArms,legs,traversalPose.seat,placeFoot,vault) : null;
   // Take a beam landing in the knees and trunk while the shoes stay put.
@@ -2683,13 +2684,18 @@ function createGroundedPose(model, mixer,
     beamFooted = settled;
     if (onBeam) { beamAt = poseTime; beamSupport = -1; beamGive = THREE.MathUtils.clamp(airFall / 2.6, .4, 1); }
     if (flying) airFall = Math.max(0, -state.verticalVelocity);
+    if (flying) slideFlight = !!state.slideJump;
+    else leftGround = wasFlying ? leftGround : state.groundY;
+    // A jump's take lands itself on the floor it left. Out of a slide, or onto
+    // another level, the fall pose is still worn with nothing to take it.
+    const untaken = slideFlight || Math.abs(state.groundY - leftGround) > .05;
     // The contact tick can read no speed at all. Keep the fall it arrived with.
     if (flying && Math.abs(state.verticalVelocity) > .1) touchFall = Math.max(0, -state.verticalVelocity);
     const landed = wasFlying && !flying && !state.action && state.vaultTime === VAULT_END && !state.narrow &&
       !state.slide && Number.isFinite(lastFeet) && landing.touch(state, poseTime, touchFall, model,
         i => contactStartOf(i ? 'right' : 'left', state.jog, state.run, 0));
     if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action || onBeam || landed ||
-        (wasFlying && !flying && (state.impact > 0 || traversalPose.fallShare() > .1)))) {
+        (wasFlying && !flying && (state.impact > 0 || untaken && traversalPose.fallShare() > .1)))) {
       for (let i=0;i<joints.length;i++) outgoingPose[i].copy(joints[i].quaternion);
       outgoingHip.copy(pelvis.position);
       armNet.adopt();
@@ -3032,7 +3038,7 @@ function createGroundedPose(model, mixer,
     gradeDrop = 0;
     riserHeld.fill(0);
     heelRoll.fill(0);
-    transition = lastAction = 0; wasFlying = false;
+    transition = lastAction = leftGround = 0; wasFlying = slideFlight = false;
     blockPlanted = false;
     blockContact = -Infinity;
     heldJump = 0;
