@@ -192,3 +192,15 @@ test('a slide jump comes down without the legs snapping', () => {
     assert.ok(most < .2, `${rig.name} ankle ${(most * 100).toFixed(0)} cm in one tick at t${down}`);
   }
 });
+
+test('a jump or slide out of the about-turn eases off its planted shoe', () => {
+  for (const rig of actors) for (const key of ['Space', 'c']) for (const [pan, start, held, after] of
+      [['-w +a +s', 68, 14, 30], ['-w +d +s', 76, 4, 20]]) {
+    const route = `about-${key}-${start}`;
+    routes[route] = ['footwork', { 0: '+Shift +w', [start]: pan, [start + held]: '+w -s -a -d', [start + after]: key },
+      start + after + 30];
+    const t = trace(rig, route, start + after + 30);
+    const most = snap(t, start + after, start + after + 30);
+    assert.ok(most < .3, `${rig.name} ${route} ankle ${(most * 100).toFixed(0)} cm in one tick`);
+  }
+});

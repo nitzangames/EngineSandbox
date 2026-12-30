@@ -65,9 +65,9 @@ const MAX_PLANTED_TURN = THREE.MathUtils.degToRad(20);
 // How far behind the root, along its travel, a planted toe may be left.
 const MAX_TRAIL = .42;
 // How long an unarmed about-turn holds its braking shoe.
-const TURN_PLANT = .47;
+const TURN_PLANT = .54;
 // When its other shoe lands the new way, and when the gait has both again.
-const TURN_STEP = .3, TURN_END = .6;
+const TURN_STEP = .3, TURN_END = .6, TURN_LET = .2;
 // Ankle to the ball of the foot, which a turning shoe pivots on.
 const BALL = .13;
 // The centre of a standing shoe keeps this far from a riser, and an arriving
@@ -834,20 +834,31 @@ function createGroundedPose(model, mixer,
 
   // An unarmed about-turn has no plant in the sim, so the pose keeps its own:
   // the outside shoe brakes ahead, the body turns over it, then it lets go.
-  const turnCut = { cutFoot: 0, cutSprint: 1, cutTime: 0, cutYaw: 0, cutX: 0, cutZ: 0, stepX: 0, stepZ: 0 };
+  const turnCut = { cutFoot: 0, cutSprint: 1, cutTime: 0, cutYaw: 0, cutX: 0, cutZ: 0, stepX: 0, stepZ: 0,
+    gate: 0, left: 0 };
   // Which way the braking knee points, away from the body's own heading.
   const cutKnee = new Float64Array(2);
   let turnBegan = false;
-  function turnPlant(w, dt, free) {
+  // A jump or a slide takes the legs off the plant over TURN_LET, not at once.
+  function turnPlant(w, dt, free, clear) {
     turnBegan = false;
     if (turnCut.cutFoot) {
       turnCut.cutTime += dt;
-      if (turnCut.cutTime >= TURN_END || w.cutFoot) turnCut.cutFoot = 0;
+      if (clear) { turnCut.gate = cutGate; turnCut.left = 1; }
+      else {
+        // The marks come along as they fade, or the legs stretch after them.
+        turnCut.left -= dt / TURN_LET;
+        const along = dt * Math.min(1, 1 - turnCut.left);
+        turnCut.cutX += w.vx*along; turnCut.cutZ += w.vz*along;
+        turnCut.stepX += w.vx*along; turnCut.stepZ += w.vz*along;
+      }
+      if (turnCut.cutTime >= TURN_END || w.cutFoot || turnCut.left <= 0) turnCut.cutFoot = 0;
     } else if (free && !w.cutFoot && w.speed > 2.5 && Math.abs(w.turnAsk) > 1.8 &&
         // A real reversal: the stick asks for a heading against the travel.
         w.vx * Math.sin(w.yaw + w.turnAsk) + w.vz * Math.cos(w.yaw + w.turnAsk) < -.68 * w.speed) {
       aimCut(turnCut, w, Math.atan2(w.vx, w.vz), -Math.sign(w.turnAsk), true);
       turnCut.cutTime = dt;
+      turnCut.gate = cutGate; turnCut.left = 1;
       turnBegan = true;
     }
   }
@@ -855,8 +866,10 @@ function createGroundedPose(model, mixer,
   function plantCut(state, cut) {
     const i=cut.cutFoot>0 ? 0 : 1, support=legs[i], free=legs[1-i];
     const time=cut.cutTime, sprint=cut.cutSprint, about=cut===turnCut;
+    // Letting go caps the plant; it never hurries a release already under way.
+    const kept=about ? THREE.MathUtils.smoothstep(cut.left,0,1) : 1;
     const press=about ? THREE.MathUtils.smootherstep(time,0,.1)*
-        (1-THREE.MathUtils.smootherstep(time,.27,TURN_PLANT))*cutGate :
+        Math.min(1-THREE.MathUtils.smootherstep(time,.25,TURN_PLANT),kept)*cut.gate :
       THREE.MathUtils.smootherstep(time,0,sprint ? .155 : .102)*
         (1-THREE.MathUtils.smootherstep(time,sprint ? .235 : .19,sprint ? .36 : .30));
     const sin=Math.sin(state.yaw),cos=Math.cos(state.yaw);
@@ -894,8 +907,8 @@ function createGroundedPose(model, mixer,
       // that mark while the body passes over, then rejoins the run.
       if (time < TURN_STEP) { cut.stepX=to.x; cut.stepZ=to.z; }
       else { to.x=cut.stepX; to.z=cut.stepZ; }
-      const off=THREE.MathUtils.smoothstep(time,.44,TURN_END);
-      const held=THREE.MathUtils.smootherstep(time,0,.1)*(1-off)*cutGate;
+      const off=THREE.MathUtils.smoothstep(time,.4,TURN_END);
+      const held=THREE.MathUtils.smootherstep(time,0,.1)*Math.min(1-off,kept)*cut.gate;
       free.target.lerp(to,held);
       free.target.y+=.04*Math.sin(Math.PI*off);
     }
@@ -1675,6 +1688,7 @@ function createGroundedPose(model, mixer,
       releasePlants();
       pelvisDrop = 0;
       hipHeight = NaN;
+      turnCut.cutFoot = 0;
       const carry = 1 - THREE.MathUtils.smootherstep(state.jumpTime - JUMP_LOAD, 0, 0.18);
       model.position.y = state.y + takeoffLift * carry;
       if (carry > 0) {
@@ -1791,10 +1805,11 @@ function createGroundedPose(model, mixer,
       pivotFoot(left, state, state.leftYaw, state.leftLift, 1);
       pivotFoot(right, state, state.rightYaw, state.rightLift, -1);
     } else separateFeet(left, right, state.yaw,.091*state.guard);
-    turnPlant(state, dt, !jumping && vaultT === 1 && !slide && !state.crouch && !state.action && !state.impact && !state.y);
+    const clear = !jumping && vaultT === 1 && !slide;
+    turnPlant(state, dt, clear && !state.crouch && !state.action && !state.impact && !state.y, clear);
     const planting = state.cutFoot ? state : turnCut;
     cutKnee[0] = cutKnee[1] = 0;
-    const plant=planting.cutFoot && !jumping && vaultT===1 && !slide ? plantCut(state, planting) : 0;
+    const plant=planting.cutFoot && (clear || planting===turnCut) ? plantCut(state, planting) : 0;
     // Toes turn out with the stance, only ever under a lifted shoe.
     for (let i = 0; i < 2; i++) {
       const turn = stances[i][STANCE_YAW] * (1 - Math.min(1, state.guard));
