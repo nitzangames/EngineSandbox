@@ -7,7 +7,7 @@ import { runnerFile } from '../src/walking/runner.js';
 import { createWalker, interpolateWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { pivot } from '../src/walking/footwork.js';
 import { speedBlend } from '../src/walking/gait.js';
-import { playRoute } from './routes.js';
+import { playRoute, routes } from './routes.js';
 
 // Getting going, stopping and turning round on flat ground.
 const actors = [];
@@ -159,4 +159,25 @@ test('only the shown shoe is carried on after a drawn weapon turns', () => {
   for (let i = 0; i < 5; i++) pivot(w, 0, 1, true, STEP);
   assert.equal(w.pivotEnd, end);
   assert.ok(w.shownPivotEnd > end + .3, `shown step ends at ${w.shownPivotEnd.toFixed(2)}`);
+});
+
+// The furthest either ankle moves against the hips in one tick, over from..to.
+function snap(t, from, to) {
+  let most = 0;
+  for (let i = from; i <= to; i++) for (const side of ['L', 'R']) {
+    const a = t[i]['ankle' + side].clone().sub(t[i].hips), b = t[i-1]['ankle' + side].clone().sub(t[i-1].hips);
+    most = Math.max(most, a.distanceTo(b));
+  }
+  return most;
+}
+
+test('a jump soon after running off a deck loads without a leg jumping', () => {
+  // He comes down on tick 87.
+  routes['run-off-jump'] = ['platform', { 0: '+Shift +w', 20: 'Space', 91: 'Space' }, 130];
+  for (const rig of actors) {
+    const t = trace(rig, 'run-off-jump', 125);
+    assert.ok(t[90].w.y === 0 && t[86].w.y > 0 && t.slice(92).some(f => f.w.y > 0), `${rig.name} landed and jumped again`);
+    const most = snap(t, 91, 125);
+    assert.ok(most < .3, `${rig.name} ankle ${(most * 100).toFixed(0)} cm in one tick`);
+  }
 });
