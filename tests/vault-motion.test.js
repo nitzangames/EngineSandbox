@@ -6,7 +6,7 @@ import { createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
 import { interpolateWalker, STEP } from '../src/walking/controller.js';
 import { VAULT_END } from '../src/walking/vault.js';
-import { playRoute } from './routes.js';
+import { playRoute, routes } from './routes.js';
 
 // Vaults read as one athlete's effort: a bent free arm that balances, legs
 // that keep travelling and wrists that stay within what a wrist can do.
@@ -121,4 +121,17 @@ test('the idle arms fade, not switch off, as a standing vault leaves', () => {
     last = now;
   });
   assert.ok(worst < 25, `the free forearm turned ${worst.toFixed(0)} deg in a tick`);
+});
+
+test('a late climb keeps both shoes below the hips', () => {
+  const [entry, , ticks] = routes['tall-platform'];
+  routes['tall-platform-late'] = [entry, { 0: '+Shift +w', 60: 'Space', 105: '-w -Shift' }, ticks];
+  const hips = bone('hips');
+  let highest = -Infinity;
+  during('tall-platform-late', 0, 1, () => {
+    const y = hips.getWorldPosition(new Vector3()).y;
+    highest = Math.max(highest, at('foot_L').y - y, at('foot_R').y - y);
+    return 0;
+  });
+  assert.ok(highest < .1, `a shoe rose ${highest.toFixed(2)} m over the hips`);
 });

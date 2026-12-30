@@ -62,6 +62,8 @@ export function footRig(model, names) {
 // Combined width of the two posed cuffs and shoes, plus turning clearance.
 const MIN_ANKLE_SPACING = 0.165;
 const MAX_PLANTED_TURN = THREE.MathUtils.degToRad(20);
+// The most a climbing shoe is raised to clear the surface it lands on.
+const MAX_SOLE_LIFT = .45;
 // How far behind the root, along its travel, a planted toe may be left.
 const MAX_TRAIL = .42;
 // How long an unarmed about-turn holds its braking shoe.
@@ -2030,7 +2032,9 @@ function createGroundedPose(model, mixer,
           continue;
         }
         const margin = .004 * Math.sin(Math.PI * vaultT);
-        if (lowest >= margin) continue;
+        // No landing lifts a shoe this far: a late climb has put its toe
+        // inside the face, and the lip is nowhere the shoe can go.
+        if (lowest >= margin || margin - lowest > MAX_SOLE_LIFT) continue;
         const foot = legs[i];
         foot.ankle.getWorldPosition(foot.target).y += margin - lowest;
         placeFoot(foot);
