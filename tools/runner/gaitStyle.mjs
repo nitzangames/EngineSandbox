@@ -68,9 +68,10 @@ export const styles = {
     strike: -.03, list: halfCycle([[0,.3],[.13,5.6],[.22,5],[.37,.5]]),
     tilt: 11, ripple: 1.8, tiltAt: .32, yaw: 8, yawAt: .88, chestYaw: 14, chestRoll: -.42,
     sway: .012, swayAt: .18, lean: 19, leanRipple: 1.3, leanAt: .2,
+    // The elbows stay by the ribs. pose.js lifts the front of the swing in a free sprint.
     shoulder: cycle([[.41,30],[.66,-13],[.91,-63],[.16,-13]]),
     elbow: cycle([[.45,102],[.67,68],[.93,78],[.17,69]]),
-    clavicle: 7.5, rise: 4, open: 12, spread: 6, inward: 8, reach: 7
+    clavicle: 7.5, rise: 4, open: 10, spread: 3, inward: 8, reach: 7
   },
   // Walking backwards the foot behind lands first, so that hip goes back
   // and the arm on the same side comes forward.

@@ -513,7 +513,7 @@ function createGroundedPose(model, mixer,
   // How far the course raised each shoe off the flat pose, this tick.
   const courseRise = new Float64Array(2);
   const shoeFacing = legs.map(() => new THREE.Quaternion());
-  let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, onLeg = 0, rested = 0, atDoor = false, armed = 0, still = 0;
+  let seenFeet = false, caughtFeet = false, frontFoot = 1, poise = 0, onLeg = 0, rested = 0, atDoor = false, armed = 0, still = 0, pump = 0, pumpAim = 0, owned = 0;
   const heelAxis = new THREE.Vector3();
   // The dummy's blockier toe box reaches further below a raised heel.
   const coverPose = createCoverPose(pelvis,spine,chest,neck,head,legs,flatShoes,tipAround,
@@ -1205,6 +1205,14 @@ function createGroundedPose(model, mixer,
       * (1 - THREE.MathUtils.smoothstep(jog + run, .2, 1));
     pushArm += (push - pushArm) * (1 - Math.exp(-11 * dt));
     if (pushArm < .001) pushArm = 0;
+    // Sprinting free, the elbow folds as the arm comes through and the hand
+    // drives up toward the chin. It leaves as soon as anything claims the
+    // arms, through two filters so the elbow never changes speed in one tick.
+    const free = w.passage ? 0 : run * Math.min(owned, own) * (1 - armed)
+      * (1 - THREE.MathUtils.smoothstep(m[BRAKE] / BRAKE_LEAN, 0, .25));
+    const catchUp = 1 - Math.exp(-(free > pump ? 5 : 14) * dt);
+    pumpAim += (free - pumpAim) * catchUp;
+    pump += (pumpAim - pump) * catchUp;
     if (!own) return;
     const drive = own * pushArm;
     rightAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
@@ -1243,7 +1251,7 @@ function createGroundedPose(model, mixer,
       const stride = Math.cos(2 * Math.PI * (i ? leftSince : rightSince));
       // A weapon in hand, or just put away, keeps these arms to itself.
       const loose = 1 - armed;
-      const swing = (m[SWING_ON] * (i ? .8 : 1) + (.24 * m[ARM_BOOST] + .42 * drive) * stride) * loose;
+      const swing = (m[SWING_ON] * (i ? .8 : 1) + (.24 * m[ARM_BOOST] + .42 * drive) * stride) * loose + .1 * pump;
       // The arms hang toward gravity while the ribs tip under them.
       tipAround(upperArms[i], rightAxis, -.4 * m[CHEST_PITCH] * loose - swing);
       // Bent arms come forward to check the weight, a little off the ribs.
@@ -1251,7 +1259,8 @@ function createGroundedPose(model, mixer,
       const reach = m[i ? BRAKE : BRAKE_ARM] / BRAKE_LEAN * loose;
       tipAround(upperArms[i], rightAxis, (i ? -.12 : -.28) * reach);
       tipAround(upperArms[i], strideAxis, side * (i ? .12 : .18) * reach);
-      flexElbow(i, (Math.max(-.03, m[ELBOW] * (i ? 1.15 : .9)) + .12 * m[ARM_BOOST] + .85 * drive) * loose + (i ? .4 : .55) * Math.max(0, reach));
+      flexElbow(i, (Math.max(-.03, m[ELBOW] * (i ? 1.15 : .9)) + .12 * m[ARM_BOOST] + .85 * drive) * loose + (i ? .4 : .55) * Math.max(0, reach)
+        + .65 * (.5 + .5 * stride) ** 2 * pump);
       const collar = upperArms[i].parent;
       if (collar !== chest) tipAround(collar, strideAxis, -side * .075 * loose * (i ? right : left));
     }
@@ -1411,7 +1420,8 @@ function createGroundedPose(model, mixer,
     poseTime += dt;
     const idleTime = poseTime + (state.idleOffset ?? 0);
     armed = Math.max(equipment?.draw ?? 0, armed * Math.exp(-2 * dt));
-    stepBodyMotion(motion, state, dt, ownership(state, equipment));
+    owned = ownership(state, equipment);
+    stepBodyMotion(motion, state, dt, owned);
     const calm = !atDoor && state.speed < .02 && !state.weight && !state.lookYaw && !state.pivotFoot && !state.leftYaw && !state.rightYaw &&
       state.jumpTime >= JUMP_END && !state.y && !state.action && !state.impact && !state.crouch && !state.guard &&
       !state.balance && !state.touchWeight && !(equipment && Math.max(equipment.draw, equipment.focus, equipment.hip, equipment.brace));
@@ -2822,7 +2832,7 @@ function createGroundedPose(model, mixer,
     for (const s of stances) s.fill(0);
     for (const foot of legs) foot.shift.set(0, 0, 0);
     seenFeet = caughtFeet = false;
-    poise = onLeg = rested = still = 0;
+    poise = onLeg = rested = still = pump = pumpAim = 0;
     crouchLast = crouchRise = overshoot = overshootRate = heelIn = 0;
     lowBody = lowLegs = lowDown = lowPitch = lowWalk = lowStride = 0;
     slideIn = slideOut = slideLift = slideGrab = 0; sliding = catching = false;

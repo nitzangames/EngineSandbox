@@ -53,7 +53,8 @@ test('releasing run in a curve, or a slight steer while slowing, is not an about
     for (let i = from; i <= to; i++) for (const side of ['L', 'R']) {
       const reach = moved(t[i]['hand' + side], t[i]['arm' + side]);
       const rise = t[i]['hand' + side].y - t[i]['arm' + side].y;
-      assert.ok(rise < 0 && reach < .48, `${rig.name} ${route} t${i} hand_${side} thrown ${reach.toFixed(2)} m out, ${rise.toFixed(2)} up`);
+      // A sprint's front hand rides just above its shoulder, up by the chin.
+      assert.ok(rise < .06 && reach < .48, `${rig.name} ${route} t${i} hand_${side} thrown ${reach.toFixed(2)} m out, ${rise.toFixed(2)} up`);
     }
   }
 });

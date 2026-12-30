@@ -105,3 +105,28 @@ test('the wrist check looks at the wrist', async () => {
   const down = -Math.asin(facing.y) * 180 / Math.PI;
   assert.ok(down > 30, 'head pitched ' + down);
 });
+
+test('a sprinting hand passes the hip behind and drives up toward the chin in front', async () => {
+  const { actor } = await make(false);
+  const part = n => actor.model.getObjectByName(n);
+  const w = createWalker(Math.PI, { profile: 'adventure' });
+  const high = [-Infinity, -Infinity], back = [Infinity, Infinity], out = [0, 0];
+  for (let tick = 0; tick < 180; tick++) {
+    stepWalker(w, 0, -1, STEP, 'run', false, Math.PI, false, [], []);
+    actor.pose(w, STEP, []);
+    if (tick < 120) continue;
+    actor.model.updateMatrixWorld(true);
+    const ahead = new Vector3(Math.sin(w.yaw), 0, Math.cos(w.yaw)), across = new Vector3(ahead.z, 0, -ahead.x);
+    ['L', 'R'].forEach((side, i) => {
+      const hand = at(part('hand_' + side)), hip = at(part('thigh_' + side));
+      high[i] = Math.max(high[i], hand.y - at(part('head')).y);
+      back[i] = Math.min(back[i], hand.sub(hip).dot(ahead));
+      out[i] = Math.max(out[i], Math.abs(at(part('forearm_' + side)).sub(at(part('upperarm_' + side))).dot(across)));
+    });
+  }
+  for (let i = 0; i < 2; i++) {
+    assert.ok(high[i] > -.18, i + ' hand stays ' + -high[i] + ' m under the head joint');
+    assert.ok(back[i] < -.02, i + ' hand only ' + -back[i] + ' m behind the hip');
+    assert.ok(out[i] < .085, i + ' elbow ' + out[i] + ' m out from the ribs');
+  }
+});
