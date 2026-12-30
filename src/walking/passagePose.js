@@ -249,7 +249,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       }
       const over1=smooth(0,1,stepped[i]);
       f.target.lerp(point,over1);
-      f.target.y+=.05*Math.sin(Math.PI*stepped[i]);
+      f.target.y+=.06*Math.sin(Math.PI*stepped[i])**2;
       placeFoot(f,over1,w.yaw+sign*.45);
       shoe(i,w.yaw+sign*(.22+.1*up),.12*up,over1,walkFeet[i]);
 
@@ -408,11 +408,13 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     // Trade the squat for a hinge on the way up to the beam, with the seat
     // behind the heels, over long split steps.
     const lean=smooth(-.86,.06,edge);
+    // The back starts over with the knees rather than after a squat.
+    const hinge=Math.max(lean,.75*smooth(-1.6,-.85,edge));
     pelvis.getWorldPosition(point);
     model.position.y+=(w.groundY+.575+.255*lean+.026*rock*rock+.007*breath-.017*(1-motion)-point.y)*m;
     model.position.z+=(w.z+(.08+.11*lean)*dir-point.z)*m;
     model.position.x+=dir*(.036*rock+.018*shift)*m;
-    tip(pelvis,axis,.62*lean*m);
+    tip(pelvis,axis,.62*hinge*m);
     const trail=smooth(.04,.56,edge);
     // Draw each sleeve in as it approaches the matching jamb.
     const halfWidth=s.near.x-s.near.w*.5-s.x, offsetX=dir*(w.x-s.x);
@@ -420,21 +422,21 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     const tuck=1-smooth(.38,.58,halfWidth+offsetX);
     tip(spine,forward,(-.08*rock+.026*shift+.105*(tuck-brace*(1-trail)))*m);
     tip(chest,vertical,(-.13+.055*rock+.038*shift)*m);
-    tip(spine,axis,.11*lean*m);
-    tip(chest,axis,(.04+.11*lean+.018*breath)*m);
+    tip(spine,axis,.11*hinge*m);
+    tip(chest,axis,(.04+.11*hinge+.018*breath)*m);
     // Hips and shoulders turn against each other over the stride, the
     // back rounds and the head stays low with the eyes up.
     tip(pelvis,vertical,.09*rock*m);
     tip(chest,vertical,-.06*rock*m);
-    tip(neck,axis,(.03-.39*lean)*m);
+    tip(neck,axis,(.03-.39*hinge)*m);
     tip(neck,vertical,(.11+glance)*m);
-    tip(head,axis,(-.19-.23*lean-.035*breath+.028*rock)*m);
+    tip(head,axis,(-.19-.23*hinge-.035*breath+.028*rock)*m);
     for(let i=0;i<2;i++) {
       const sign=i?-1:1;
       const t=phase(cycle+.5*i), up=lift(t)*motion;
       point.set(w.x-sign*dir*.13,w.groundY+ankleY[i]+.09*up,w.z-dir*(.03+length*offset(t)));
       groundStep(w,i,smooth(0,1,stepped[i]),.044*up,w.yaw+sign*.15,.19*up,sign*.22,
-        .06*Math.sin(Math.PI*stepped[i]));
+        .07*Math.sin(Math.PI*stepped[i])**2);
     }
     // Both arms stay low and forward for balance, clear of the open side of
     // the face, and swing against the stepping knees.

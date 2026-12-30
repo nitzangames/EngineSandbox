@@ -126,3 +126,22 @@ test('a flat shoe is not dragged on the way into a passage or out of it', () => 
     }
   }
 });
+
+test('ducking, the back pitches over as the knees give rather than after a squat', () => {
+  for (const [rig, actor] of actors) {
+    const [hips,neck]=(rig==='runner' ? ['hips','neck'] : ['Hips','Neck'])
+      .map(name=>actor.model.getObjectByName(name));
+    const low=new Vector3(), high=new Vector3();
+    let lean=null;
+    actor.releaseContacts();
+    playRoute('duck',(tick,w,shoes)=>{
+      actor.pose(w,STEP,shoes);
+      if(lean!==null || w.passageMix<.75)return;
+      actor.model.updateMatrixWorld(true);
+      hips.getWorldPosition(low); neck.getWorldPosition(high);
+      high.sub(low);
+      lean=Math.atan2(Math.hypot(high.x,high.z),high.y);
+    });
+    assert.ok(lean>.65,rig+' trunk '+lean+' rad from upright');
+  }
+});
