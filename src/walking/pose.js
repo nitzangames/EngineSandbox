@@ -1214,6 +1214,44 @@ function createGroundedPose(model, mixer,
     if (fresh) for (let i = 0; i < 2; i++) standingStance(stances[i], i ? -1 : 1, i === frontFoot);
   }
 
+  // A tight sprint elbow or a low landing can take a hand or forearm into
+  // the hip. Carry that arm just outside, by as much as it is in.
+  const hipA = new THREE.Vector3(), hipB = new THREE.Vector3(), kneeAt = new THREE.Vector3();
+  const limbFrom = new THREE.Vector3(), limbTo = new THREE.Vector3(), limbAt = new THREE.Vector3();
+  const segment = new THREE.Line3(), nearest = new THREE.Vector3();
+  const knuckles = hands.map(h => h.children.find(j => j.name.startsWith('middle_01')));
+  function intrusion(from, to, radius) {
+    segment.set(from, to);
+    segment.closestPointToPoint(limbAt, true, nearest);
+    return radius - nearest.distanceTo(limbAt);
+  }
+  function clearHips(w) {
+    model.updateMatrixWorld(true);
+    legs[0].hip.getWorldPosition(hipA);
+    legs[1].hip.getWorldPosition(hipB);
+    for (let i = 0; i < 2; i++) {
+      elbows[i].getWorldPosition(limbFrom);
+      hands[i].getWorldPosition(limbTo);
+      // Past the wrist: to the knuckles, or on along the forearm.
+      if (knuckles[i]) knuckles[i].getWorldPosition(to).sub(limbTo).multiplyScalar(1.5);
+      else to.subVectors(limbTo, limbFrom).multiplyScalar(.35);
+      to.add(limbTo);
+      let depth = 0;
+      for (let k = 0; k <= 6; k++) {
+        // Three samples down the forearm, then the hand.
+        if (k < 3) limbAt.lerpVectors(limbFrom, limbTo, .33 + .22 * k);
+        else limbAt.lerpVectors(limbTo, to, (k - 3) / 3);
+        depth = Math.max(depth, intrusion(hipA, hipB, k < 3 ? .12 : .115));
+        legs[i].knee.getWorldPosition(kneeAt);
+        depth = Math.max(depth, intrusion(i ? hipB : hipA, kneeAt, k < 3 ? .105 : .1));
+      }
+      // A light brush is only the jacket.
+      if (depth <= .014) continue;
+      strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+      tipAround(upperArms[i], strideAxis, (i ? -1 : 1) * Math.min(.14, (depth - .014) * 2.6));
+    }
+  }
+
   // Going into a roll the balls tap once, then ride through just off the
   // floor and leave with the tuck, so the shoes are not dragged along at the
   // running speed. This moves them after the floor fit, or the body would
@@ -2773,6 +2811,9 @@ function createGroundedPose(model, mixer,
     // A hand on a ledge, rail, floor or gun keeps its own solve. Only its elbow fades.
     armNet(dt, equipment?.draw, equipment && carry.onGun, !!state.action || state.vaultTime < VAULT_END || !!state.touchSurface
       || state.impact === ROLL || state.impact === SHOULDER || state.impact === HARD);
+    // Free arms only: a hand on a wall, floor or gun stays where it was put.
+    if (!state.action && state.vaultTime === VAULT_END && !state.slide && !state.touchSurface
+      && state.impact !== ROLL && state.impact !== SHOULDER && !(equipment && carry.onGun)) clearHips(state);
     rollFeet(state);
     rememberFeet();
   }
