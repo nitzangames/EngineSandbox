@@ -864,7 +864,7 @@ function createGroundedPose(model, mixer,
 
   // A pad throws the body high and hands it back with no landing of its own.
   // Take that fall in the knees and trunk while the shoes stay where they are.
-  const PAD_CUSHION = .3;
+  const PAD_CUSHION = .26;
   let padFall = 0, padAge = PAD_CUSHION, padDepth = 0;
   const padFeet = legs.map(() => new THREE.Vector3()), padAxis = new THREE.Vector3();
   function cushionPad(w, dt) {
