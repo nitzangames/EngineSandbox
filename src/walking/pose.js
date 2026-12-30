@@ -2695,7 +2695,9 @@ function createGroundedPose(model, mixer,
       !state.slide && Number.isFinite(lastFeet) && landing.touch(state, poseTime, touchFall, model,
         i => contactStartOf(i ? 'right' : 'left', state.jog, state.run, 0));
     if (Number.isFinite(lastFeet) && !linked && (lastAction !== state.action || onBeam || landed ||
-        (wasFlying && !flying && (state.impact > 0 || untaken && traversalPose.fallShare() > .1)))) {
+        (wasFlying && !flying && (state.impact > 0 ||
+          // A catch or a vault is no touchdown, and blends for itself.
+          untaken && state.vaultTime === VAULT_END && traversalPose.fallShare() > .1)))) {
       for (let i=0;i<joints.length;i++) outgoingPose[i].copy(joints[i].quaternion);
       outgoingHip.copy(pelvis.position);
       armNet.adopt();
