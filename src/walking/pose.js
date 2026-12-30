@@ -912,10 +912,14 @@ function createGroundedPose(model, mixer,
       // that mark while the body passes over, then rejoins the run.
       if (time < TURN_STEP) { cut.stepX=to.x; cut.stepZ=to.z; }
       else { to.x=cut.stepX; to.z=cut.stepZ; }
-      const off=THREE.MathUtils.smoothstep(time,.4,TURN_END);
+      const off=THREE.MathUtils.smoothstep(time,.44,TURN_END);
       const held=THREE.MathUtils.smootherstep(time,0,.1)*Math.min(1-off,kept)*cut.gate;
       free.target.lerp(to,held);
       free.target.y+=.04*Math.sin(Math.PI*off);
+      free.hip.getWorldPosition(hip);
+      const reach=(free.thigh+free.shin)*.99, flat=Math.hypot(free.target.x-hip.x,free.target.z-hip.z);
+      const up=hip.y-Math.sqrt(Math.max(0,reach*reach-flat*flat))-free.target.y;
+      if (up>0) free.target.y+=up*held;
     }
 
     return press;
