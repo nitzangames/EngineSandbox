@@ -18,7 +18,7 @@ Walking Studio uses the launch foot to choose the leading arm and vertical speed
 
 ## Review the same motion from four angles
 
-Start the development server with `npm run dev`. In a second terminal, capture specific actions with `node tools/animation-review.mjs sprint cut slide hard swing rifle`. With no action names, it runs all 25 routes. Each route produces 16 timed JPEGs and a state trace under `artifacts/animation-review/`. The first column shows the centre of the live game camera. The others show the same skeleton from the front, side and above. The inspection cameras can see through the cabin, tunnel or ledge, and the front camera can see through a door.
+Start the development server with `npm run dev`. In a second terminal, capture specific actions with `node tools/animation-review.mjs sprint cut slide hard swing rifle`. With no action names, it runs all 95 routes. Each route produces 16 timed JPEGs and a state trace under `artifacts/animation-review/`. The first column shows the centre of the live game camera. The others show the same skeleton from the front, side and above. The inspection cameras can see through the cabin, tunnel or ledge, and the front camera can see through a door.
 
 For a close look at a hand, run `HAND=L CHARACTER=mira SHOTS=artifacts/left-hand node tools/animation-review.mjs walk jog sprint idle`. Use `HAND=R` for the other side. The first column keeps the gameplay view. The others follow the wrist from the side, the back of the hand and the thumb edge. The close views follow forearm rotation so you can see the wrist bend against the cuff. Check bare wrists and gloves as the arm changes direction and the fingers settle.
 
@@ -30,7 +30,7 @@ SANDBOX_URL=http://127.0.0.1:5191/ SHOTS=artifacts/after VIDEO_LABEL=After node 
 node tools/animation-compare.mjs artifacts/before artifacts/after artifacts/comparison
 ```
 
-Open `artifacts/comparison/index.html`. Switch to one camera to see the two takes side by side. Space toggles playback. Left and right step one recorded frame at a time. Each frame covers two 60 Hz simulation ticks. The comparison tool checks the frame count, character and sampled root positions before stacking a pair into one movie. A mismatch calls for checking the routes before comparing joints.
+Open `artifacts/comparison/index.html`. Actions are listed by group, each with a note on what changed. The notes in [animation-review.html](../tools/animation-review.html) describe one animation pass, so rewrite them for the next. Switch to one camera to see the two takes side by side. Space toggles playback. Left and right step one recorded frame at a time. Each frame covers two 60 Hz simulation ticks. The comparison tool checks the frame count, character and sampled root positions before stacking a pair into one movie. A mismatch calls for checking the routes before comparing joints.
 
 ### What to inspect
 
