@@ -40,6 +40,8 @@ function climbed(rig, after = 40) {
     actor.model.updateMatrixWorld(true);
     out.push({
       tick, action: w.action, root: w.groundY + w.y, time: w.actionTime, vault: w.vaultTime / VAULT_END,
+      wrists: rig.name === 'studio' ? ['L', 'R'].map(side => at(bones.hand[side === 'L' ? 0 : 1]).sub(at(bones.forearm[side === 'L' ? 0 : 1]))
+        .angleTo(at(actor.model.getObjectByName('middle_01_' + side)).sub(at(bones.hand[side === 'L' ? 0 : 1]))) * 180 / Math.PI) : [0, 0],
       onto: w.vaultOnto, hips: at(bones.hips), hands: bones.hand.map(at), feet: bones.foot.map(at),
       shoulders: bones.upperarm.map(at),
       elbows: [0, 1].map(i => at(bones.forearm[i]).sub(at(bones.upperarm[i]))
@@ -134,4 +136,12 @@ test('off the top the knees give once and come back', () => {
     assert.ok(stand - low > .03 && stand - low < .08, rig.name + ': dips ' + (stand - low));
     assert.ok(Math.abs(frames[end + 30].hips.y - stand) < .012, rig.name + ': stays down');
   }
+});
+
+test('the wrists do not fold back on the way onto the lip', () => {
+  // The dummy has solid hands, so only the studio rig has a wrist to read.
+  const frames = climbed(actors[0]).filter(f => f.action === UP && f.root > 4.3);
+  assert.ok(frames.length > 8, 'too few frames at the lip');
+  for (const f of frames) for (const side of [0, 1])
+    assert.ok(f.wrists[side] < 68, 'wrist ' + side + ' bent ' + f.wrists[side] + ' at ' + f.tick);
 });

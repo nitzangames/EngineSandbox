@@ -554,6 +554,8 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const hook = on * (1 - .55 * arc) * (1 - top);
       orientPalm(w, i, hook, 'rung', yaw, p.rungHeight, ease(arc + liftOver + 4 * (1 - on), 0, .06));
       if (top) orientPalm(w, i, top * on, 'ledge', yaw - side*.28);
+      // Onto the lip the forearm is still below the hand. Stop the fold.
+      if (top) limitWrist(i, THREE.MathUtils.lerp(2.3, 1.13, ease(top, 0, .2)));
     }
   }
   // Load a hand and the opposite toe, then push the pelvis up over that
