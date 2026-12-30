@@ -550,7 +550,7 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     // the inside shoulder after a change of facing.
     const lateral=tube ? lerp(side*.326,.16*side+.15*wallSide,guarded) :
       lerp(side*(.096+(short?.115:.141)*raise+.057*run-.044*load+.253*present),.13*wallSide+.042*side,tuck);
-    position.addScaledVector(forward,lerp(depth,short?.3:.265,port)*Math.cos(pitch)+.013*bob*sway-.034*release
+    position.addScaledVector(forward,lerp(depth,short?.32:.265,port)*Math.cos(pitch)+.013*bob*sway-.034*release
         +(short ? .2*port*(1-port) : 0))
       .addScaledVector(right,lerp(lateral,side*(short?.075:.07),port)+(.026+.035*run)*wave*sway);
     position.y+=.145*lift+a.over*raise*(tube?.11:.135)+tuck*(tube?.01:short?.124:.054)+

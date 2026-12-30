@@ -2388,6 +2388,52 @@ function createGroundedPose(model, mixer,
       placeFoot(legs[i], give, state.yaw);
     }
   }
+  // A hit runs through the body. The chest snaps away from the shot, the
+  // pelvis follows, the knee on the struck side gives as its heel comes light,
+  // and the head is left behind before it whips through. Shoes hold their spots.
+  // A vault or a landing owns the body; a reaction still running eases in after.
+  let hitOpen = 1;
+  const hitFeet = legs.map(() => new THREE.Vector3()), hitSpot = new THREE.Vector3();
+  const hitRight = new THREE.Vector3(), hitAhead = new THREE.Vector3(), hitHeel = new THREE.Vector3();
+  function hitReact(w, hit, k) {
+    hitRight.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    hitAhead.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    const give = k * Math.min(1.2, hit.giveL + hit.giveR);
+    if (!w.y && give + k * (Math.abs(hit.hipBack) + Math.abs(hit.hipSide)) > 1e-3) {
+      for (let i = 0; i < 2; i++) legs[i].ankle.getWorldPosition(hitFeet[i]);
+      pelvis.getWorldPosition(hitSpot);
+      hitSpot.y -= .055 * give;
+      hitSpot.addScaledVector(hitRight, .2 * k * hit.hipSide).addScaledVector(hitAhead, -.14 * k * hit.hipBack);
+      pelvis.position.copy(pelvis.parent.worldToLocal(hitSpot));
+      const still = 1 - THREE.MathUtils.smoothstep(w.speed, .1, .6);
+      for (let i = 0; i < 2; i++) {
+        const foot = legs[i], bend = k * Math.min(1, i ? hit.giveR : hit.giveL);
+        foot.target.copy(hitFeet[i]);
+        const rise = .06 * bend * still;
+        if (rise > 1e-4) {
+          foot.toe.getWorldPosition(toe);
+          foot.target.sub(toe);
+          const light = rise / Math.max(.05, Math.hypot(foot.target.x, foot.target.z));
+          hitHeel.set(-foot.target.z, 0, foot.target.x).normalize();
+          foot.target.applyAxisAngle(hitHeel, light).add(toe);
+          placeFoot(foot, .5 * bend, w.yaw);
+          tipAround(foot.ankle, hitHeel, light);
+          tipAround(foot.toe, hitHeel, -light);
+        } else placeFoot(foot);
+      }
+    }
+    tipAround(spine, hitRight, -.6 * k * hit.back);
+    tipAround(chest, hitRight, -.4 * k * hit.back);
+    tipAround(chest, hitAhead, -.7 * k * hit.side);
+    tipAround(spine, vertical, .4 * k * hit.swing);
+    tipAround(chest, vertical, .75 * k * (hit.turn - .4 * hit.swing));
+    const nod = .9 * k * (hit.back - hit.nod), look = k * (.5 * hit.swing - hit.turn);
+    tipAround(neck, hitRight, .55 * nod);
+    tipAround(head, hitRight, .45 * nod);
+    tipAround(neck, hitAhead, .5 * k * hit.side);
+    tipAround(neck, vertical, .6 * look);
+    tipAround(head, vertical, .4 * look);
+  }
   let resting=false;
   function pose(state, dt, surfaces = flatGround, equipment, hit) {
     if(resting && hit?.fall===SETTLED && !armNet.fading())return;
@@ -2581,18 +2627,11 @@ function createGroundedPose(model, mixer,
       else if (state.jumpTime < JUMP_LOAD && poseTime - blockContact < .41)
         precisionArms(state, poseTime - blockContact);
     }
-    if(hit && !state.action && state.vaultTime===VAULT_END && !state.slide && !state.impact) {
-      // Disturb the chest before the arm solve. The planted feet and
-      // the weapon's common wrist frame keep their ordinary ownership.
-      rightAxis.set(Math.cos(state.yaw),0,-Math.sin(state.yaw));
-      strideAxis.set(Math.sin(state.yaw),0,Math.cos(state.yaw));
-      tipAround(spine,rightAxis,-.65*hit.back);
-      tipAround(chest,rightAxis,-.35*hit.back);
-      tipAround(chest,strideAxis,-hit.side);
-      tipAround(chest,vertical,hit.turn);
-      tipAround(neck,rightAxis,.38*hit.back);
-      tipAround(neck,vertical,-.56*hit.turn);
-    }
+    // Disturb the body before the arm solve, so the weapon's common wrist
+    // frame follows the chest.
+    hitOpen = !state.action && state.vaultTime===VAULT_END && !state.slide && !state.impact
+      ? Math.min(1, hitOpen + dt / .16) : 0;
+    if(hit && hitOpen) hitReact(state, hit, THREE.MathUtils.smoothstep(hitOpen, 0, 1));
     chainBlend(state, dt, cut);
     landing.apply(state, poseTime, dt);
     beamReceive(state);
@@ -2600,7 +2639,7 @@ function createGroundedPose(model, mixer,
     if(hit?.fall && fallPose){
       fallPose(state,hit);
       carry.frame.tokenSize=0;
-    }
+    } else fallPose?.reset();
     // A hand on a ledge, rail, floor or gun keeps its own solve. Only its elbow fades.
     armNet(dt, equipment?.draw, equipment && carry.onGun, !!state.action || state.vaultTime < VAULT_END || !!state.touchSurface
       || state.impact === ROLL || state.impact === SHOULDER || state.impact === HARD);
@@ -2720,6 +2759,8 @@ function createGroundedPose(model, mixer,
     openedAt=-1;fallAt=NaN;trail=trailRate=0;
     carry.reset();
     coverPose.reset();
+    fallPose?.reset();
+    hitOpen = 1;
     armNet.reset();
     haveMotion = false;
     hipHeight = NaN;
