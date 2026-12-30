@@ -219,6 +219,9 @@ async function start() {
   if (lab) { surfaces.push(labDeck); parts.push(...labParts); scene.fog.density=.022; }
   const tops=parts.filter(supportsFeet).map(barTop);
   const shoeSurfaces=lot && !block?surfaces:[...surfaces,...tops];
+  // Bars are not floors. The pose reads them to tell a catch from a drop.
+  shoeSurfaces.bars=parts.filter(p=>p.kind==='pole');
+  if(surfaces.tide)shoeSurfaces.tide=surfaces.tide;
   const updateCrossing=ruins && passageArt.bindCrossing(shoeSurfaces);
   if (academy && !arena) shoeSurfaces.climbs = surfaces.climbs = climbFaces(parts);
   if(route && surfaces.climbs) shoeSurfaces.climbs=surfaces.climbs;

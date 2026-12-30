@@ -9,6 +9,7 @@ import { createFallPose } from './combatPose.js';
 import { SETTLED } from './reaction.js';
 import { createParkourPose, impactWeight, landingStride } from './parkourPose.js';
 import { createLandingPose } from './landingPose.js';
+import { createLandingGaze } from './gazePose.js';
 import { faceAt, flatGround, groundAt, isBeam } from './ground.js';
 import * as THREE from 'three';
 import { JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_TAKES, LANDING_LOOKAHEAD, REBOUND_CONTACT, REBOUND_LOAD, RECEIVING_STEP, FROM_LANDING, jumpClipTime } from './jump.js';
@@ -536,6 +537,7 @@ function createGroundedPose(model, mixer,
   let takeoffLift = 0;
   const landing = createLandingPose({ legs, pelvis, spine, chest, neck, head, arms: upperArms,
     tip: tipAround, place: placeFoot, soles: airSoles });
+  const gaze = createLandingGaze(spine, chest, neck, head, upperArms.map(joint => joint.parent), tipAround);
   // How fast the body was coming down when it was last in the air.
   let touchFall = 0;
   const slideForward = new THREE.Vector3(), slideAnkle = new THREE.Vector3();
@@ -2876,6 +2878,10 @@ function createGroundedPose(model, mixer,
       && state.impact !== ROLL && state.impact !== SHOULDER && !(equipment && carry.onGun)) clearHips(state);
     rollFeet(state);
     rememberFeet();
+    // Last, so the legs and arms are solved as they were. A head behind a
+    // sight stays there, and a shot body has its own to carry.
+    gaze.apply(state, surfaces, dt, hit?.fall ? 1 : equipment ?
+      Math.max(equipment.focus, equipment.hip, equipment.ready * (1 - equipment.sprint)) : 0, !!equipment?.item);
   }
   // The normal gait owns the legs through the approach and retreat. At the
   // door, one foot steps in or back and the hips carry the weight over it.
@@ -3047,6 +3053,7 @@ function createGroundedPose(model, mixer,
     touchFall = 0;
     landing.reset();
     traversalPose.reset();
+    gaze.reset();
     shownPose = false; chainAge = CHAIN_STRIDE; lastJumpTime = JUMP_END; braced = false;
     lastBrace = 0; unbracing = chainLoose = false;
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
@@ -3171,5 +3178,5 @@ function createGroundedPose(model, mixer,
     poseDoor(w, a, doors, panels, alpha);
   }
   return { model, pose, poseDoor: useDoorHands, poseFreeFall, feet: legs, releaseContacts, grip: carry.frame,
-    motion: motion.out, idle: idling, armNet };
+    motion: motion.out, idle: idling, armNet, gaze: gaze.weights };
 }
