@@ -88,6 +88,8 @@ still([
   ['a leap onto a beam fades into the walk', 'beam-jump', 98, 140, .18, 28, /thigh|calf/],
   ['a wall climb hands its knees to the pull up', 'high-wall', 262, 292, .16, 24, /thigh|calf/],
   ['a wall climb hands its elbows to the pull up', 'high-wall', 262, 292, .15, 38, /arm/],
+  ['a bridge climb hands its knees to the pull up', 'bridge', 376, 406, .16, 24, /thigh|calf/],
+  ['a bridge climb hands its elbows to the pull up', 'bridge', 376, 406, .15, 38, /arm/],
   ['a hold climb hands its feet to the pull up', 'climb-top', 510, 535, .16, 24, /thigh|calf/],
   ['a tower climb hands its feet to the pull up', 'tower-climb', 604, 625, .18, 34, /thigh|calf/],
   ['a rope swing lands without the legs tucking up again', 'rope', 160, 176, .16, 24, /thigh|calf/],
