@@ -863,7 +863,10 @@ export function createParkourPose(
       tip(neck, across, (.1 * fast - .22 * rise) * held);
       tip(head, across, (.06 * fast - .2 * rise) * held);
       tip(head, vertical, (.45 * Math.sin(1.3 * clock) * Math.sin(.47 * clock + 1) - .6 * twist) * alive);
-      if (climb) { tip(neck, across, -.14 * held); tip(head, across, -.12 * held); }
+      if (climb) {
+        const up = ease(w.actionTime, .15, .7) * blend;
+        tip(neck, across, -.14 * up); tip(head, across, -.12 * up);
+      }
       const stroke=Math.PI*w.gripTravel/(climb?ROPE_STROKE:RUNG);
       const motion=Math.min(1,Math.abs(w.gripSpeed))*(climb?1-w.gripSlide:1);
       if(hands){

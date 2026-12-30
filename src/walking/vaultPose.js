@@ -1,4 +1,4 @@
-import { HOIST, BEAM, RUNG, STROKE } from './tideData.js';
+import { HOIST, BEAM, RUNG } from './tideData.js';
 import { LEDGE_JUMP, LEDGE_LOAD, GRIP_DISTANCE } from './ledgeJump.js';
 import { longMove } from './explorer.js';
 import { HANG, WALL_ASCENT, WALL_REACH } from './traversal.js';
