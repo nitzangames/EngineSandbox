@@ -481,6 +481,8 @@ function createGroundedPose(model, mixer,
   const face = model.getObjectByName('studio-runner');
   const blink = face?.morphTargetDictionary?.blink;
   let poseTime = 0, pelvisDrop = 0;
+  // A top-out off the rungs, and when it let go of him.
+  let offRungs = false, arrivedAt = -Infinity;
   // Heel rise of each shoe, for the flat pass and then the course pass.
   const heelRoll = new Float64Array(4);
   // When the canopy opened, and the spring that drags the legs through turns.
@@ -1873,8 +1875,11 @@ function createGroundedPose(model, mixer,
     } else hipVelocity = dt && Number.isFinite(hipHeight) ? THREE.MathUtils.clamp((raw - hipHeight) / dt, -1.5, 1.5) : 0;
     hipHeight = pelvis.position.y + model.position.y;
     if (slide > 0) model.position.y += state.y;
+    if (vaultT === 1 && offRungs) { offRungs = false; arrivedAt = poseTime; }
+    arrive(state, poseTime - arrivedAt);
     if (vaultT < 1) {
       vault.pose(state, surfaces);
+      offRungs = vault.fromRungs();
       // The lip is the highest surface a climbing shoe can land on.
       // Ignore roof tops even when a leading toe passes under them first.
       const ceiling = state.vaultOnto === CLIMB_ONTO ? state.vaultTop : Infinity;
@@ -2798,7 +2803,25 @@ function createGroundedPose(model, mixer,
       }
     }
   }
+  // Standing up off a ladder, the knees give once and the chest rocks over
+  // them, the arms a little behind.
+  function arrive(state, age) {
+    const down = 8 / 60, up = 14 / 60, late = 4 / 60;
+    if (!(age < down + up + late) || state.action || state.y) return;
+    const curve = a => THREE.MathUtils.smoothstep(a, 0, down) * (1 - THREE.MathUtils.smoothstep(a, down, down + up));
+    const still = 1 - THREE.MathUtils.smoothstep(state.speed, .2, .8);
+    const weight = curve(age) * still, swing = curve(age - late) * still;
+    rightAxis.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+    for (const foot of legs) foot.ankle.getWorldPosition(foot.target);
+    pelvis.position.y -= .05 * weight;
+    tipAround(spine, rightAxis, .08 * weight);
+    tipAround(neck, rightAxis, -.05 * weight);
+    for (const arm of upperArms) tipAround(arm, rightAxis, -.11 * swing);
+    for (const foot of legs) placeFoot(foot);
+  }
   function releaseContacts() {
+    offRungs = false;
+    arrivedAt = -Infinity;
     resting=false;
     poseTime=0;
     beamAt=-Infinity;beamGive=airFall=0;beamFooted=false;
