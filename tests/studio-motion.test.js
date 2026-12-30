@@ -2396,7 +2396,13 @@ test('Explorer hands settle against the passage while the torso keeps moving',as
         advance(0);
         turn=Math.max(turn,head.getWorldQuaternion(new Quaternion()).angleTo(look));
         if(i%8)continue;
-        for(let j=s===c.low?1:0;j<2;j++){
+        // Under the low roof both arms balance in front, below the head.
+        if(s===c.low){
+          const top=head.getWorldPosition(point).y;
+          for(const h of hands)assert.ok(h.getWorldPosition(point).y<top,label+' hand over the head');
+          continue;
+        }
+        for(let j=0;j<2;j++){
           const gap=handGap(j,s);
           assert.ok(gap>-.004 && gap<.009,label+' hand '+j+' gap '+gap);
           const slip=hands[j].getWorldPosition(point).distanceTo(anchor[j]);

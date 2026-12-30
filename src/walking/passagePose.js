@@ -277,7 +277,6 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     model.position.z+=(w.z+(.08+.11*lean)*dir-point.z)*m;
     model.position.x+=dir*(.036*rock+.018*shift)*m;
     tip(pelvis,axis,.62*lean*m);
-    const feel=smooth(-.75,.12,edge);
     const trail=smooth(.04,.56,edge);
     // Draw each sleeve in as it approaches the matching jamb.
     const halfWidth=s.near.x-s.near.w*.5-s.x, offsetX=dir*(w.x-s.x);
@@ -300,19 +299,15 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       point.set(w.x-sign*dir*.13,w.groundY+ankleY[i]+.09*up,w.z-dir*(.03+length*offset(t)));
       groundStep(w,i,m,.044*up,w.yaw+sign*.15,.19*up,sign*.22);
     }
-    // Feel for the underside with one hand. Let the other counter the
-    // stepping knee, keeping the open side of the face unobstructed.
-    // Lead with the elbow, then let the fingers trail the wrist. Approach
-    // from in front of the shoulder even when arriving at a sprint.
-    const reach=.026*Math.sin(TAU*cycle+.82)*motion+.27*(1-feel)-.14*trail;
-    const height=s.other.y-pads[1]-.0035-.43*feel*(1-feel);
-    const spread=.262-.026*brace+.065*(1-feel)*(1-brace);
-    // Just ahead of the shoulder, so the elbow folds down and out.
-    point.set(w.x+dir*spread,height,z-dir*(.165+reach));
-    normal.set(0,-1,0);
-    fingers.set(dir*(.09-.30*trail),0,dir);
-    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.25-.05*brace*(2-feel),.36,1.12,false,true);
+    // Both arms stay low and forward for balance, clear of the open side of
+    // the face, and swing against the stepping knees.
     const swing=-Math.sin(TAU*cycle-.76)*motion;
+    shoulders[1].getWorldPosition(point);
+    point.set(w.x+dir*(.27+.03*shift-.05*brace),w.groundY+.76-.055*swing+.03*breath,
+      point.z-dir*(.34-.09*swing+.03*shift));
+    normal.set(.79*dir,.61,0).normalize();
+    fingers.set(.025*dir,-.22,-dir);
+    place(1,w,point,m,normal,fingers,.025,.32+.07*breath+.07*swing,.65,.65-.38*brace,.45,-1);
     shoulders[0].getWorldPosition(point);
     point.set(w.x-dir*(.25+.034*shift-.036*tuck),w.groundY+.7+.066*swing+.037*breath,
       point.z-dir*(.22+.108*swing+.036*shift));
