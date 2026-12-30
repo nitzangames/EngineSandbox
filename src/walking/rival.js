@@ -237,11 +237,13 @@ export function finish(w,k,a,defeated,space=yardSpace) {
   if(k.busy || defeated)c.draw=Math.max(0,c.draw-STEP*6);
   if(!r.fall){
     w.jumpBuffer=w.climbJumpQueued=0;
+    // The speed the fall takes on, before the walker brakes without input.
+    const vx=w.vx,vz=w.vz;
     const hanging=w.action===HANG;
     stepWalker(w,0,0,STEP,'walk',false,w.yaw,hanging || !!w.crouch && !w.slide,
       duelParts,duelDecks,false,hanging,!hanging);
     if(!defeated || w.action || w.vaultTime<VAULT_END || w.y>0 || w.slide)return;
-    beginFall(r,w,duelParts,duelDecks);
+    beginFall(r,w,duelParts,duelDecks,vx,vz);
   }
   r.fall=Math.min(SETTLED,r.fall+STEP);
 }

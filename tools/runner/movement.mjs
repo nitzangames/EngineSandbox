@@ -276,7 +276,7 @@ export function movement(name, joints) {
           const { tune } = side;
           const flex = tune.flex(at)*side.size, reach = max(-1,min(1,flex/80));
           // The wrist trails a forward or backward drive, as before.
-          sweep = -reach;
+          sweep = -max(-1,min(1,tune.wrist(at)*side.size/80));
           elbow = rad*tune.elbow(at);
           const collar = Q(0,-s*rad*5*reach,s*rad*6*max(0,reach));
           limb('shoulder',collar);

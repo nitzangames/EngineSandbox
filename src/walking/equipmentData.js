@@ -39,7 +39,7 @@ export const fanCount=9;
 // shot may deposit damage on several slots (pellets or splash).
 export const shotDamage = [0,26,12,14,100,10];
 
-const restingCarry={item:0,draw:0,focus:0,ready:0,hip:0,pitch:0,flash:0,shotAge:2,signal:0,recoil:0,recoilSpeed:0,loading:0,cycle:0,
+const restingCarry={item:0,draw:0,put:0,focus:0,ready:0,hip:0,pitch:0,flash:0,shotAge:2,signal:0,recoil:0,recoilSpeed:0,loading:0,cycle:0,
     side:1,time:0,sprint:0,motion:0,turn:0,wallRoom:wallReach,brace:0,over:0,wallYaw:0,corner:0,peek:0,dash:0,skid:0,
     sight:false,sightX:0,sightY:0,sightZ:0,
     blind:0,blindX:0,blindY:0,blindZ:0,blindYaw:0,blindPitch:0};

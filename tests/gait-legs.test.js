@@ -5,6 +5,11 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { studioJoints } from '../tools/runner/rig.mjs';
 import { movement } from '../tools/runner/movement.mjs';
+import { loadWalkerRig } from '../tools/walker-glb.mjs';
+import { createWalkerPose } from '../src/walking/pose.js';
+import { runnerFile } from '../src/walking/runner.js';
+import { STEP } from '../src/walking/controller.js';
+import { playRoute } from './routes.js';
 
 // Every eighth frame of 96, left then right: ankle x, y, z in mm, shoe pitch
 // and knee flexion in degrees. Sampled before the upper-body pass.
@@ -65,5 +70,61 @@ test('the ribs turn against the hips and the hips drop on the swinging side', ()
     }
     assert.ok(against > .6*turning, gait + ' twists its ribs with its hips');
     assert.ok(Math.asin(high) - Math.asin(low) > .09, gait + ' carries a level pelvis');
+  }
+});
+
+// The tracks above are not the last word: the pose seats the shoes and lowers
+// the hips after them. These knee bends, left and right, are what is shown in a
+// steady gait on flat ground. The walk's ticks span the middle of a stance.
+const shown = {
+  walk: { 72: [14.263, 66.615], 73: [14.315, 64.062], 74: [14.431, 60.917], 75: [14.581, 57.342], 76: [14.724, 53.428] },
+  jog: { 60: [71.321, 19.391], 70: [98.894, 48.006], 80: [29.082, 53.823] },
+  sprint: { 70: [49.352, 124.516], 80: [92.529, 19.913] },
+};
+
+test('a steady walk, jog and sprint show the approved knees on flat ground', async () => {
+  const load = (name, withMesh = false) => loadWalkerRig({ path: 'public/characters/' + name, withMesh });
+  const rig = await load(runnerFile, true);
+  const clips = await Promise.all(['walk', 'jog', 'run', 'jump', 'leap'].map(n => load(n + '.glb')));
+  const actor = createWalkerPose(rig.scene, rig.animations, clips.flatMap(c => c.animations));
+  const legs = ['L', 'R'].map(side => ['thigh_', 'calf_', 'foot_'].map(n => actor.model.getObjectByName(n + side)));
+  for (const [gait, ticks] of Object.entries(shown)) {
+    const last = Math.max(...Object.keys(ticks).map(Number));
+    actor.releaseContacts();
+    playRoute(gait, (tick, w, surfaces) => {
+      actor.pose(w, STEP, surfaces);
+      actor.model.updateMatrixWorld(true);
+      for (const [i, [hip, knee, foot]] of (ticks[tick] ? legs.entries() : [])) {
+        const k = knee.getWorldPosition(new Vector3());
+        const flex = k.clone().sub(hip.getWorldPosition(new Vector3()))
+          .angleTo(foot.getWorldPosition(new Vector3()).sub(k)) * 180 / Math.PI;
+        assert.ok(Math.abs(flex - ticks[tick][i]) < .05,
+          `${gait} t${tick} ${i ? 'right' : 'left'} knee ${flex.toFixed(2)} for ${ticks[tick][i]}`);
+      }
+      return tick < last;
+    });
+  }
+});
+
+// The jump and leap takes may rekey an arm, not how a hand sits in its cuff.
+// Approved hand turns, left then right, at four frames of each take.
+const hands = {
+  jump: [[[0.00445, -0.00021, 0.0473, 0.99887], [0.00138, -0.00006, 0.04281, 0.99908], [-0.02008, 0.00023, 0.01139, 0.99973], [-0.01925, 0.00024, 0.0126, 0.99974]],
+    [[0.00536, -0.00002, 0.00366, 0.99998], [-0.0011, -0.00001, -0.00581, 0.99998], [-0.03074, -0.00152, -0.04923, 0.99831], [-0.02574, -0.00108, -0.0419, 0.99879]]],
+  leap: [[[-0.01018, 0.00026, 0.02589, 0.99961], [-0.01977, 0.00023, 0.01185, 0.99973], [-0.03316, -0.00026, -0.00776, 0.99942], [-0.02579, 0.00008, 0.00303, 0.99966]],
+    [[-0.00965, -0.00018, -0.01833, 0.99979], [0.00154, 0, -0.00194, 1], [0.01241, -0.00017, 0.01398, 0.99983], [0.00794, -0.00006, 0.00743, 0.99994]]],
+};
+
+test('the jump and leap takes keep the approved hand turns', async () => {
+  for (const [take, sides] of Object.entries(hands)) {
+    const { animations } = await loadWalkerRig({ path: `public/characters/${take}.glb`, withMesh: false });
+    for (const [i, side] of ['L', 'R'].entries()) {
+      const { values } = animations[0].tracks.find(t => t.name === `hand_${side}.quaternion`);
+      for (const [j, frame] of [12, 20, 32, 48].entries()) {
+        const turn = new Quaternion().fromArray(values, frame * 4);
+        const off = turn.angleTo(new Quaternion(...sides[i][j]).normalize()) * 180 / Math.PI;
+        assert.ok(off < .1, `${take} hand_${side} frame ${frame} is ${off.toFixed(2)} deg off`);
+      }
+    }
   }
 });

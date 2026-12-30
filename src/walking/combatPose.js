@@ -21,6 +21,40 @@ const keys=[
   [.94,  1.51, 1.55, 1.33,   1.69,1.39,2.18, .86,   1.43,1.57,    .55,1],
   [1.14, 1.53, 1.55, 1.50,   1.66,1.41,2.12, .92,   1.48,1.51,    .52,1]
 ];
+// A shot defeat has its own takes. A (the struck side's leg and arm, or the
+// catching leg of a runner) leads and B trails, so neither pair moves as one.
+// The last column is how far the hips have gone from where they stood to rest.
+// time   hip    ribs   head   roll  thigh/shin A   thigh/shin B   upper/lower arm and spread, A then B   drop
+const buckle=[
+  [0,     .02,   .04,   .02,   0,     .32, -.40,  .22, -.30,    .10,  .80, .25,    .12,  .85, .20,    0],
+  [.08,   .03,   .28,  -.14,  .02,    .60, -.72,  .36, -.44,    .22, 1.05, .42,    .08,  .70, .24,  .04],
+  [.2,   -.04,   .04,   .32,  .12,   1.02,-1.15,  .58, -.68,    .05,  .55, .30,    .50, 1.15, .65,  .22],
+  [.33,   .20,   .06,  -.18,  .28,   1.35,-1.40,  .90, -.72,   -.30,  .15, .40,   1.05, 1.60, .75,  .44],
+  [.45,   .68,   .42,  -.30,  .34,   1.42,-1.35, 1.25, -.35,   -.60, -.20, .70,    .85, 1.35, .85,  .68],
+  [.56,  1.20,   .98,   .10,  .24,   1.75, -.60, 1.70,  .55,   -.95, -.80, .80,    .50,  .95, .90,  .88],
+  [.68,  1.52,  1.55,  1.00,  .08,   2.05,  .85, 1.68, 1.33,  -1.45,-1.55, .80,    .95, 1.15, .80,    1],
+  [.8,   1.50,  1.50,  1.66,  .04,   1.80, 1.25, 1.60, 1.48,  -1.55,-1.66, .80,   1.40, 1.45, .60,    1],
+  [.94,  1.52,  1.55,  1.38,  .03,   1.60, 1.48, 1.56, 1.53,  -1.52,-1.58, .79,   1.50, 1.54, .50,    1],
+  [1.18, 1.53,  1.55,  1.50,  .03,   1.57, 1.53, 1.56, 1.54,  -1.53,-1.59, .79,   1.52, 1.56, .50,    1]
+];
+const stumble=[
+  [0,    -.14,  -.16,   .06,   0,     .55, -.25, -.25, -.80,    .35, 1.00, .20,   -.35,  .40, .20,    0],
+  [.09,  -.14,   .04,   .26,   0,     .72, -.30, -.45,-1.05,      0,  .80, .10,    .30, 1.00, .15,  .06],
+  [.22,  -.45,  -.55,  -.15,  .05,    .75, -.70, -.30,-1.45,   -.30,  .45, .18,    .85, 1.55, .15,  .22],
+  [.36,  -.85, -1.00,  -.45,  .10,    .45,-1.55, -.55,-1.80,   1.20, 1.90, .36,    .65, 1.45, .50,  .45],
+  [.48, -1.12, -1.28,  -.55,  .12,   -.55,-1.75, -.95,-1.78,   1.62, 1.95, .50,  -1.00, -.60, .65,  .64],
+  [.62, -1.48, -1.54, -1.05,  .08,  -1.15,-1.70,-1.35,-1.68,   1.72, 1.85, .80,  -1.45,-1.42, .45,    1],
+  [.74, -1.55, -1.55, -1.50,  .05,  -1.48,-1.50,-1.52,-1.52,   1.65, 1.60, .80,  -1.45,-1.45, .30,    1],
+  [.9,  -1.50, -1.52, -1.30,  .05,  -1.56,-1.50,-1.56,-1.56,   1.62, 1.58, .80,  -1.52,-1.52, .30,    1],
+  [1.18,-1.54, -1.54, -1.42,  .05,  -1.57,-1.54,-1.57,-1.57,   1.60, 1.57, .80,  -1.54,-1.54, .30,    1]
+];
+// Where the floor turns each limb once the body is down, outward positive.
+// Thigh and shin yaw A, B, then upper and lower arm yaw A, B, then each foot.
+const sprawl=[null,
+  {knee:[.95,.12],shin:[-.4,.1],upper:[-.45,-.35],lower:[.5,-.55],foot:[.4,1.1]},
+  {knee:[.4,.08],shin:[.7,.05],upper:[.45,.35],lower:[-1,.6],foot:[-2.3,-2.35]}
+];
+
 // Getting up runs on its own progress: roll onto one side, sit on a hip
 // with a palm down, come over the rear knee and drive up the front leg.
 // Leans are positive backwards, bank and twist lead to the support side.
@@ -134,7 +168,142 @@ export function createFallPose(model,mesh,pelvis,
       reach(1-support,yaw,point,steady,-.4);
     }
   }
-  return (w,r)=>{
+  // Where each shoe was when the shot landed. It stays there, or leaves the
+  // floor to get somewhere else: the body never drags it along.
+  let planted=false,swing=0,stood=0;
+  const spots=legs.map(()=>new T.Vector3()),facing=legs.map(()=>new T.Quaternion());
+  const down=new Float64Array(buckle[0].length);
+  const travel=new T.Vector3(),mark=new T.Vector3(),sole=new T.Quaternion();
+  function turnShoe(f,q) {
+    f.ankle.quaternion.copy(f.ankle.parent.getWorldQuaternion(parent).invert().multiply(q));
+  }
+  function collapse(w,r) {
+    const t=r.fall,runs=r.style===2,table=runs ? stumble : buckle,lie=sprawl[r.style];
+    if(!planted){
+      planted=true;
+      model.updateMatrixWorld(true);
+      for(let j=0;j<2;j++){
+        legs[j].ankle.getWorldPosition(spots[j]);
+        legs[j].ankle.getWorldQuaternion(facing[j]);
+      }
+      swing=spots[1].y>spots[0].y ? 1 : 0;
+      stood=pelvis.getWorldPosition(center).y-w.groundY-r.lift;
+    }
+    let i=0;
+    while(i<table.length-2 && table[i+1][0]<t)i++;
+    for(let j=1;j<down.length;j++)down[j]=curve(table,i,t,j);
+    const hand=r.hand,lead=runs ? swing : hand>0 ? 1 : 0;
+    const blend=ease(t,0,.15),yaw=w.yaw+r.heading*(runs ? ease(t,0,.36) : ease(t,.04,.69));
+    const hip=down[1],body=down[2],look=down[3],bank=-hand*down[4];
+    // The struck shoulder is thrown back and the hips follow it down.
+    const twist=runs ? -hand*.12*bell(t,.02,.14,.3,.6) : -hand*.5*bell(t,.03,.24,.52,.9);
+    const lay=ease(t,.45,.76);
+    hips(hip,yaw+twist*.4,bank*.7,blend);
+    lumbar(.5*(body+hip),yaw+twist*.7,bank*.85,blend);
+    back(body,yaw+twist*.85,bank,blend);
+    ribs(body,yaw+twist,bank,blend);
+    // A body lying back rolls its head to the struck side; on its front, onto a cheek.
+    const loll=hand*(runs ? 1.25*ease(t,.42,.7) : .5*ease(t,.56,.9));
+    throat(.5*(body+look),yaw+twist*.7,bank*.6+loll*.4,blend);
+    skull(look,yaw+twist*.5,bank*.3+loll,blend);
+    for(let j=0;j<2;j++){
+      const l=limbs[j],sign=j===0 ? 1 : -1,a=j===lead ? 0 : 1;
+      const knee=yaw+sign*lie.knee[a]*ease(t,.3,.82),shin=knee+sign*(lie.shin[a]-lie.knee[a])*ease(t,.4,.86);
+      l.thigh(down[5+2*a],knee,sign*.06,blend);
+      l.shin(down[6+2*a],shin,0,blend);
+      const flat=lie.foot[a]*(runs ? ease(t,.16,.55) : ease(t,.4,.9));
+      l.foot(flat,knee,sign*.1*lay,blend);
+      l.toe(flat,knee,sign*.1*lay,blend);
+      const upper=down[9+3*a],lower=down[10+3*a],spread=down[11+3*a];
+      l.collar(body,yaw+twist,bank,blend);
+      const armYaw=yaw+twist*(1-lay)+sign*lie.upper[a]*lay,wristYaw=yaw+twist*(1-lay)+sign*lie.lower[a]*lay;
+      l.arm(upper,armYaw,sign*(spread-.79)*(1-lay),blend);
+      l.forearm(lower,wristYaw,sign*(spread-.75)*(1-lay),blend);
+      l.wrist(lower-.08,wristYaw,sign*(spread-.71)*(1-lay),blend);
+      l.hand.getWorldQuaternion(q);
+      l.hinge.align();
+      l.hinge.turn(q,1);
+    }
+    // Carry the hips on with the speed they had, or back from the shot.
+    const heading=w.yaw+r.heading;
+    if(runs)travel.set(Math.sin(heading),0,Math.cos(heading)).multiplyScalar(r.travel*(1-Math.exp(-6*t)));
+    else{
+      const drift=1-Math.exp(-5*t),far=r.retreat*ease(t,.05,.66);
+      travel.set(r.driftX*drift-Math.sin(heading)*far,0,r.driftZ*drift-Math.cos(heading)*far);
+    }
+    model.position.add(travel);
+    model.updateMatrixWorld(true);
+    pelvis.getWorldPosition(center);
+    const tuck=ease(t,.04,.5);
+    base.set(w.x+r.insetX*tuck+travel.x,center.y,w.z+r.insetZ*tuck+travel.z);
+    model.position.addScaledVector(base.sub(center),blend);
+    // The hips fall on their own clock, never up from where they stood. Once
+    // the body is nearly flat, its own shape finds the floor.
+    model.updateMatrixWorld(true);
+    pelvis.getWorldPosition(center);
+    const height=model.position.y+w.groundY+stood+(.17-stood)*down[15]-center.y;
+    seat(w,t);
+    model.position.y+=(height-model.position.y)*(1-ease(t,.5,.7));
+    // The hips land first and give once before they rest.
+    const after=(t-(runs ? .62 : .66))/.15;
+    model.position.y+=r.lift+(after>0 && after<1 ? .028*Math.sin(Math.PI*after) : 0);
+    step(w,r,t,yaw,lead,lie);
+    if(blink!==undefined && mesh.morphTargetInfluences)mesh.morphTargetInfluences[blink]=ease(t,.08,.21);
+  }
+  // The shoes of a shot body: planted, stepping, or let go to lie with the legs.
+  function step(w,r,t,yaw,lead,lie) {
+    const runs=r.style===2,floor=w.groundY+r.lift+.088,heading=w.yaw+r.heading;
+    model.updateMatrixWorld(true);
+    for(let j=0;j<2;j++){
+      const f=legs[j],a=j===lead ? 0 : 1,sign=j===0 ? 1 : -1;
+      // A runner plants the free foot ahead once; the other drags off behind.
+      // Falling back, the folded leg keeps its shoe where it stood and lets the
+      // knee fall outward; the other is pulled straight, off the floor.
+      const free=runs ? ease(t,a ? .03 : .34,a ? .38 : .62) : a ? ease(t,.4,.72) : 0;
+      // The knee guide eases in from the stride, and lets go before the legs
+      // lie straight out behind, where it has no direction left to give.
+      const guide=(1-free)*ease(t,0,.14)*(runs ? 1-ease(t,.2,.42) : 1);
+      f.ankle.getWorldPosition(f.target);
+      mark.copy(spots[j]);
+      let rise=0,flatten=0;
+      if(runs && !a){
+        const u=T.MathUtils.smoothstep(t,0,.23),reach=r.travel*(1-Math.exp(-6*.23))+.18;
+        point.set(w.x+Math.sin(heading)*reach+Math.cos(heading)*sign*.11,floor,
+          w.z+Math.cos(heading)*reach-Math.sin(heading)*sign*.11);
+        // Up early and across before it comes down, so the shoe never scuffs.
+        mark.lerp(point,T.MathUtils.smoothstep(t,0,.215));
+        rise=.13*Math.sin(Math.PI*u**.7);
+        flatten=ease(t,0,.16);
+      }else if(!runs)mark.y+=(floor-mark.y)*ease(t,0,.14);
+      mark.y=Math.max(floor,mark.y+rise);
+      f.ankle.getWorldQuaternion(q);
+      sole.copy(facing[j]);
+      if(flatten){
+        limbs[j].foot(0,heading,0,1);
+        f.ankle.getWorldQuaternion(level);
+        sole.slerp(level,flatten);
+      }
+      sole.slerp(q,free);
+      // The shoe leaves the floor before it travels.
+      f.target.lerp(mark,1-ease(free,.15,1));
+      f.target.y=Math.max(floor-.02,f.target.y)+.09*Math.sin(Math.PI*free**.6);
+      turnShoe(f,sole);
+      // Knees go forward under a runner. Falling back they go up as well,
+      // which still points somewhere once the leg lies along the floor.
+      const flop=runs || a ? 0 : ease(t,.45,.85);
+      const out=yaw+sign*(a ? .1 : .3+.9*flop),up=runs ? 0 : guide*.5*(1-flop),fold=guide-up;
+      place(f,fold,out,up);
+      // A shoe left behind rolls onto its toe: lift it until the toe clears.
+      const under=w.groundY+r.lift+.025-f.toe.getWorldPosition(point).y;
+      if(under>0){
+        f.target.y+=under;
+        place(f,fold,out,up);
+      }
+    }
+  }
+  const level=new T.Quaternion();
+  const pose=(w,r)=>{
+    if(r.style){collapse(w,r);return;}
     const t=r.fall;
     let i=0;
     while(i<keys.length-2 && keys[i+1][0]<t)i++;
@@ -222,4 +391,6 @@ export function createFallPose(model,mesh,pelvis,
     if(up)getUp(w,r,p,yaw);
     if(blink!==undefined && mesh.morphTargetInfluences)mesh.morphTargetInfluences[blink]=ease(t,.08,.21);
   };
+  pose.reset=()=>{planted=false;};
+  return pose;
 }

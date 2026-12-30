@@ -539,3 +539,33 @@ test('losing sight behind the block gives a short peek window without tracking o
   d.reset();
   assert.ok(c.active<0 && !kit.request && !kit.carry.brace && !d.watch);
 });
+
+test('rising from the low kneel to aim brings the rear shoe in under the hips',async()=>{
+  const {studio,clips}=await coverRig();
+  const {w,kit,input,advance}=setup();
+  input.slot=PISTOL;
+  const model=clone(studio.scene);
+  const actor=createWalkerPose(model,studio.animations,clips);
+  const at=name=>model.getObjectByName(name).getWorldPosition(new Vector3());
+  // A short shuffle and a shot first leave the front shoe's turn next.
+  for(let i=0;i<222;i++){
+    advance(1,{toggle:!i,side:i>=119 && i<133?-1:0,fire:i===170});
+    actor.pose(w,STEP,duelDecks,kit.carry);
+  }
+  assert.ok(w.crouch>.95 && !w.speed,'not kneeling');
+  let widest=0,last=at('hips').y;
+  const from=last;
+  for(let i=0;i<24;i++){
+    advance(1,{aim:true});
+    actor.pose(w,STEP,duelDecks,kit.carry);
+    const hips=at('hips');
+    assert.ok(hips.y>last-.008,'hips hitched at '+i+' '+(hips.y-last));
+    last=hips.y;
+    for(const name of ['foot_L','foot_R']){
+      const foot=at(name);
+      widest=Math.max(widest,Math.hypot(foot.x-hips.x,foot.z-hips.z));
+    }
+  }
+  assert.ok(last>from+.2,'did not rise');
+  assert.ok(widest<.56,'side split '+widest);
+});

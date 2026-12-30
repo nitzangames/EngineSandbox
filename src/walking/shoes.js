@@ -73,7 +73,7 @@ export function studioSoleSampler(model, side = 'both') {
   model.updateMatrixWorld(true);
   contactSamples(mesh);
   const point = new Vector3();
-  return (surfaces, feather = 0, ceiling = Infinity, edge = 0) => {
+  const sample = (surfaces, feather = 0, ceiling = Infinity, edge = 0) => {
     model.updateMatrixWorld(true);
     let lowest = Infinity;
     for (const id of contactSamples(mesh).soles[side]) {
@@ -82,4 +82,28 @@ export function studioSoleSampler(model, side = 'both') {
     }
     return lowest;
   };
+  // How far along z the shoe has to move to stay out of the face of a tread
+  // it has not stepped onto, once raised by `lift`. A point that has nearly
+  // risen over the nosing asks for less, so the shoe slides on over it.
+  const tips = contactSamples(mesh).toeRoll, toe = side === 'R' ? tips[1] : side === 'L' ? tips[0] : [];
+  sample.clearRiser = (surfaces, ankleZ, lift) => {
+    model.updateMatrixWorld(true);
+    let most = 0;
+    const sole = contactSamples(mesh).soles[side], count = sole.length + toe.length;
+    for (let n = 0; n < count; n++) {
+      mesh.getVertexPosition(n < sole.length ? sole[n] : toe[n - sole.length], point).applyMatrix4(mesh.matrixWorld);
+      for (let i = 0; i < surfaces.length; i++) {
+        const p = surfaces[i];
+        if (p.kind !== 'tread' || Math.abs(point.x - p.x) > p.w / 2 || (ankleZ <= p.front && ankleZ >= p.back)) continue;
+        const depth = p.frontY + RISER_CLEAR - point.y - lift;
+        if (depth <= 0 || point.z > p.front + RISER_CLEAR || point.z < p.back - RISER_CLEAR) continue;
+        const k = Math.min(1, depth / RISER_EASE);
+        const move = (ankleZ > p.front ? p.front + RISER_CLEAR - point.z : p.back - RISER_CLEAR - point.z) * k * k * (3 - 2 * k);
+        if (Math.abs(move) > Math.abs(most)) most = move;
+      }
+    }
+    return most;
+  };
+  return sample;
 }
+const RISER_CLEAR = .014, RISER_EASE = .028;

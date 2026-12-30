@@ -5,6 +5,7 @@ import { pivotHeight } from './aerodynamics.js';
 import { practiceAircraft } from '../art/practiceAircraft.js';
 import { createParachute } from '../art/parachute.js';
 import { createPilotRig, doorTravel, positionDoor } from '../art/aircraftEntry.js';
+import { createHandoff } from './handoff.js';
 
 function marking(w,d,scale) {
   const canvas=document.createElement('canvas');
@@ -89,6 +90,7 @@ export function createFlightView(scene,actor,f) {
   const nextQ=new T.Quaternion(),offset=new T.Vector3();
   const chase=createPlaneChase();
   const rig=createPilotRig(actor);
+  const handoff=createHandoff(actor,rig.model);
   const transferCamera=createTransferCamera();
   const active=new T.MeshBasicMaterial({color:0xffb010,toneMapped:false});
   const waiting=new T.MeshBasicMaterial({color:0x2486b8,toneMapped:false});
@@ -101,7 +103,7 @@ export function createFlightView(scene,actor,f) {
     return ring;
   }));
   const {lerp}=T.MathUtils;
-  let pilot=-1,progress=0;
+  let pilot=-1,progress=0,leaving=false;
   const broken=new Uint8Array(models.length);
   function fragments(i,alpha){
     const {root:body,sections}=models[i];
@@ -119,19 +121,31 @@ export function createFlightView(scene,actor,f) {
     body.position.multiplyScalar(1/sections.length);
     for(const part of sections)part.position.sub(body.position);
   }
-  function update(alpha,walker) {
+  // Runs after the runner is posed.
+  function blendRelease(dt){
+    if(pilot<0)handoff.apply(dt);
+  }
+  function update(alpha,walker,dt=0) {
     parachute.sample(f,alpha);
     const d=f.current,p=f.previous;
     const t=f.transfer,boarding=t.index>=0 && !t.approach;
     const occupant=boarding?t.index:f.pilot,side=boarding?t.side:f.side;
+    handoff.restore();
     if(pilot!==occupant){
+      // The pilot takes over from the walk, and the runner from the step out.
+      if(pilot<0 && boarding && !t.exiting)handoff.take(true);
+      else if(occupant<0 && leaving)handoff.take(false);
       pilot=occupant;
       actor.visible=pilot<0;
       rig.model.removeFromParent();
       if(pilot>=0)models[pilot].cabin.add(rig.model);
     }
     progress=boarding?lerp(t.previous,t.tick,alpha)/aircraft[pilot].entry.ticks:1;
-    if(pilot>=0)rig.sample(pilot,side,progress);
+    leaving=boarding && t.exiting;
+    if(pilot>=0){
+      rig.sample(pilot,side,progress);
+      handoff.apply(dt);
+    }
     if(!boarding)transferCamera.reset();
     for(let i=0;i<models.length;i++){
       const {root,rotor,tail,wheels,glass,sweep,ailerons,rudder}=models[i];
@@ -181,7 +195,7 @@ export function createFlightView(scene,actor,f) {
     instruments(alpha,models[pilot]?.root.quaternion,walker);
     return models[pilot]?.root;
   }
-  return {update,chase,helicopter,parachute,transferCamera,pilot:rig.model,get progress(){return progress;}};
+  return {update,blendRelease,chase,helicopter,parachute,transferCamera,pilot:rig.model,get progress(){return progress;}};
 }
 
 // Project world up into the cockpit, independent of the chase or orbit view.

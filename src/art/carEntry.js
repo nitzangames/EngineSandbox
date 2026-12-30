@@ -95,7 +95,7 @@ export function createEntryRig(source,bodies){
       // Getting out, both shoes leave the footwell sooner than a mirrored
       // entry would take them, so the hips never strand a foot behind.
       const rise=roll?1-(outer?smoothstep(roll,.38,.93):smoothstep(roll,.55,1)):
-        out?(outer?ramp(.48,.78):ramp(.34,.68)):outer?ramp(.45,.72):ramp(.305,.59);
+        out?(outer?ramp(.56,.80):ramp(.38,.70)):outer?ramp(.45,.72):ramp(.305,.59);
       const step=outer?ramp(.17,.29):ramp(.215,.33);
       const ankle=vec(s*(half+handleGap)+.06*s*step,.082+.067*Math.sin(Math.PI*step),
         f.back-.06-sign*s*.112+.36*step);
@@ -120,7 +120,7 @@ export function createEntryRig(source,bodies){
         // before reaching forward into the footwell.
         const u=1-rise,mid=2*u*rise,end=rise*rise;
         ankle.set(u*u*ankle.x+mid*s*(half-.12)+end*footwell.x,
-          u*u*ankle.y+mid*(2*(f.sill+(outer?.25:.22))-.5*(ankle.y+footwell.y))+end*footwell.y,
+          u*u*ankle.y+mid*(2*(f.sill+(out?.13:outer?.25:.22))-.5*(ankle.y+footwell.y))+end*footwell.y,
           u*u*ankle.z+mid*(f.seatZ+.22)+end*footwell.z);
       }
       ankle.lerp(base,1-ramp(0,.12));
@@ -151,7 +151,7 @@ export function createEntryRig(source,bodies){
         spec.deck+grip.y+rim*Math.cos(wheelRake),f.wheelZ+grip.z-rim*Math.sin(wheelRake));
       // The rear door frame, and the inboard edge of the seat.
       // Leaving, the hand stays low so it never crowds the ducked head.
-      const frame=vec(s*(half-.13),spec.deck+(out?.1:.25),f.back+.02);
+      const frame=vec(s*(half-.13),spec.deck+(out?.06:.14),f.back+.02);
       const cushion=vec(s*(f.seatX-.24),f.seatY+.1,f.seatZ-.06);
       if(outer){
         // Follow the moving latch during the pull. Release as it swings
@@ -160,7 +160,8 @@ export function createEntryRig(source,bodies){
         const latch=vec(s*(f.x+.075*cos+sin*handle),f.handleY+.065,f.front+cos*handle-.075*sin);
         const arm=f.pull;
         const pull=vec(s*(f.x-.26*cos+sin*arm),lerp(f.sill,spec.deck,.74)+.055,f.front+cos*arm+.26*sin);
-        const brace=vec(s*(half+.40),spec.deck+.22,.025);
+        // Held in close, so the elbow stays bent. A moving exit reaches wider.
+        const brace=roll?vec(s*(half+.40),spec.deck+.22,.025):vec(s*(half+(out?.22:.24)),spec.deck+(out?.02:.08),.025);
         brace.lerp(pull,ramp(.43,.61));
         hand.lerp(latch.lerp(brace,ramp(.22,.37)),ramp(.01,.125));
       }else if(roll){
@@ -170,11 +171,12 @@ export function createEntryRig(source,bodies){
         // The free hand hangs behind the hips while its partner pulls,
         // then takes the frame as the head goes under.
         hand.x+=s*.05*back;hand.z+=.09*back;hand.y+=.02*back;
-        hand.lerp(frame,ramp(.18,.35));
+        // The door hand leads and this one follows.
+        hand.lerp(frame,out?ramp(.18,.35):ramp(.26,.42));
       }
       // Let go of the frame before the turn carries it behind the far
       // shoulder, and take the weight on the seat as the hips come down.
-      if(!outer && !roll)hand.lerp(cushion,ramp(.39,.60));
+      if(!outer && !roll)hand.lerp(cushion,out?ramp(.39,.60):ramp(.42,.61));
       if(crossing){
         const support=outer?vec(.39,f.seatY+.058,f.seatZ-.105):vec(-.12,spec.deck+.14,f.wheelZ+.065);
         hand.lerp(support,outer?ramp(.8,.968):ramp(.67,.96));
@@ -186,13 +188,15 @@ export function createEntryRig(source,bodies){
         hand.lerp(plant,smoothstep(roll,outer?.56:.68,1));
       }
       const fingers=vec(-s,-.68,0).lerp(vec(0,.18,-1),turn);
-      const holding=outer||roll?0:swell(t,.18,.35,.48);
+      const holding=outer||roll||out?0:swell(t,.26,.40,.50);
       fingers.lerp(vec(-s*.7,.6,-.2),holding);
       fingers.applyAxisAngle(vec(0,Math.sin(wheelRake),Math.cos(wheelRake)),angle*turn);
       const latch=outer ? ramp(.045,.14)*(1-ramp(.23,.34)) : 0;
       const pull=outer ? ramp(.48,.62)*(1-ramp(.72,.84)) : 0;
       const wheeled=crossing ? (outer?ramp(1.20,1.36):ramp(1.12,1.24)) : ramp(outer?.91:.70,outer?1:.82);
-      const curl=(.51*latch+.47*pull+.42*holding+.75*wheeled)*(1-dive);
+      // The free hand closes on the frame, then on the edge of the seat.
+      const seated=outer||roll?0:swell(t,.46,.56,.70);
+      const curl=(.51*latch+.47*pull+.55*holding+.45*seated+.75*wheeled)*(1-dive);
       grasp(l,hand,fingers,curl,ramp(0,.12),outer||roll?0:swell(t,.14,.36,.62));
     }
     const start=ramp(0,.085);

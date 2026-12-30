@@ -5,6 +5,7 @@ import { contactSamples } from './shoes.js';
 import { sidleFrame } from './sidlePath.js';
 
 const TAU=2*Math.PI;
+const mix=(a,b,t)=>a+(b-a)*t;
 const phase=t=>t-Math.floor(t);
 // Two short periods of double support. The contact travels backwards
 // relative to the body at exactly walking speed until the limb unloads.
@@ -12,6 +13,19 @@ const offset=t=>.275-t+smooth(.55,1,t);
 const swing=t=>clamp((t-.55)/.45,0,1);
 const lift=t=>Math.sin(Math.PI*swing(t))**2;
 const pulse=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
+// The shuffle's own stride, in metres along the wall: the lead foot steps
+// out, then the trailing one closes, from .13 m apart to .63 m.
+const STRIDE=.5;
+const stride=t=>.29-t+smooth(.58,1,t);
+// Seconds for the open foot to close after stopping, and where it closes to.
+const CLOSE=.25, HIPS=.3;
+// Seconds for one shoe to step between the gait and the passage.
+const HOP=.24;
+// Metres of travel along the slot for each hand to hold and move once.
+// A hand takes half the stroke to move, so one palm is always down.
+const HAND_STROKE=.46;
+const handOffset=t=>.25-t+smooth(.5,1,t);
+const handLift=t=>Math.sin(Math.PI*clamp((t-.5)*2,0,1))**2;
 
 export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,flatShoes,vault,aim,tip,placeFoot,{place,pads}) {
   const point=new Vector3(), axis=new Vector3(), vertical=new Vector3(0,1,0);
@@ -25,6 +39,17 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
   const oldHip=new Quaternion(), oldKnee=new Quaternion();
   const dummy=mesh?.name==='humanoid';
   const liftOff=new Float32Array(2);
+  // Each foot's spot along the wall and its height, as shown. A spot
+  // moves only while that shoe is swinging.
+  const footAt=new Float32Array(2), footUp=new Float32Array(2), swung=new Float32Array(2);
+  let lastTime=-1, lastTravel=0, way=1, still=0, cycleShift=0, centre=0;
+  let closing=-1, closeTime=0, closeFrom=0, carried=0;
+  // How far each shoe has stepped from the gait into the passage, and the
+  // spot it keeps on the way in until it does.
+  const stepped=new Float32Array(2), wanted=new Uint8Array(2), latched=new Uint8Array(2);
+  const latchAt=legs.map(()=>new Vector3()), latchFeet=legs.map(()=>new Quaternion());
+  const latchGap=new Float32Array(2);
+  let hopTime=-1, hopMix=0;
   const ankleY=legs.map(f=>f.ankle.getWorldPosition(point).y);
   const shoulders=hands.map(h=>h.parent.parent);
   const collars=shoulders.map(j=>j.parent);
@@ -65,8 +90,43 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     }
   }
 
+  // Going in and coming out, each shoe keeps its own footing until it takes
+  // one lifted step across, one shoe and then the other. Leaves the footing
+  // each starts from in its target, so call before the body moves.
+  function footing(w,m) {
+    let dt=w.actionTime-hopTime;
+    const fresh=!(dt>=0 && dt<.1);
+    if(fresh) { dt=0; hopMix=m; }
+    const falling=m<hopMix-1e-4, rising=m>hopMix+1e-4;
+    hopTime=w.actionTime; hopMix=m;
+    for(let i=0;i<2;i++) {
+      const f=legs[i];
+      f.ankle.getWorldPosition(f.target);
+      f.ankle.getWorldQuaternion(walkFeet[i]);
+      if(fresh) {
+        stepped[i]=wanted[i]=m>.99 ? 1 : 0;
+        latched[i]=0;
+      }
+      liftOff[i]=stepped[i]<1 ? Math.max(0,lowShoe(i)-w.groundY) : 0;
+      // On the way in a shoe holds where it first touches the floor.
+      if(rising || fresh) if(!latched[i] && stepped[i]===0 && liftOff[i]<.02 && f.target.y-w.groundY<ankleY[i]+.03) {
+        latched[i]=1; latchGap[i]=liftOff[i];
+        latchAt[i].copy(f.target); latchFeet[i].copy(walkFeet[i]);
+      }
+      if(m>.99 || rising && m>.12)wanted[i]=1;
+      else if(falling && m<.86)wanted[i]=latched[i];
+      // A shoe that left the passage follows the gait.
+      if(falling && stepped[i]===0)latched[i]=0;
+      const other=stepped[1-i], waiting=(stepped[i]===0 || stepped[i]===1) &&
+        other>0 && other<1 && Math.abs(wanted[1-i]-other)>.5;
+      if(!waiting)stepped[i]=wanted[i] ? Math.min(1,stepped[i]+dt/HOP) : Math.max(0,stepped[i]-dt/HOP);
+      if(stepped[i]===1)latched[i]=0;
+      if(latched[i]) { f.target.copy(latchAt[i]); walkFeet[i].copy(latchFeet[i]); liftOff[i]=latchGap[i]; }
+    }
+  }
+
   // Keep the toe rolling on the floor as the body lowers to a knee.
-  function groundStep(w,i,weight,up,yaw,pitch,knee) {
+  function groundStep(w,i,weight,up,yaw,pitch,knee,hop=0) {
     const f=legs[i];
     if(weight===1)f.target.copy(point);
     else f.target.lerp(point,weight);
@@ -75,23 +135,76 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       const gap=lowShoe(i)-w.groundY;
       if(Number.isFinite(gap)) {
         const height=f.ankle.getWorldPosition(point).y-gap;
-        f.target.y=height+up*weight+(1-weight)*liftOff[i];
+        f.target.y=height+up*weight+(1-weight)*liftOff[i]+hop;
       }
     }
     placeFoot(f,weight,w.yaw+knee);
   }
 
-  function ledgeHeight(i,w,peel,yaw=Math.PI/2) {
+  // `along` is how far the hands have gone along the wall with the hips.
+  function ledgeHeight(i,w,peel,yaw,along) {
     // Walk the palm along the lower arc of the arm's reach. On a pause,
     // use the resting shoulder so breathing flexes the elbow without
     // dragging the palm up and down the wall.
     shoulders[i].getWorldPosition(axis);
     const rest=relaxed[i];
     const c=Math.cos(yaw), n=Math.sin(yaw);
-    forward.set(w.x-.064*n+rest.x*c,w.groundY+.849+rest.y,w.z-.064*c-rest.x*n).lerp(axis,motion);
+    forward.set(w.x-.064*n+rest.x*c+along*c,w.groundY+.849+rest.y,w.z-.064*c-rest.x*n-along*n)
+      .lerp(axis,motion);
     const reach=vault.armReach[i]*(.966+.024*motion-.01*peel);
     const dx=point.x-forward.x, dz=point.z-forward.z;
     return forward.y-Math.sqrt(Math.max(.045,reach*reach-dx*dx-dz*dz));
+  }
+
+  // Where each shoe stands along the wall. A planted shoe keeps its spot
+  // until its own swing, so stopping, turning back and setting off again
+  // never drag it. Standing still closes the stance in one step.
+  function stance(w,travel,m) {
+    let dt=w.actionTime-lastTime;
+    const fresh=!(dt>=0 && dt<.1);
+    if(fresh) { dt=0; lastTravel=travel; still=cycleShift=centre=0; way=1; closing=-1; }
+    const moved=travel-lastTravel;
+    if(Math.abs(moved)>1e-5)way=Math.sign(moved);
+    lastTime=w.actionTime; lastTravel=travel;
+    still=w.speed<.05 && m>.99 ? still+dt : 0;
+    if(still>.04 && closing<0) {
+      // The foot in the air closes. Else the one left behind does.
+      closing=footUp[0]>footUp[1]+.002 ? 0 : footUp[1]>footUp[0]+.002 ? 1 : w.passageDir>0 ? 1 : 0;
+      closeTime=0; closeFrom=footAt[closing];
+    } else if(w.speed>=.05 && closing>=0) {
+      closing=-1;
+      // The stride starts over with the foot on the leading side.
+      cycleShift=(way>0 ? .581 : .499)-travel/STRIDE;
+      swung.fill(0);
+    }
+    const u=travel/STRIDE+cycleShift;
+    for(let i=0;i<2;i++) {
+      const t=phase(u+i*.5), sign=i?-1:1;
+      if(fresh) { footAt[i]=travel+sign*.19+stride(t)*STRIDE; swung[i]=clamp((t-.58)/.42,0,1); }
+      if(i===closing) {
+        closeTime+=dt;
+        const k=clamp(closeTime/CLOSE,0,1);
+        footAt[i]=mix(closeFrom,footAt[1-i]+sign*HIPS,smooth(0,1,k));
+        footUp[i]=Math.max(.045*Math.sin(Math.PI*k),footUp[i]-dt*.2);
+        continue;
+      }
+      if(closing>=0 || t<=.58) { footUp[i]=Math.max(0,footUp[i]-dt*.2); if(t<=.58)swung[i]=0; continue; }
+      // Head for where this swing lands, never past the widest stance.
+      const q=way>0 ? (t-.58)/.42 : (1-t)/.42;
+      let land=travel+(way>0 ? 1-t : .58-t)*STRIDE+sign*.19+way*.145;
+      land=clamp(land,footAt[1-i]+sign*.38-.25,footAt[1-i]+sign*.38+.25);
+      const was=swung[i]<q ? smooth(0,1,swung[i]) : smooth(0,1,q), now=smooth(0,1,q);
+      if(was<1)footAt[i]+=(land-footAt[i])*(now-was)/(1-was);
+      swung[i]=q;
+      footUp[i]=.045*Math.sin(Math.PI*q)**2*Math.min(1,motion*5);
+    }
+    const middle=closing>=0 ? clamp((footAt[0]+footAt[1])/2-travel,-.15,.15) : 0;
+    centre+=(middle-centre)*Math.min(1,dt*9);
+    // The ledge hands go with the hips. As the stance closes they run on to
+    // where the hips will rest, so a resting palm is not left creeping.
+    carried=closing<0 ? centre : mix(centre,clamp(footAt[1-closing]+(closing ? -HIPS : HIPS)/2-travel,-.15,.15),
+      smooth(.17,.34,closeTime));
+    return Math.sin(TAU*u)*motion;
   }
 
   function shuffle(w,s,m) {
@@ -101,6 +214,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     const travel=s.curve ? w.passageTravel : s.front-w.z;
     const cycle=travel/length;
     const squeeze=s.type===SQUEEZE;
+    footing(w,m);
     const plane=s.curve ? 0 : squeeze ? s.other.x-s.other.w/2 : s.wall.x+s.wall.w/2;
     const side=squeeze ? 1 : -1, dir=w.passageDir;
     const rock=Math.sin(TAU*cycle)*motion;
@@ -114,46 +228,62 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     model.position.z-=sway*n;
     model.position.x+=sway*c;
     if (!squeeze) {model.position.x-=.044*n*m; model.position.z-=.044*c*m;}
+    // The root keeps its own slower sway. The hips follow the feet.
+    const step=stance(w,travel,m);
+    const over=((squeeze ? .03 : .018)*step-(squeeze ? .047 : .024)*rock+centre)*m;
+    pelvis.getWorldPosition(point);
+    point.x+=over*c; point.z-=over*n; point.y+=.021*(step*step-rock*rock)*m;
+    pelvis.position.copy(pelvis.parent.worldToLocal(point));
     axis.set(0,0,-1);
     tip(spine,axis,(squeeze ? .025 : -.061)*m+.019*breath*m);
-    tip(spine,axis.set(1,0,0),(-.075*rock+(squeeze ? .046 : .024)*shift)*m);
-    tip(chest,vertical,((squeeze ? -.126 : -.195)*dir+.055*rock+.042*shift)*m);
+    tip(spine,axis.set(1,0,0),(-.075*step+(squeeze ? .046 : .024)*shift)*m);
+    tip(chest,vertical,((squeeze ? -.126 : -.195)*dir+.055*step+.042*shift)*m);
     // Check the foothold at the open edge before looking ahead again.
     const check=pulse(w.actionTime%5.6,.35,1,1.32,2.01);
-    tip(neck,vertical,(glance-.06*rock-.13*check*dir)*m);
+    tip(neck,vertical,(glance-.06*step-.13*check*dir)*m);
     tip(head,axis.set(0,0,-1),((squeeze ? .09 : .33)*check-.026*breath)*m);
     for (let i=0;i<2;i++) {
       const f=legs[i], sign=i?-1:1;
-      const t=phase(cycle+i*.5), up=lift(t)*motion;
-      const dz=sign*.245+offset(t)*length;
-      point.set(w.x-.043+.024*up,w.groundY+ankleY[i]+.059*up,w.z-dz);
+      const up=footUp[i]/.045, dz=footAt[i]-travel;
+      point.set(w.x-.043+.024*up,w.groundY+ankleY[i]+footUp[i],w.z-dz);
       if(s.curve) {
-        sidleFrame(s,travel+dz,frame);
+        sidleFrame(s,footAt[i],frame);
         point.x=frame.x+(-.043+.024*up)*Math.sin(frame.yaw);
         point.z=frame.z+(-.043+.024*up)*Math.cos(frame.yaw);
       }
-      f.ankle.getWorldPosition(f.target).lerp(point,m);
-      placeFoot(f,m,w.yaw+sign*.45);
-      shoe(i,w.yaw+sign*(.22+.1*up),.12*up,m);
+      const over1=smooth(0,1,stepped[i]);
+      f.target.lerp(point,over1);
+      f.target.y+=.06*Math.sin(Math.PI*stepped[i])**2;
+      placeFoot(f,over1,w.yaw+sign*.45);
+      shoe(i,w.yaw+sign*(.22+.1*up),.12*up,over1,walkFeet[i]);
 
-      // Reach ahead with the higher hand in the slot. Along the open
-      // ledge spread the arms low and let both palms trail on the wall.
+      // In the slot each palm holds one spot on the wall while the body
+      // passes, then peels off, travels and plants ahead, one hand and then
+      // the other. Reach ahead with the higher hand and trail the other by
+      // the ribs. Along the open ledge spread the arms low and let both
+      // palms trail on the wall.
       const high=squeeze && sign===dir;
-      const arm=phase(travel/.78+i*.5+.41);
-      const peel=lift(arm)*motion;
-      const span=squeeze ? (high ? .437 : .317) : (s.curve ? .434 : .456)+.087*sign*dir;
+      const arm=phase(travel/(squeeze ? HAND_STROKE : .78)+i*.5+.41);
+      const peel=(squeeze ? handLift(arm) : lift(arm))*motion;
+      const span=squeeze ? (high ? .445 : .475) : (s.curve ? .444 : .466)+.087*sign*dir;
       const center=w.z-sign*span;
-      const z=center+(squeeze ? .039 : .019)*Math.cos(TAU*arm);
+      // The trailing palms go along with the hips, so neither hand is ever
+      // drawn in toward them.
+      const along=over+(carried-centre)*m;
+      const z=squeeze ? center-handOffset(arm)*HAND_STROKE : center+.019*Math.cos(TAU*arm)-along;
       const edge=s.curve ? Math.min(travel+sign*span,s.length-travel-sign*span) : Math.min(s.front-center,center-s.back);
       const support=smooth(-.12,.40,edge);
       // The leading arm rises with the body turn, even on a fast entry.
       // Raise the trailing arm later. Drop each as its palm clears the end.
       const exit=dir>0 ? w.z-s.back : s.front-w.z;
-      const brace=squeeze ? smooth(-.69,-.08,high ? exit-span : edge) : support;
-      const setback=pads[i]+.037*peel+(squeeze ? .058*(1-support) : .011);
+      const brace=!squeeze ? support : high ? smooth(-.69,-.08,exit-span) : smooth(-.5,.1,edge);
+      const setback=pads[i]+(squeeze ? .046*peel+.064*(1-support)+(high ? .021 : .0195) : .037*peel+.011);
       point.set(plane-side*setback,0,z);
       normal.set(-side,0,0);
-      fingers.set(0,squeeze ? 1 : -1,-sign*(squeeze ? .08 : .32));
+      // The fingers keep one line while a palm is down.
+      if(!squeeze)fingers.set(0,-1,-sign*.32);
+      else if(high)fingers.set(0,1,-sign*1.2);
+      else fingers.set(0,-.09,-sign*.31);
       if(s.curve) {
         // Each hand samples its own contact, including when one is
         // already around a corner and the other is on the straight.
@@ -162,8 +292,9 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
         point.set(frame.x,0,frame.z).addScaledVector(normal,setback-.25);
         fingers.set(sign*.32*normal.z,-1,-sign*.32*normal.x);
       }
-      point.y=squeeze ? w.groundY+(high ? 1.519 : 1.385)+.014*Math.sin((s.front-z)*2.12+sign)+.029*peel
-        : ledgeHeight(i,w,peel,yaw);
+      // The slot's planted spot varies a little from one hold to the next.
+      point.y=squeeze ? w.groundY+(high ? 1.31 : 1.08)+.014*Math.sin((s.front-z)*2.12+sign)+.04*peel
+        : ledgeHeight(i,w,peel,yaw,along);
       if(squeeze){
         // Fold in front of the chest as the shoulders turn into the gap.
         const turn=w.yaw-Math.PI/2;
@@ -171,9 +302,18 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
         point.sub(axis).applyAxisAngle(vertical,turn).add(axis);
         normal.applyAxisAngle(vertical,turn);
         fingers.applyAxisAngle(vertical,turn);
+        // A palm far along the wall must not swing through it in the turn.
+        point.x=Math.min(point.x,plane-setback);
+        fingers.x=Math.min(fingers.x,0);
       }
-      place(i,w,point,m*brace,normal,fingers,(squeeze ? .134 : .216)-.075*peel,.044+.19*peel,
-        (squeeze ? .83 : .67)-.19*peel,squeeze ? .47 : 1,squeeze ? 1 : -.1,squeeze ? .13 : -.36,true);
+      // In the slot the elbows stay by the sides, down and a little toward
+      // the wall, which keeps each forearm in line with its hand. On the ledge
+      // the arms reach all but straight, down and out from the shoulders.
+      // An arm not yet on the wall hangs clear of the thigh stepping under it.
+      if(brace<1)tip(shoulders[i],forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw)),sign*(.24*(1-brace)+.3*Math.sin(Math.PI*brace))*m);
+      place(i,w,point,m*brace,normal,fingers,(squeeze ? high ? .31 : .26 : .216)-.075*peel,.044+.19*peel,
+        (squeeze ? .83 : .67)-.19*peel,squeeze ? high ? 0 : .06 : 1,squeeze ? high ? 1.06 : 1.2 : -.1,
+        squeeze ? high ? .6 : 1 : -.36,true,false,squeeze ? .4+.41*peel : .81,squeeze ? .055 : .004);
     }
   }
 
@@ -261,7 +401,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
   }
 
   function duck(w,s,m) {
-    startStep(w);
+    footing(w,m);
     const dir=w.passageDir, length=.96;
     const cycle=(s.front-w.z)*dir/length;
     const rock=Math.sin(TAU*cycle)*motion;
@@ -272,12 +412,13 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     // Trade the squat for a hinge on the way up to the beam, with the seat
     // behind the heels, over long split steps.
     const lean=smooth(-.86,.06,edge);
+    // The back starts over with the knees rather than after a squat.
+    const hinge=Math.max(lean,.75*smooth(-1.6,-.85,edge));
     pelvis.getWorldPosition(point);
     model.position.y+=(w.groundY+.575+.255*lean+.026*rock*rock+.007*breath-.017*(1-motion)-point.y)*m;
     model.position.z+=(w.z+(.08+.11*lean)*dir-point.z)*m;
     model.position.x+=dir*(.036*rock+.018*shift)*m;
-    tip(pelvis,axis,.62*lean*m);
-    const feel=smooth(-.75,.12,edge);
+    tip(pelvis,axis,.62*hinge*m);
     const trail=smooth(.04,.56,edge);
     // Draw each sleeve in as it approaches the matching jamb.
     const halfWidth=s.near.x-s.near.w*.5-s.x, offsetX=dir*(w.x-s.x);
@@ -285,34 +426,31 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     const tuck=1-smooth(.38,.58,halfWidth+offsetX);
     tip(spine,forward,(-.08*rock+.026*shift+.105*(tuck-brace*(1-trail)))*m);
     tip(chest,vertical,(-.13+.055*rock+.038*shift)*m);
-    tip(spine,axis,.11*lean*m);
-    tip(chest,axis,(.04+.11*lean+.018*breath)*m);
+    tip(spine,axis,.11*hinge*m);
+    tip(chest,axis,(.04+.11*hinge+.018*breath)*m);
     // Hips and shoulders turn against each other over the stride, the
     // back rounds and the head stays low with the eyes up.
     tip(pelvis,vertical,.09*rock*m);
     tip(chest,vertical,-.06*rock*m);
-    tip(neck,axis,(.03-.39*lean)*m);
+    tip(neck,axis,(.03-.39*hinge)*m);
     tip(neck,vertical,(.11+glance)*m);
-    tip(head,axis,(-.19-.23*lean-.035*breath+.028*rock)*m);
+    tip(head,axis,(-.19-.23*hinge-.035*breath+.028*rock)*m);
     for(let i=0;i<2;i++) {
       const sign=i?-1:1;
       const t=phase(cycle+.5*i), up=lift(t)*motion;
       point.set(w.x-sign*dir*.13,w.groundY+ankleY[i]+.09*up,w.z-dir*(.03+length*offset(t)));
-      groundStep(w,i,m,.044*up,w.yaw+sign*.15,.19*up,sign*.22);
+      groundStep(w,i,smooth(0,1,stepped[i]),.044*up,w.yaw+sign*.15,.19*up,sign*.22,
+        .07*Math.sin(Math.PI*stepped[i])**2);
     }
-    // Feel for the underside with one hand. Let the other counter the
-    // stepping knee, keeping the open side of the face unobstructed.
-    // Lead with the elbow, then let the fingers trail the wrist. Approach
-    // from in front of the shoulder even when arriving at a sprint.
-    const reach=.026*Math.sin(TAU*cycle+.82)*motion+.27*(1-feel)-.14*trail;
-    const height=s.other.y-pads[1]-.0035-.43*feel*(1-feel);
-    const spread=.262-.026*brace+.065*(1-feel)*(1-brace);
-    // Just ahead of the shoulder, so the elbow folds down and out.
-    point.set(w.x+dir*spread,height,z-dir*(.165+reach));
-    normal.set(0,-1,0);
-    fingers.set(dir*(.09-.30*trail),0,dir);
-    place(1,w,point,m*feel,normal,fingers,.135,.045,1.1,.25-.05*brace*(2-feel),.36,1.12,false,true);
+    // Both arms stay low and forward for balance, clear of the open side of
+    // the face, and swing against the stepping knees.
     const swing=-Math.sin(TAU*cycle-.76)*motion;
+    shoulders[1].getWorldPosition(point);
+    point.set(w.x+dir*(.27+.03*shift-.05*brace),w.groundY+.76-.055*swing+.03*breath,
+      point.z-dir*(.34-.09*swing+.03*shift));
+    normal.set(.79*dir,.61,0).normalize();
+    fingers.set(.025*dir,-.22,-dir);
+    place(1,w,point,m,normal,fingers,.025,.32+.07*breath+.07*swing,.65,.65-.38*brace,.45,-1);
     shoulders[0].getWorldPosition(point);
     point.set(w.x-dir*(.25+.034*shift-.036*tuck),w.groundY+.7+.066*swing+.037*breath,
       point.z-dir*(.22+.108*swing+.036*shift));

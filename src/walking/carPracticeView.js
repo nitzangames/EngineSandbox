@@ -1,6 +1,7 @@
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 import { createCarDamageView } from '../art/carDamage.js';
+import { createHandoff } from './handoff.js';
 import { createEntryRig, openAngle } from '../art/carEntry.js';
 import { createDriverMotion } from '../art/driverMotion.js';
 import { createCarModel, createDistantCars, placeVehicle } from '../art/carView.js';
@@ -104,6 +105,7 @@ export function createCarPracticeView(scene,actor,practice,wideView=false) {
   const {spawns}=practice;
   const scenery=practice.course.enabled?parkView(scene,practice.course):undefined;
   const driver=createEntryRig(actor,spawns.map(v=>v.body));
+  const handoff=createHandoff(actor,driver.model);
   const models=spawns.map(createCarModel);
   const distant=wideView && createDistantCars(spawns);
   if(distant)scene.add(distant.mesh);
@@ -150,11 +152,15 @@ export function createCarPracticeView(scene,actor,practice,wideView=false) {
   scene.add(...models);
   // The jump bays face straight down the run-up. Keep that sightline clear.
   for(const v of spawns)if(!practice.traffic && (spawns!==parkCars || v.id===2) && spawns!==jumpCars && spawns!==rolloverCars && (spawns!==impactCars || v.id===0))scene.add(bayLabel(v));
-  let occupied=-1;
-  function update(alpha,eye) {
+  let occupied=-1,shown='foot';
+  function update(alpha,eye,dt=0) {
     const {target,d,stage,side}=practice;
     const vehicle=stage==='approach'?-1:target;
+    handoff.restore();
     if(occupied!==vehicle){
+      // The driver takes over from the walk, and the runner from the step out.
+      if(occupied<0 && stage==='enter')handoff.take(true);
+      else if(vehicle<0 && shown==='exit')handoff.take(false);
       occupied=vehicle;
       actor.visible=vehicle<0;
       driver.model.removeFromParent();
@@ -202,6 +208,7 @@ export function createCarPracticeView(scene,actor,practice,wideView=false) {
       }
     }
     if(distant)distant.finish();
+    shown=stage;
     scenery?.(alpha);
     fire(alpha);
     const now=d.clock-(1-alpha)*STEP;
@@ -220,10 +227,13 @@ export function createCarPracticeView(scene,actor,practice,wideView=false) {
         weight=roll?1-THREE.MathUtils.smoothstep(t,0,.3):stage==='drive'?1:0;
       }
       if(weight)driver.ride(drive(vehicle,now,weight),weight);
+      handoff.apply(dt);
     }
     return models[vehicle];
   }
-  function blendRelease(alpha){
+  // Runs after the runner is posed.
+  function blendRelease(alpha,dt){
+    if(occupied<0)handoff.apply(dt);
     const id=practice.closing;
     if(id<0)return;
     const weight=1-THREE.MathUtils.smoothstep(practice.closeProgress(alpha),0,.32);

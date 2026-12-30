@@ -120,3 +120,42 @@ for (const runner of runners) test(runner.name + ' — the pilot plants a shoe o
     }
   }
 });
+
+test('the pilot climbs in with bent arms that stay out of his own trunk',async()=>{
+  const {scene,animations}=await loadWalkerRig();
+  const mixer=new AnimationMixer(scene);
+  mixer.clipAction(animations.find(a=>a.name==='idle')).play();mixer.update(0);
+  const rig=createPilotRig(scene),bone=n=>rig.model.getObjectByName(n);
+  const hips=bone('hips'),neck=bone('neck');
+  const arms=['L','R'].map(s=>['upperarm_','forearm_','hand_'].map(n=>bone(n+s)));
+  const [a,b,c,low,high,p]=Array.from({length:6},()=>new Vector3());
+  // Distance from a point to the line up the middle of the trunk.
+  const clear=point=>{
+    const along=p.subVectors(high,low);
+    const t=Math.max(0,Math.min(1,point.clone().sub(low).dot(along)/along.lengthSq()));
+    return point.distanceTo(along.multiplyScalar(t).add(low));
+  };
+  for(const i of [PLANE,HELI])for(const side of [-1,1]){
+    let inside=Infinity,flex=180,flip=0;
+    const last=arms.map(()=>null);
+    for(let k=0;k<=aircraft[i].entry.ticks;k++){
+      const t=k/aircraft[i].entry.ticks;
+      rig.sample(i,side,t);rig.model.updateMatrixWorld(true);
+      hips.getWorldPosition(low);neck.getWorldPosition(high);
+      arms.forEach(([upper],j)=>{
+        if(last[j])flip=Math.max(flip,last[j].angleTo(upper.quaternion)*180/Math.PI);
+        last[j]=upper.quaternion.clone();
+      });
+      for(const [upper,fore,hand] of arms){
+        upper.getWorldPosition(a);fore.getWorldPosition(b);hand.getWorldPosition(c);
+        inside=Math.min(inside,clear(c),clear(b.clone().lerp(c,.5)));
+        // Standing on one leg to take the posts.
+        // An arm left hanging is not reaching for anything.
+        if(t>.34 && t<.42 && a.y-c.y<.35)flex=Math.min(flex,b.clone().sub(a).angleTo(c.clone().sub(b))*180/Math.PI);
+      }
+    }
+    assert.ok(flip<30,(i===PLANE?'plane ':'helicopter ')+side+' arm flipped '+flip);
+    assert.ok(inside>.13,(i===PLANE?'plane ':'helicopter ')+side+' arm through the trunk '+inside);
+    assert.ok(flex>28,(i===PLANE?'plane ':'helicopter ')+side+' elbows locked '+flex);
+  }
+});

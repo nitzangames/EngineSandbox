@@ -1604,7 +1604,7 @@ async function start() {
     while (accumulated >= STEP) { updateController(); accumulated -= STEP; }
     walkers?.(accumulated/STEP,simulationDt,world && camera.position);
     shopView?.update(accumulated/STEP);
-    const car=carView?.update(accumulated/STEP,world && camera.position);
+    const car=carView?.update(accumulated/STEP,world && camera.position,simulationDt);
     if(gearView && driving())gearView.root.visible=false;
     const showPilot=flight && (!world || flight.transfer.index>=0 || flight.pilot>=0 || flight.bailed || flight.dead ||
       (canUseAircraft() && nearestAircraft(flight,state)>=0));
@@ -1616,7 +1616,7 @@ async function start() {
       }
       flightControls=showPilot;
       interpolateWalker(previous,state,accumulated/STEP,display);
-      const model=flightView.update(accumulated/STEP,display);
+      const model=flightView.update(accumulated/STEP,display,simulationDt);
       if(model){flyView(model,dt);return;}
     }
     if(carView && !showPilot)showCars();
@@ -1702,6 +1702,8 @@ async function start() {
     const canopy=flightView?.parachute.fill ?? stageView?.wing?.fill ?? 0;
     const diving=drop?.bailed || flight?.bailed || (atDive(display) && !display.groundY && display.y>0);
     const fallSpread=diving ? THREE.MathUtils.smoothstep(display.y,DIVE_END,36) : 0;
+    // An aircraft seat or a skydive has its own pose, laid over the walker's.
+    display.diving=diving || flight?.pilot>=0;
     // Finish slinging the weapon as the runner leaves the practice deck.
     // An aircraft exit starts with the weapon already out of sight.
     const handsOccupied=canopy>0 || (diving && display.y>DIVE_END && (!atDive(display) || !carried.draw));
@@ -1713,7 +1715,8 @@ async function start() {
     flightView?.parachute.draw(display);
     stageView?.wing?.draw(display);
     if(doors && shopView)actor.poseDoor(display,doorAction,doors,shopView.panels,accumulated/STEP);
-    carView?.blendRelease(accumulated/STEP);
+    carView?.blendRelease(accumulated/STEP,simulationDt);
+    flightView?.blendRelease(simulationDt);
     recorder?.trace?.pose(hips.getWorldPosition(p).y,head.getWorldPosition(p).y,poseCarry ? actor.grip.visibility : 0,
       actor.grip.position.x,actor.grip.position.y,actor.grip.position.z);
 

@@ -907,6 +907,9 @@ export function advanceVault(w, dt) {
     w.leftStep = Math.max(0, w.leftStep - dt * 4.5);
     w.rightStep = Math.max(0, w.rightStep - dt * 4.5);
     w.backStep = Math.max(0, w.backStep - dt * 4.5);
+    w.shownLeft = Math.max(0, w.shownLeft - dt * 4.5);
+    w.shownRight = Math.max(0, w.shownRight - dt * 4.5);
+    w.shownBack = Math.max(0, w.shownBack - dt * 4.5);
   }
   // A late window jump needs the leading knee above the lip much earlier
   // than a rail vault. Keep the peak at the same handoff from a running leap.

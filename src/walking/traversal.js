@@ -726,7 +726,7 @@ function advanceWallRun(w, dt, vx, vz, nextFeet, surfaces) {
   w.phase += (dt * w.wallSpeed) / WALL_STRIDE;
   w.weight = w.run = 1;
   w.jog = 0;
-  w.leftStep = w.rightStep = w.backStep = 0;
+  w.leftStep = w.rightStep = w.backStep = w.shownLeft = w.shownRight = w.shownBack = w.shownLead = 0;
   const facing = w.wallTurn ? Math.atan2(-w.nz*w.moveSign,w.nx*w.moveSign) : Math.atan2(vx,vz);
   orient(w,facing,dt*7);
 }

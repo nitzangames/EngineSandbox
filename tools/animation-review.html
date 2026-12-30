@@ -63,48 +63,137 @@ footer{gap:12px;flex-wrap:wrap;line-height:1.6}
 <footer><span>Space to play or pause &nbsp;·&nbsp; ← → to step &nbsp;·&nbsp; ↑ ↓ to change action</span><span>60 Hz simulation &nbsp;·&nbsp; 30 fps capture &nbsp;·&nbsp; Breakwater</span></footer>
 </main>
 <script>
-const catalog=[
-['sprint','Sprint','Watch the bent elbow drive back and the heel rise behind the knee. The head follows a smaller arc than the shoulders.'],
-['walk','Walk','The wrist trails the arm swing. The heel rises as the body travels past the support foot.'],
-['jog','Jog','Compare the forearm at the front and back of the stride, then watch the arms settle at the stop.'],
-['strafe','Strafe and backpedal','The player changes sides and then backs up. Watch the leading knee and the open space between the shoes.'],
-['cut','Sprint reversal','Follow the planted foot through braking, the weight change and the first stride away.'],
-['crouch','Crouch and rise','The arms leave room for the knees to pass as the player crouches, steps forward and rises.'],
-['jump','Standing and running jumps','The arms gather on a standing jump. The opposite arm rises with the leading knee on a running leap.'],
-['slide','Flat slide','The shoulder lowers toward the trailing hand. Watch the fingertips skim the floor and lift away on recovery.'],
-['hard','Hard landing','The feet land staggered. One hand reaches the ground before the other, and the head settles last.'],
-['vault','Rail vault','Follow the supporting arm as it takes weight and the free arm swings through.'],
-['hang','Ledge catch and reversal','The follow view shows the ledge. The other views reveal the shoulders, wrists and legs behind it.'],
-['swing','Bar swing and release','Check both elbows through the catch. The hands stay on the bar as the body changes direction, and the arms carry through the release.'],
-['crawl','Crawl, pause and reverse','Watch the toes fold underneath as the knees take the load. The hand stays in place during the pause.'],
-['duck','Duck and reach overhead','The elbow clears the face on entry. Check the overhead palm at the pause and the wrist as the arm comes down.'],
-['downhill','Downhill reversal','Watch the steering hand and the first stride after the heel reaches the level floor.'],
-['carve','Braking at the ramp edge','The outside leg draws in before the shoe reaches the edge. Follow its pitch as the slope ends.'],
-['doors','Push and pull','The front view looks through the panel. Watch the fingers reach the push bar, follow it briefly and release.'],
-['reverse','Door reversal','The player changes direction halfway through a swing. Watch how the hands return to the moving panels.'],
-['rifle','Rifle draw and reload','Follow the support hand through the magazine change, shoulder switch and sprint.'],
-['cover','Cover and blind fire','From the side, watch when the support hand releases the grip as the firing arm lifts.'],
-['cars','Car entry and exit','The driver ducks under the roof, transfers between the seat and the door, and closes the fingers on the wheel.'],
-['airplane','Plane entry and exit','The inspection views isolate the same pilot to show the reach to the latch and the controls.'],
-['helicopter','Helicopter entry and exit','Watch the outer hand during the step up and the forearms as the pilot turns to the controls.'],
-['bailout','Free fall and parachute','Elbow flex and forearm roll respond separately as the body settles under the canopy.'],
-['idle','Idle and glance','Small changes in the fingers and elbows follow the breath and alternating load on each leg.'],
-['starts','Starts','The body leans into a walk, a sprint and a sideways cut before the feet catch up.'],
-['stops','Sprint stop','Watch the weight fall back behind the braking foot, then settle over both feet.'],
-['turns','Turns and look','The head leads each turn, and the chest and hips follow.'],
-['jump-run','Running jump','The back leg pushes off long. The arms trade sides before the landing.'],
-['jump-side','Sideways and backward jumps','Watch how the legs and arms change when the jump does not go forward.'],
-['roll','Shoulder roll','Follow the lead shoulder to the ground and the first stride out of the roll.'],
-['vault-window','Window vault','The body stretches toward the floor on the far side of the sill.'],
-['climb','Climbing wall','On a two-hand hold the hips rest to one side.'],
-['climb-top','Climb over the top','One knee comes up first, and the arms counter the step onto the roof.']
+// Each entry is [route, label, note], listed under the group it shows in.
+const groups=[
+['Walking and running',[
+['walk','Walk','Setting off leans and dips less, and the feet step into the stop. The steady stride is unchanged.'],
+['jog','Jog','The start and stop lean less, and the feet settle with small lifted steps. The steady stride is unchanged.'],
+['sprint','Sprint','The elbows stay closer to the ribs, the front hand drives higher and the stop no longer rocks back. Still not right: the front hand stops short of the chin.'],
+['strafe','Strafe and backpedal','The feet now settle with small lifted steps instead of sliding when the direction keys are released. Still not right: a shoe still glides a little on some push-offs.'],
+['backpedal-walk','Walking backwards','Letting go no longer flips the legs into a forward stride, and the feet step into place instead of dragging.'],
+['backpedal-jog','Fast backpedal','Stopping no longer flips the legs forward or drags a shoe. Watch the last few steps.'],
+['crouch','Crouch and rise','Stopping now steps the shoes into place instead of dragging them across the floor. Still not right: a short slide remains as the feet set off and stop.'],
+['crouch-strafe','Crouched sidesteps','Direction changes and stops now lift and place the shoes instead of dragging them.'],
+['stairs-up','Stairs up','The standing shoe sits flat on its step and the passing shoe lifts clear of the edge. Still not right: the passing knee can move sharply.'],
+['stairs-down','Stairs down','The standing shoe now sits on its step instead of sinking through the edge. Still not right: a knee can move sharply, and one first touch still catches an edge.'],
+['downhill','Downhill reversal','The slope itself is unchanged. Only the set-off is calmer.'],
+['carve','Braking at the ramp edge','Braking and turning on the ramp are unchanged. Only the set-off and the final stop differ.'],
+['slide','Flat slide','The slide itself is unchanged. The sprint before it has the new arm drive and the stop after it brakes more calmly.'],
+['momentum','Run, slide and jump','The pull up no longer restarts the knees and elbows, and drawing the gun afterwards no longer snaps the arm. Still not right: a leg flicks as the first jump starts.']
+]],
+['Starts, stops and turns',[
+['starts','Starts','Setting off leans and dips much less, and the elbows drive from the first step. Still not right: a shoe can slide a little on the push-off.'],
+['stops','Sprint stop','Braking starts while the runner is still moving, with no rock backwards afterwards. The arms drop one after the other.'],
+['cut','Sprint reversal','The outside foot now plants ahead, turns on its ball and drives away, with the arms pumping through the reversal.'],
+['turns','Turns and look','Gentle steering and letting go of sprint no longer set off a sudden about-turn. Watch the sprinting part of the clip.'],
+['turn-armed','Turns with a weapon','Looks unchanged in this clip. The fix for feet crossing in armed turns applies to the combat stance, which is not shown here.']
+]],
+['Jumps and landings',[
+['jump','Standing and running jumps','The arms now swing up with the take-off and no longer sweep behind on landing. Still not right: the arms are still fairly low as the feet leave the floor.'],
+['jump-run','Running jump','The take-off foot lifts instead of skating, and the arms trade sides in the air. Still not right: the back leg snaps on the first stride after landing.'],
+['jump-side','Sideways and backward jumps','The pose keeps changing in the air, and one hand leads the other instead of both being held out in front.'],
+['jump-armed','Jumps with a weapon','The standing jump now dips and loads before leaving the floor instead of snapping into the air. Still not right: a leg flicks once near the end.'],
+['trampoline','Trampoline pads','The long flights keep moving instead of freezing, and the landing after the pads bends the knees. Still not right: one shoe slides briefly early on.'],
+['precision','Precision landing','The hands reach forward and make one small circle to find balance, without the old jolt in the neck.'],
+['rebound','Wall rebound','The arms and legs keep moving through the flights off the wall instead of holding one frozen pose.'],
+['drop','Drop from height','The impact now sinks through the knees, hips, chest and head in turn, instead of standing straight up on contact. Still not right: it sits almost still at the bottom for a moment.'],
+['hard','Hard landing','The landing sinks in layers with the shoes held in place instead of popping upright. Still not right: the rise from the bottom starts late.'],
+['deep-landing','Walk-off deep landing','The shoes hold their spots while the body rises in stages, one foot stepping at a time, and the free arm moves on its own.'],
+['soft-landing','Short drop','The climb up keeps the knees bent, and the drop off the far side no longer freezes in the air. Still not right: the shoes slide a few centimetres on landing.'],
+['roll','Shoulder roll','On the way in the forearm no longer spins on the floor, and the shoes tap into the roll instead of sliding.'],
+['roll-long','Long shoulder roll','The same roll fixes: no spinning forearm and no sliding shoes on the way in. Watch the first touch of the hands.'],
+['ledge-roll','Ledge drop into a roll','The forearm no longer spins as the hand meets the floor, and the knees draw in through the middle of the roll.'],
+['stumble','Landing stumble','The body pitches forward into quick catching steps with the arms flung separately, and the wrist no longer snaps back on the rail. Still not right: a shoe slides about ten centimetres.']
+]],
+['Vaults',[
+['vault','Rail vault','The free arm now bends and swings through, and the legs keep moving over the rail and bend before touchdown.'],
+['vault-run','Running vault','The free arm bends and swings instead of locking straight, and the legs keep moving over the rail. Still not right: the first stride out is a deep lunge.'],
+['vault-angle','Angled vault','The wrist folds back less, and the hand no longer cuts through the leg as it lets go. Still not right: the forearm turns fast as the hand lets go, and the first stride out is a deep lunge.'],
+['vault-lazy','Lazy vault','The free arm stays softly bent instead of locked straight, on the same path as before. Still not right: the first stride out is a deep lunge.'],
+['vault-kong','Kong vault','After the push the hands sweep down and back, and the knees come through without folding so far. Still not right: the trailing leg still sticks out to the side.'],
+['vault-safety','Safety vault','The legs rise and sink more smoothly with less hip roll, and the wrist bends less. Still not right: one foot twitches on the way down.'],
+['vault-window','Window vault','The body now gives as it lands past the window, and the arms come back into the run less sharply.'],
+['hurdle','Sprint hurdle','The legs no longer freeze over the bar, and the free arm bends and swings. Still not right: the landing has almost no dip.'],
+['step','Step up','The arm no longer flies up for a small step, the hips stay up afterwards and neither shoe drags. Still not right: a landing shoe can dip into the step edge.'],
+['platform','Platform mantle','The trailing knee bends through the climb and the free arm drives into the landing. Still not right: the lead knee flares out and the first stride off is a deep lunge.'],
+['climb-over','Climb over','The arms stay lower and closer, the back leg pushes longer and the knees come over in turn. Still not right: both hands still catch together.'],
+['tall-platform','Tall platform climb','The runner now pushes off, steps up the face of the wall and dips on arrival, instead of floating up. Still not right: both hands still catch together.']
+]],
+['Climbing and hanging',[
+['climb','Climbing wall','The legs no longer snap straight, and on each new reach the hips dip while the hands lead. Still not right: the lean on a rest is hard to see from behind.'],
+['climb-top','Climb over the top','The pull over the top now flows out of the climb, and the wrists fold back less. Still not right: the free arm swings wide around the knee and the lead knee drives up fast.'],
+['tower-climb','Tower climb','The legs no longer lock straight on long reaches, and the pull over the top no longer restarts. Still not right: the lead knee drives up fast at the top.'],
+['ladder','Ladder','Climbing now surges rung by rung with long arms, one limb at a time, and the knees give on arrival. Still not right: both feet leave the rungs almost together at the top.'],
+['high-wall','High wall pull up','The pull up carries on from the climb without restarting, and the back foot lifts and steps over the lip. Still not right: it ends bolt upright with little give.'],
+['bridge','Bridge pull up','The knees and elbows no longer restart at the pull up, and the back foot lifts over the edge. Still not right: it ends bolt upright with little give.'],
+['wall-pull','Running wall pull up','The knees and elbows no longer restart at the pull up, and the back shoe now pushes off. Still not right: the knees still splay and both hands catch together.'],
+['climb-hang','Jump to a ledge','The arms let go one at a time at the top and the knees turn out less. Still not right: the legs still splay and freeze for a moment at the lip.'],
+['hang','Ledge catch and shimmy','The catch takes one hand at a time with a dip and a leg push, and the legs swing as the hands travel. Still not right: the knees splay a little seen from the front.'],
+['ledge-lower','Lower onto a ledge','The lower-down now starts straight from standing and the arms settle one at a time. Still not right: it looks stiff, with the arms held wide and a hop at the corner.'],
+['ledges','Ledge leaps','The jump back no longer throws the legs out flat, and the legs push and drag on the leaps and the last pull up. Still not right: the wind-up before a leap is barely visible.'],
+['corner','Corner run and ledge jump','The hands reach for the ledge on a smooth curve with the knees gathered, and the wrist bends less on the catch. Still not right: the hang and the leaps still look stiff.'],
+['gap-catch','Running gap catch','The arms no longer fling out in a T, the hands take the edge in turn and the palms press on the deck. Still not right: both legs fold together and the shoes never hit the wall.'],
+['wallrun','Wall run','The feet now plant on the wall in real steps instead of paddling, the kick off shows the leg push and the landing roll no longer slides.'],
+['wall-jumps','Wall to wall jumps','Each wall now gets planted steps with a give on arrival, and the leg push off the wall shows.'],
+['wall-kick','Wall kick','The leg push off the wall now shows, with real steps on the wall before it. The snap on landing is gone.'],
+['kick-shaft','Kick shaft','After each kick the pushing leg stays long and trails, and the body gives as it meets the next wall.']
+]],
+['Rides',[
+['zip','Zip line','The legs now swing with the ride as it speeds up and slows, and the arms no longer snap on landing. Still not right: an arm whips up to grab the handle.'],
+['wheel','Water wheel','The ride up is no longer a statue: the legs swing and trail, and the arms no longer snap on landing. Still not right: an arm whips up to grab the rung.'],
+['hoist','Rope climb','One shoe holds under the rope and one over it, and the knees draw up and push for each pull. Still not right: the hands work low, barely above the head.'],
+['rope','Rope swing','The legs now trail and follow the swing, and the arms no longer snap on landing.'],
+['swing','Bar swing and release','The legs trail and swing through, the body twists and the eyes follow. Still not right: the elbows stay bent and the first grab whips the arm.'],
+['chain','Bar to bar','The legs trail and swing between bars instead of holding one flying pose. Still not right: an arm whips up on the first grab.'],
+['tilt','Tilting platforms','The flights keep moving, and landings on the decks give more. Still not right: a shin flicks on a couple of landings.']
+]],
+['Balance and tight spaces',[
+['balance','Balance beam','The runner now steps heel to toe with low, uneven arms and looks down, instead of holding both arms straight out.'],
+['beam-jump','Jump onto a beam','Landing on the beam now bends the knees before walking on, and the arms balance low and uneven.'],
+['duck','Duck under a beam','Both arms stay low and forward, the back tips as the knees bend, and the shoes no longer drag on the way in and out.'],
+['crawl','Crawl, pause and reverse','Getting down and up uses small lifted hops instead of dragging the shoes. Still not right: it still looks like a drop and a hop.'],
+['squeeze','Narrow squeeze','The palms plant on the walls in turn and the feet shuffle in clear planted steps. Still not right: a shoe skids briefly as some steps start and end.'],
+['sidle','Cliff ledge','Only the steps changed, with clearer planted shuffles; the arms are the same as before, not better. Still not right: a shoe skids briefly as some steps start.']
+]],
+['Weapons and cover',[
+['sling','Holster and sling','Putting the long gun away is slower, with the hand on it until it reaches the back. Still not right: it passes under the arm instead of over the shoulder.'],
+['rifle','Rifle draw and reload','Reloading now tips the gun in, reaches to the belt and seats the magazine with a push. Still not right: the armed stance still sits back, as if on a stool.'],
+['ready','Moving with the gun up','Changing direction no longer jerks the muzzle or sets off a false about-turn. Still not right: the armed stance still sits back.'],
+['pistol','Pistol','The pistol travels down the thigh to the belt, the reload has a visible kick, and at a sprint it stays in one hand. Still not right: drawing and holstering can look quick.'],
+['shotgun','Shotgun','Shots kick harder, and reloading makes a clear trip to the belt and back. Still not right: the pump action is unchanged.'],
+['rocket','Rocket launcher','The launcher now rests on the shoulder with both hands on its grips.'],
+['sprint-armed','Sprint with a pistol','At a sprint the pistol stays in one hand and the free arm pumps. The second hand returns as the runner slows.'],
+['crouch-armed','Crouch with a weapon','Unchanged in this pass.'],
+['cover','Cover and blind fire','Rising from the kneel, the far foot steps first so the legs no longer splay wide. Still not right: one shoe jumps on a side-step, and the back toe skims the floor going down.']
+]],
+['Hits and falls',[
+['rival-hit','Getting hit and falling','Each hit now moves the chest, hips and head, with a knee giving way. The final fall is new as well.'],
+['rival-fall','Rival takedown','The rival now has different falls for how they were moving and where the shot came from. This clip turns away before the fall can be seen.']
+]],
+['Doors and vehicles',[
+['doors','Push and pull','Pulling now bends the elbows with a lean in and a sit back, the face stays up, and pushing keeps the elbows closer to the body.'],
+['reverse','Door reversal','Changing direction halfway through a swing no longer snaps the arms, and the feet no longer slide as they settle.'],
+['cars','Car entry and exit','Nothing snaps as the runner takes the seat, the hands grip one after the other and a foot lands sooner. Still not right: the other leg still swings high.'],
+['airplane','Plane entry and exit','One hand hauls on the frame while the other takes the seat, and on the way out the shoes step across instead of sliding. Still not right: the hips move in late and a hand passes close to the face.'],
+['helicopter','Helicopter entry and exit','The arms no longer snap at the seat, and one hand hauls on the frame while the other takes its own side. Still not right: the hips move in late and the leading leg swings wide.'],
+['bailout','Free fall and parachute','Only the start of the free fall changed: it now eases out of the jump instead of switching straight into it.']
+]],
+['Idle',[
+['idle','Idle and glance','The shoulders and chest now rise with each breath and the weight sways a little, instead of the hips bouncing.'],
+['fidgets','Idle fidgets','Checking the wrist, the head now turns to the wrist instead of past it. Breathing shows in the shoulders.']
+]]
 ];
+const catalog=groups.flatMap(([group,list])=>list.map(entry=>[...entry,group]));
 const clips=catalog.filter(c=>/* selected clips */true);
 const byId=id=>document.getElementById(id), player=document.querySelector('video'), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
 const range=byId('range'),rate=byId('rate'),select=byId('scene'),play=byId('play'),info=byId('status');
 const cams=Array.from(document.querySelectorAll('button[data-cam]'));
 let camera=-1,index=0;
-for(const [id,name] of clips)select.add(new Option(name,id));
+let section;
+for(const [id,name,,group] of clips){
+ if(section?.label!==group){section=document.createElement('optgroup');section.label=group;select.add(section);}
+ section.append(new Option(name,id));
+}
 function paint(){
  if(player.readyState<2)return;
  if(camera===-1)ctx.drawImage(player,0,0);
@@ -158,6 +247,7 @@ document.addEventListener('keydown',e=>{
  else return;
  e.preventDefault();
 });
-view(innerWidth<600?2:-1);choose(Math.max(0,clips.findIndex(c=>c[0]===location.hash.slice(1))));loop();
+// Without a linked clip, open on one where the change is easy to see.
+view(innerWidth<600?2:-1);choose(Math.max(0,clips.findIndex(c=>c[0]===(location.hash.slice(1)||'wallrun'))));loop();
 </script>
 </html>

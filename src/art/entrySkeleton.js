@@ -12,6 +12,8 @@ export function createEntrySkeleton(source){
   model.name='Driver';
   const bone=(name)=>model.getObjectByName(name);
   const hips=bone('hips'),spine=bone('spine1'),chest=bone('chest'),neck=bone('neck');
+  model.updateMatrixWorld(true);
+  const pos=(j)=>j.getWorldPosition(vec());
   const limbs=['L','R'].map((suffix,index)=>({
     sign:index? -1:1, shoulder:bone('upperarm_'+suffix),elbow:bone('forearm_'+suffix),
     hand:bone('hand_'+suffix),finger:bone('middle_01_'+suffix),thigh:bone('thigh_'+suffix),
@@ -19,6 +21,7 @@ export function createEntrySkeleton(source){
   }));
   for(const l of limbs){
     l.hinge=createArmHinge(l.hand);
+    l.length=pos(l.elbow).distanceTo(pos(l.shoulder))+pos(l.hand).distanceTo(pos(l.elbow));
     l.digits=[];
     for(const finger of l.hand.children){
       const thumb=finger.name.startsWith('thumb');
@@ -33,7 +36,6 @@ export function createEntrySkeleton(source){
   const joints=[model,spine,chest,neck,...limbs.flatMap(l=>[l.shoulder.parent,l.shoulder,l.elbow,l.hand,
     l.thigh,l.knee,l.ankle,...l.digits.map(d=>d.joint)])];
   const rest=joints.map(j=>j.quaternion.clone());
-  const pos=(j)=>j.getWorldPosition(vec());
   const axis=vec(1,0,0);
   function aim(j,end,dir){
     const q=j.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -65,7 +67,7 @@ export function createEntrySkeleton(source){
   // fold the hand back. The driver and pilot share the same grip motion.
   // raised blends the elbow forward and under for a hand above the shoulder,
   // where the usual down-and-back guide lines up with the arm and flips.
-  function reach(l,target,direction,grip,weight,raised=0){
+  function reach(l,target,direction,grip,weight,raised=0,wide=0){
     const {shoulder,elbow,hand,sign,hinge}=l;
     const distance=target.distanceTo(pos(shoulder));
     const extend=weight*THREE.MathUtils.smoothstep(distance,.37,.63);
@@ -73,7 +75,7 @@ export function createEntrySkeleton(source){
     const local=target.clone().sub(pos(shoulder)).applyQuaternion(model.quaternion.clone().invert()).normalize();
     collar.rotateY(-sign*.34*local.z*extend);
     collar.rotateZ(sign*(.11+.31*Math.max(0,local.y))*extend);
-    const pole=vec(sign*.6,-1,-.89+1.5*raised).applyQuaternion(model.quaternion);
+    const pole=vec(sign*(.6+wide),-1,-.89+1.5*raised).applyQuaternion(model.quaternion);
     solve(shoulder,elbow,hand,target,pole,.044);
     hinge.align();
     elbow.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(hinge.shaft,sign*(.13+.47*grip)));
