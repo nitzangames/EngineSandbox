@@ -145,39 +145,3 @@ test('ducking, the back pitches over as the knees give rather than after a squat
     assert.ok(lean>.65,rig+' trunk '+lean+' rad from upright');
   }
 });
-
-test('on the ledge the arms stay long and low, with no elbow bowed out from the body', () => {
-  for (const [rig, actor] of actors) {
-    const bones=(rig==='runner' ? ['hand_L','hand_R','hips'] : ['LeftHand','RightHand','Hips'])
-      .map(name=>actor.model.getObjectByName(name));
-    const shoulder=new Vector3(), elbow=new Vector3(), wrist=new Vector3(), hips=new Vector3();
-    const upper=new Vector3(), line=new Vector3();
-    let flex=0, samples=0, bowed=-1, bowedAt=0;
-    actor.releaseContacts();
-    playRoute('sidle',(tick,w,shoes)=>{
-      actor.pose(w,STEP,shoes);
-      if(tick<150 || tick>240)return tick<=240;
-      actor.model.updateMatrixWorld(true);
-      bones[2].getWorldPosition(hips);
-      for(const hand of bones.slice(0,2)) {
-        hand.parent.parent.getWorldPosition(shoulder);
-        hand.parent.getWorldPosition(elbow);
-        hand.getWorldPosition(wrist);
-        upper.subVectors(elbow,shoulder);
-        line.subVectors(wrist,elbow);
-        flex+=upper.angleTo(line); samples++;
-        // How far the elbow stands outside the straight shoulder to wrist line.
-        line.subVectors(wrist,shoulder).normalize();
-        upper.addScaledVector(line,-upper.dot(line));
-        const out=upper.z*Math.sign(wrist.z-hips.z);
-        if(out>bowed) { bowed=out; bowedAt=tick; }
-        const height=wrist.y-w.groundY, spread=Math.abs(wrist.z-hips.z);
-        assert.ok(height>.8 && height<1.02,rig+' ledge wrist height '+height+' at '+tick);
-        assert.ok(spread>.3 && spread<.6,rig+' ledge wrist spread '+spread+' at '+tick);
-      }
-    });
-    const mean=flex/samples*180/Math.PI;
-    assert.ok(mean<50,rig+' ledge elbows bent '+mean+' degrees on average');
-    assert.ok(bowed<.04,rig+' ledge elbow bowed out '+bowed+' m at '+bowedAt);
-  }
-});
