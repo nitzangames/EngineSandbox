@@ -114,7 +114,8 @@ const SETTLE = 12;
 const PISTOL_KEYS = /^[1-5]$/;
 
 // Calls seen(tick, walker, surfaces, carry) after every tick. The caller poses
-// and returns false to stop. nudge moves the start along z, in metres.
+// and returns false to stop. nudge moves the start along z, in metres. The two
+// steps the walker was blended from follow, for a caller that draws its own frames.
 export function playRoute(name, seen, nudge = 0) {
   const [query, events, last] = routes[name];
   const params = new URLSearchParams('start=' + query);
@@ -222,6 +223,6 @@ export function playRoute(name, seen, nudge = 0) {
     tap = crouchTap = lowerTap = false;
     // The app shows a blend of the last two steps, which also carries its rules for the joins.
     interpolateWalker(previous, w, .999, display);
-    if (seen(tick, display, shoes, kit?.carry) === false) break;
+    if (seen(tick, display, shoes, kit?.carry, previous, w) === false) break;
   }
 }

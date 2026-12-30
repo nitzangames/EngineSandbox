@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import { loadWalkerRig } from '../tools/walker-glb.mjs';
 import { createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
-import { STEP } from '../src/walking/controller.js';
+import { interpolateWalker, STEP } from '../src/walking/controller.js';
 import { VAULT_END } from '../src/walking/vault.js';
 import { playRoute } from './routes.js';
 
@@ -86,6 +86,30 @@ test('a kong drives the hands down and keeps both knees under the chest', () => 
   const hands = Math.max(...seen.map(s => s.hands)), splay = Math.max(...seen.map(s => s.splay));
   assert.ok(hands < -.20, `a hand rose to ${hands.toFixed(2)} m from the head`);
   assert.ok(splay < .17, `a knee went ${splay.toFixed(2)} m out sideways`);
+});
+
+test('a kong knee does not flick sideways on a fast screen', () => {
+  const calves = [joints.calf_L, joints.calf_R], last = calves.map(c => c.quaternion.clone());
+  let worst = 0;
+  // Where the frames fall between the steps decides which of them are seen.
+  for (let k = 0; k < 30; k++) {
+    let clock = 0, frame = k / 30 / 144, seen = false, display;
+    actor.releaseContacts();
+    playRoute('vault-kong', (tick, shown, surfaces, carry, previous, w) => {
+      display ??= { ...w };
+      for (clock += STEP; frame <= clock; frame += 1 / 144) {
+        interpolateWalker(previous, w, Math.min(.999, Math.max(0, 1 - (clock - frame) / STEP)), display);
+        actor.pose(display, 1 / 144, surfaces, carry);
+        calves.forEach((c, i) => {
+          if (seen && tick >= 160) worst = Math.max(worst, last[i].angleTo(c.quaternion) * 180 / Math.PI);
+          last[i].copy(c.quaternion);
+        });
+        seen = true;
+      }
+      return tick < 215;
+    });
+  }
+  assert.ok(worst < 45, `a calf turned ${worst.toFixed(0)} deg in one frame`);
 });
 
 test('the idle arms fade, not switch off, as a standing vault leaves', () => {

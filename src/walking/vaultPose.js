@@ -1737,7 +1737,10 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     axis.normalize();
     sampledPole.addScaledVector(axis, -sampledPole.dot(axis)).normalize();
     pole.crossVectors(axis,across).normalize();
-    pole.lerp(sampledPole, 1-Math.min(1, weight*1.5)).normalize();
+    // As the leg line sweeps past the sampled knee, that knee reads as bent
+    // the other way. A blend of opposite guides would point out to the side.
+    const sampled = (1-Math.min(1, weight*1.5)) * Math.min(1, 1+sampledPole.dot(pole));
+    pole.lerp(sampledPole, sampled).normalize();
     elbowGoal.copy(hips).addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
     aim(foot.hip,foot.knee,elbowGoal);
     aim(foot.knee,foot.ankle,foot.target);
