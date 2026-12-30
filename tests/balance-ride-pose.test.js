@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import { loadWalkerRig } from '../tools/walker-glb.mjs';
 import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
-import { STEP } from '../src/walking/controller.js';
+import { createWalker, STEP } from '../src/walking/controller.js';
 import { playRoute } from './routes.js';
 
 // Balance on a rail and on a two-foot block, and a body carried by its grip.
@@ -137,5 +137,30 @@ test('the rope climb clamps both shoes, draws the knees up and reaches overhead'
     }
     const bend = t.map(f => knee(f, 'L'));
     assert.ok(Math.max(...bend) - Math.min(...bend) > 40, rig.name + ' legs do not push');
+  }
+});
+
+test('the fall off a trampoline is taken in the hips', () => {
+  for (const { actor, name } of actors) {
+    const pelvis = actor.model.getObjectByName(name === 'dummy' ? 'LeftUpLeg' : 'thigh_L').parent, at = new Vector3();
+    const w = createWalker(0, { profile: 'adventure' });
+    const hips = () => {
+      actor.pose(w, STEP, []);
+      actor.model.updateMatrixWorld(true);
+      return pelvis.getWorldPosition(at).y - w.y;
+    };
+    actor.releaseContacts();
+    let standing;
+    for (let i = 0; i < 30; i++) standing = hips();
+    Object.assign(w, { y: 1, launchPad: 1, verticalVelocity: -7 });
+    hips();
+    Object.assign(w, { y: 0, launchPad: 0, verticalVelocity: 0 });
+    let low = Infinity, last;
+    for (let i = 0; i < 40; i++) {
+      last = hips();
+      low = Math.min(low, last);
+    }
+    assert.ok(standing - low > .08, `${name} hips only gave ${(standing - low).toFixed(3)} m`);
+    assert.ok(standing - last < .03, `${name} hips never came back up`);
   }
 });

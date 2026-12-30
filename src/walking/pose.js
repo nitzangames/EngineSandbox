@@ -862,6 +862,35 @@ function createGroundedPose(model, mixer,
     return press;
   }
 
+  // A pad throws the body high and hands it back with no landing of its own.
+  // Take that fall in the knees and trunk while the shoes stay where they are.
+  const PAD_CUSHION = .3;
+  let padFall = 0, padAge = PAD_CUSHION, padDepth = 0;
+  const padFeet = legs.map(() => new THREE.Vector3()), padAxis = new THREE.Vector3();
+  function cushionPad(w, dt) {
+    if (w.y > 0 && w.launchPad) { padFall = Math.max(padFall, -w.verticalVelocity); return; }
+    if (padFall > 4 && !w.impact) {
+      padAge = 0;
+      padDepth = Math.min(.15, .02 * padFall);
+    }
+    padFall = 0;
+    if (padAge >= PAD_CUSHION) return;
+    padAge += Math.min(dt, .1);
+    // Down in eight ticks, easing into the knees, then a slower rise.
+    const t = Math.min(1, padAge / PAD_CUSHION), bottom = 8 / 60 / PAD_CUSHION;
+    const amount = t < bottom ? THREE.MathUtils.smoothstep(t, 0, bottom)
+      : 1 - THREE.MathUtils.smoothstep(t, bottom, 1);
+    for (let i = 0; i < legs.length; i++) legs[i].ankle.getWorldPosition(padFeet[i]);
+    pelvis.position.y -= padDepth * amount;
+    padAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    tipAround(spine, padAxis, .18 * padDepth / .15 * amount);
+    tipAround(neck, padAxis, -.1 * padDepth / .15 * amount);
+    for (let i = 0; i < legs.length; i++) {
+      legs[i].target.copy(padFeet[i]);
+      placeFoot(legs[i], 1, w.yaw);
+    }
+  }
+
   // The cut being posed: its clock runs on past the plant, and the travel it
   // is fighting is taken when it starts.
   let cutAge = -1, cutSide = 0, cutRun = 0, cutSink = 0, cutGate = 1, cutChest = 0, travelX = 0, travelZ = 1;
@@ -2476,6 +2505,7 @@ function createGroundedPose(model, mixer,
       const gap = Math.min(airSoles[0]?.() ?? 0, airSoles[1]?.() ?? 0) - state.groundY;
       model.position.y -= THREE.MathUtils.clamp(gap, -.006, .006);
     }
+    cushionPad(state, dt);
     if (balancingAfterJump(state)) {
       for (let i = 0; i < legs.length; i++) {
         const foot = legs[i];
@@ -2720,6 +2750,7 @@ function createGroundedPose(model, mixer,
     lowBody = lowLegs = lowDown = lowPitch = lowWalk = lowStride = 0;
     slideIn = slideOut = slideLift = slideGrab = 0; sliding = catching = false;
     cutAge = -1; cutChest = 0; cutGate = 1; cutYaw = cutPast = 0;
+    padFall = 0; padAge = PAD_CUSHION;
     turnCut.cutFoot = turnCut.cutTime = 0;
     pushArm = 0;
     toeHeld.fill(0);
