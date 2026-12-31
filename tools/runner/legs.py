@@ -2,7 +2,7 @@
 
 import legwear
 import numpy as np
-from jacket import ink, ivory, shell, torso, trim, web, zipper
+from jacket import hip_fold, ink, ivory, shell, trim, trunk, web, zipper
 from mesh import (
     along,
     cord,
@@ -31,7 +31,7 @@ def pants_rig(p):
     side = ease(x, -15, 15)
     upper = mix(weights('thigh_R'), weights('thigh_L'), side)
     lower = mix(weights('calf_R'), weights('calf_L'), side)
-    return mix(mix(lower, upper, ease(h, 423, 583)), torso(p), ease(h, 768, 937))
+    return mix(mix(lower, upper, ease(h, 423, 583)), trunk(p), hip_fold(p))
 
 
 def trousers():

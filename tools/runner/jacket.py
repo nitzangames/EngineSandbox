@@ -3,6 +3,7 @@
 import numpy as np
 from mesh import (
     along,
+    centres,
     cord,
     ease,
     mix,
@@ -35,7 +36,36 @@ gold = rgb('ffb03a' if original else kit.accent)
 zipper = rgb('161828')
 
 
+# The hip folds around the joint, not at one height. For the front, outside,
+# back and inside of the leg: the height (mm) where the pelvis takes half and
+# the run of the blend. The back runs longest so the seat stretches in a curve.
+folds = ((950, 110), (930, 150), (870, 230), (852.5, 169))
+
+
+def facing(p):
+    """How far each point faces ahead, out, back and in from its hip joint."""
+    x, _y, z = p.T
+    hip = centres['thigh_L']
+    out, ahead = abs(x) - hip[0], z - hip[2]
+    reach = np.maximum(1.0e-6, np.hypot(out, ahead))
+    out, ahead = out / reach, ahead / reach
+    return np.array([np.maximum(0, v) ** 2 for v in (ahead, out, -ahead, -out)])
+
+
+def hip_fold(p):
+    """Share of the pelvis at p, by height and the way it faces."""
+    middle, run = np.array(folds).T @ facing(p)
+    return ease(p[:, 1], middle - run / 2, middle + run / 2)
+
+
 def torso(p):
+    # The front of a hem rides up on the thigh under it, as the trousers do.
+    thigh = mix(weights('thigh_R'), weights('thigh_L'), ease(p[:, 0], -15, 15))
+    ahead = np.sqrt(facing(p)[0])
+    return mix(trunk(p), thigh, (1 - hip_fold(p)) * ease(ahead, 0, 0.7))
+
+
+def trunk(p):
     # A shared weight field keeps the zip, folds and collar sewn to the shell.
     x, y, _z = p.T
     s = mix(weights('hips'), weights('spine'), ease(y, 920, 1150))
