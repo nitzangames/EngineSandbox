@@ -1,4 +1,5 @@
 import { createArmHinge } from '../walking/armHinge.js';
+import { driveSleeves } from '../walking/sleeve.js';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -10,6 +11,7 @@ const {lerp,clamp}=THREE.MathUtils;
 export function createEntrySkeleton(source){
   const model=clone(source);
   model.name='Driver';
+  driveSleeves(model);
   const bone=(name)=>model.getObjectByName(name);
   const hips=bone('hips'),spine=bone('spine1'),chest=bone('chest'),neck=bone('neck');
   model.updateMatrixWorld(true);

@@ -1,5 +1,6 @@
 import { createArmHinge } from './armHinge.js';
 import { createArmNet } from './armNet.js';
+import { driveSleeves } from './sleeve.js';
 import { passageHands } from './passageHands.js';
 import { createPassagePose } from './passagePose.js';
 import { PASSAGE } from './passages.js';
@@ -9,6 +10,7 @@ import { createFallPose } from './combatPose.js';
 import { SETTLED } from './reaction.js';
 import { createParkourPose, impactWeight, landingStride } from './parkourPose.js';
 import { createLandingPose } from './landingPose.js';
+import { createLandingGaze } from './gazePose.js';
 import { faceAt, flatGround, groundAt, isBeam } from './ground.js';
 import * as THREE from 'three';
 import { JUMP_END, JUMP_LOAD, JUMP_LAND, JUMP_TAKES, LANDING_LOOKAHEAD, REBOUND_CONTACT, REBOUND_LOAD, RECEIVING_STEP, FROM_LANDING, jumpClipTime } from './jump.js';
@@ -384,6 +386,7 @@ export function placeFoot(foot, crouch = 0, facing = 0, kneeLift = 0) {
 }
 
 export function createWalkerPose(model, clips, motions) {
+  driveSleeves(model);
   return makeActor(model, [...clips, ...motions], studioRig);
 }
 
@@ -536,6 +539,7 @@ function createGroundedPose(model, mixer,
   let takeoffLift = 0;
   const landing = createLandingPose({ legs, pelvis, spine, chest, neck, head, arms: upperArms,
     tip: tipAround, place: placeFoot, soles: airSoles });
+  const gaze = createLandingGaze(spine, chest, neck, head, upperArms.map(joint => joint.parent), tipAround);
   // How fast the body was coming down when it was last in the air.
   let touchFall = 0;
   const slideForward = new THREE.Vector3(), slideAnkle = new THREE.Vector3();
@@ -2659,6 +2663,7 @@ function createGroundedPose(model, mixer,
   function pose(state, dt, surfaces = flatGround, equipment, hit) {
     if(resting && hit?.fall===SETTLED && !armNet.fading())return;
     resting=hit?.fall===SETTLED;
+    gaze.lift();
     const ascending = state.action === UP && state.wallRise > 0;
     const climb = state.climbFace >= 0 && surfaces.climbs[state.climbFace].platform;
     const wallPull = state.vaultStyle === WALL_PULL;
@@ -2876,6 +2881,10 @@ function createGroundedPose(model, mixer,
       && state.impact !== ROLL && state.impact !== SHOULDER && !(equipment && carry.onGun)) clearHips(state);
     rollFeet(state);
     rememberFeet();
+    // Last, so the legs and arms are solved as they were. A head behind a
+    // sight stays there, and a shot body has its own to carry.
+    gaze.apply(state, surfaces, dt, hit?.fall ? 1 : equipment ?
+      Math.max(equipment.focus, equipment.hip, equipment.ready * (1 - equipment.sprint)) : 0, !!equipment?.item);
   }
   // The normal gait owns the legs through the approach and retreat. At the
   // door, one foot steps in or back and the hips carry the weight over it.
@@ -3047,6 +3056,7 @@ function createGroundedPose(model, mixer,
     touchFall = 0;
     landing.reset();
     traversalPose.reset();
+    gaze.reset();
     shownPose = false; chainAge = CHAIN_STRIDE; lastJumpTime = JUMP_END; braced = false;
     lastBrace = 0; unbracing = chainLoose = false;
     lastFeet = NaN; lastVaultTime = VAULT_END; blendingCatch = false;
@@ -3171,5 +3181,5 @@ function createGroundedPose(model, mixer,
     poseDoor(w, a, doors, panels, alpha);
   }
   return { model, pose, poseDoor: useDoorHands, poseFreeFall, feet: legs, releaseContacts, grip: carry.frame,
-    motion: motion.out, idle: idling, armNet };
+    motion: motion.out, idle: idling, armNet, gaze: gaze.weights };
 }

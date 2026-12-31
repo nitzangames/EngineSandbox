@@ -272,7 +272,7 @@
   "measured": {
     "vertices": 53528,
     "triangles": 88482,
-    "runtimeBytes": 3199328,
+    "runtimeBytes": 3206160,
     "bones": 52,
     "textures": 3,
     "materials": 1,

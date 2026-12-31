@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { loadWalkerRig } from '../tools/walker-glb.mjs';
 import { createDummyPose, createWalkerPose } from '../src/walking/pose.js';
 import { runnerFile } from '../src/walking/runner.js';
@@ -138,6 +138,36 @@ test('the rope climb clamps both shoes and draws the knees up under the overhead
     const bend = t.map(f => knee(f, 'L'));
     assert.ok(Math.max(...bend) - Math.min(...bend) > 40, rig.name + ' legs do not push');
   }
+});
+
+test('the fingers close round the rope with the palms to it, never over the back of the hand', async () => {
+  const { actor } = actors[0], rest = (await loadWalkerRig({ path: 'public/characters/' + runnerFile })).scene;
+  const turned = new Quaternion();
+  // Degrees each knuckle has turned from rest about its hinge, either way.
+  const knuckles = (route, from, to) => {
+    const seen = [];
+    actor.releaseContacts();
+    playRoute(route, (tick, w, surfaces, carry) => {
+      actor.pose(w, STEP, surfaces, carry);
+      if (tick < from) return;
+      seen.push(['L', 'R'].flatMap(side => ['index', 'middle', 'ring', 'pinky'].map(finger => {
+        const name = finger + '_01_' + side;
+        turned.copy(rest.getObjectByName(name).quaternion).invert().multiply(actor.model.getObjectByName(name).quaternion);
+        return 2 * Math.atan2(turned.z, turned.w) * 180 / Math.PI;
+      })));
+      return tick < to;
+    });
+    return seen;
+  };
+  // A level bar shows which way each hand closes.
+  const [bar] = knuckles('swing', 104, 104);
+  let closed = 0;
+  for (const frame of knuckles('hoist', 110, 220)) frame.forEach((angle, i) => {
+    const shut = angle * Math.sign(bar[i]);
+    assert.ok(shut > -30, `knuckle ${i} bends ${(-shut).toFixed(0)} degrees back`);
+    closed = Math.max(closed, shut);
+  });
+  assert.ok(closed > 60, `the hand never closes, ${closed.toFixed(0)} degrees at most`);
 });
 
 test('the fall off a trampoline is taken in the hips', () => {

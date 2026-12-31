@@ -2,7 +2,7 @@
 
 import legwear
 import numpy as np
-from jacket import ink, ivory, shell, torso, trim, web, zipper
+from jacket import hip_fold, ink, ivory, shell, trim, trunk, web, zipper
 from mesh import (
     along,
     cord,
@@ -31,7 +31,7 @@ def pants_rig(p):
     side = ease(x, -15, 15)
     upper = mix(weights('thigh_R'), weights('thigh_L'), side)
     lower = mix(weights('calf_R'), weights('calf_L'), side)
-    return mix(mix(lower, upper, ease(h, 423, 583)), torso(p), ease(h, 768, 937))
+    return mix(mix(lower, upper, ease(h, 423, 583)), trunk(p), hip_fold(p))
 
 
 def trousers():
@@ -126,7 +126,11 @@ def sneaker(s):
     calf = weights('calf_L' if s > 0 else 'calf_R')
 
     def foot(p):
-        return mix(weights(bone), weights(toe_bone), ease(p[:, 2], 86, 154))
+        # The sole bends at the ball. The upper above it creases over a longer
+        # run, or its top folds into a sharp V. They meet above the ground.
+        sole = ease(p[:, 2], 86, 154)
+        upper = ease(p[:, 2], 70, 175)
+        return mix(weights(bone), weights(toe_bone), sole + (upper - sole) * ease(p[:, 1], 14, 42))
 
     # Loft the upper and contrast midsole as continuous cross sections,
     # with all the stitched panels evaluating the same skin field.

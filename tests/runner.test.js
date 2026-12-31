@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
-import { Box3, Ray, SkinnedMesh, Vector3 } from 'three';
+import { Box3, Ray, SkinnedMesh, Quaternion, Vector3 } from 'three';
 import { createWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { createWalkerPose } from '../src/walking/pose.js';
 import { createWalkerModels, replaceRunnerSkin } from '../src/walking/actor.js';
@@ -196,6 +196,68 @@ for (const runner of runners) describe(runner.name, () => {
     for (const role of ['idle', 'walk', 'jog', 'run', 'jump', 'leap', 'backpedal', 'strafe-left', 'strafe-right']) {
       assert.ok(roles.has(role), role);
     }
+  });
+
+  test('the leg folds at the hip joint, not partway down the thigh', async () => {
+    const { scene } = await loadWalkerRig({ path, withMesh: true });
+    scene.updateMatrixWorld(true);
+    const mesh = scene.getObjectByName('studio-runner'), { skinIndex, skinWeight } = mesh.geometry.attributes;
+    const names = mesh.skeleton.bones.map(bone => bone.name), hip = scene.getObjectByName('thigh_L').getWorldPosition(new Vector3());
+    const p = new Vector3(), sides = { front: [], outside: [] };
+    for (let i = 0; i < skinIndex.count; i++) {
+      let thigh = 0, body = 0;
+      for (let k = 0; k < 4; k++) {
+        const weight = skinWeight.getComponent(i, k), name = names[skinIndex.getComponent(i, k)];
+        if (name === 'thigh_L') thigh += weight;
+        else if (/^(hips|spine)/.test(name)) body += weight;
+      }
+      if (thigh + body < .98 || !thigh || !body) continue;
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(hip);
+      const reach = Math.hypot(p.x, p.z);
+      if (reach < .05) continue;
+      if (p.z / reach > .95) sides.front.push([p.y, thigh]);
+      else if (p.x / reach > .95) sides.outside.push([p.y, thigh]);
+    }
+    for (const [side, points] of Object.entries(sides)) {
+      // The height where thigh and body share the cloth evenly.
+      const near = points.filter(([, thigh]) => Math.abs(thigh - .5) < .2);
+      assert.ok(near.length, `${runner.name} has no ${side} fold`);
+      const middle = near.reduce((sum, [y]) => sum + y, 0) / near.length;
+      assert.ok(Math.abs(middle) < .03, `${runner.name} folds ${(middle * 1000).toFixed(0)} mm from the hip joint at the ${side}`);
+    }
+  });
+
+  // A mascot's arms come out of openings in a stiff suit.
+  if (!runner.theme) test('a raised arm spreads its pull over the armpit instead of hanging a bag', async () => {
+    const { scene } = await loadWalkerRig({ path, withMesh: true });
+    scene.updateMatrixWorld(true);
+    const mesh = scene.getObjectByName('studio-runner'), { index, attributes: { skinIndex, skinWeight } } = mesh.geometry;
+    const arm = scene.getObjectByName('upperarm_L'), top = arm.getWorldPosition(new Vector3());
+    const moved = mesh.skeleton.bones.map(bone => /^(hips|spine|spine1|chest|shoulder_L|upperarm_L)$/.test(bone.name));
+    const at = i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
+    // The cloth from the armpit down the ribs and along the sleeve.
+    const rest = Array.from({ length: skinIndex.count }, (_, i) => {
+      const point = at(i), below = top.y - point.y;
+      if (point.x < .06 || below < .04 || below > .24) return null;
+      for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) && !moved[skinIndex.getComponent(i, k)]) return null;
+      return point;
+    });
+    const parent = arm.parent.getWorldQuaternion(new Quaternion());
+    const raise = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 2.2);
+    arm.quaternion.premultiply(parent.clone().invert().multiply(raise).multiply(parent));
+    scene.updateMatrixWorld(true);
+    mesh.skeleton.update();
+    let edges = 0, worst = 0;
+    for (let i = 0; i < index.count; i++) {
+      const a = index.getX(i), b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+      if (!rest[a] || !rest[b]) continue;
+      const length = rest[a].distanceTo(rest[b]);
+      if (length < .004) continue;
+      edges++;
+      worst = Math.max(worst, at(a).distanceTo(at(b)) / length);
+    }
+    assert.ok(edges > 100, `${runner.name} has no cloth under the arm`);
+    assert.ok(worst < 6, `${runner.name} stretches the cloth under a raised arm ${worst.toFixed(1)} times`);
   });
 
   test('hair stays inside the collider and the lower back stays covered while sinking into a crouch and walking low', async () => {

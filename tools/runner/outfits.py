@@ -1,7 +1,7 @@
 """Garment layers fitted to the upper-body and arm surfaces in jacket.py."""
 
 import numpy as np
-from jacket import ink, ivory, shell, torso, trim, web
+from jacket import arm_share, ink, ivory, shell, torso, trim, web
 from mesh import (
     along,
     cord,
@@ -15,6 +15,7 @@ from mesh import (
     skin_uv,
     unit,
     vec,
+    weights,
 )
 from numpy import cos, pi, sin
 from physique import fitted_cut
@@ -24,9 +25,18 @@ from style import look, name
 cream = rgb('fff4e2')
 
 
+def armhole(side, seam):
+    """Weights of the shell round one armhole. A singlet leaves the body still."""
+    if name == 'mira':
+        return torso
+    upper = weights('upperarm_L' if side > 0 else 'upperarm_R')
+    return lambda p: mix(torso(p), upper, arm_share(p, side, seam, body=True))
+
+
 def sleeve_cap(side, edge, cuff, rig, color, textured):
-    # Round the shoulder in the bind pose. Interpolate the actual endpoint
-    # weights so the seam cannot separate as the arm swings.
+    # Round the shoulder in the bind pose. The seam keeps the weights of the
+    # shell so it cannot separate as the arm swings. From there the cap
+    # follows the arm as far as the bare arm inside it does.
     v = along(0, 1, 9)[:, None]
     t = along(-pi / 2, 1.5 * pi, len(edge))
     if fitted_cut:
@@ -37,7 +47,12 @@ def sleeve_cap(side, edge, cuff, rig, color, textured):
     else:
         curve = vec(side * 17, 6 + 16 * sin(t), 12 * cos(t))
     q = mix(edge, cuff, v) + (4 * v * (1 - v))[..., None] * curve
-    cap_weights = mix(torso(edge), rig(cuff), ease(v))
+    if name == 'mira':
+        cap_weights = mix(torso(edge), rig(cuff), v)
+    else:
+        suffix = '_L' if side > 0 else '_R'
+        body = mix(torso(edge), weights('shoulder' + suffix), v)
+        cap_weights = mix(body, weights('upperarm' + suffix), arm_share(q, side, edge))
     uv = skin_uv if color is skin_tone or name == 'mira' else None
     if textured:
         uv = vec(1330 + (t + pi / 2) * 676 / (2 * pi), 20 + (60 + 135 * v) * 1.4)
@@ -194,7 +209,7 @@ def shirt(surface, heights):
     v = np.vstack([lower, y, along(1453, 1518, 6)[:, None]])
     angles = np.vstack([np.tile(pi / 2 * u, (len(lower), 1)), t, np.tile(t[-1], (6, 1))])
     for side in (-1, 1):
-        halves = []
+        halves, panels = [], []
         for center, sign in ((0, side), (pi, -side)):
 
             def fitted(h, a, d, center=center, sign=sign):
@@ -206,9 +221,11 @@ def shirt(surface, heights):
             uv = skin_uv if name == 'mira' else None
             if not under:
                 uv = vec(336 + (center + sign * angles) * 640 / pi, 16 + 1.46 * (1520 - v))
-            patch(points, color, torso, uv, flip=sign < 0, ao=0.68 if under else 1)
+            panels.append((points, uv, sign < 0))
             halves.append(body[:, -1])
         edges[side] = np.vstack([halves[0], halves[1][-2::-1]])
+        for points, uv, flip in panels:
+            patch(points, color, armhole(side, edges[side]), uv, flip=flip, ao=0.68 if under else 1)
     return edges
 
 

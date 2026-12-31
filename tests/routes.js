@@ -131,6 +131,8 @@ export function playRoute(name, seen, nudge = 0) {
   if (!ruins && !climbing) shoes.climbs = surfaces.climbs = climbFaces(parts);
   if (passages) shoes.passages = surfaces.passages;
   if (surfaces.explorer) shoes.explorer = surfaces.explorer;
+  shoes.bars = parts.filter(p => p.kind === 'pole');
+  if (surfaces.tide) shoes.tide = surfaces.tide;
 
   let steering = entry === 'vault-angle' ? -Math.PI / 4 : entry === 'step' || entry === 'platform' ? -Math.PI / 2 :
     entry === 'ramp' ? Math.PI : 0;
