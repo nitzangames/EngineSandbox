@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector3} from 'three';
+import {Quaternion,Vector3} from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {loadWalkerRig} from '../tools/walker-glb.mjs';
 import {runnerFile} from '../src/walking/runner.js';
@@ -8,7 +8,7 @@ import {createWalkerPose} from '../src/walking/pose.js';
 import {studioSoleSampler} from '../src/walking/shoes.js';
 import {createWalker, stepWalker, STEP} from '../src/walking/controller.js';
 import {createCover,moveInCover} from '../src/walking/cover.js';
-import {createEquipment,equipmentInput,stepEquipment,shoulder,targets,weapons,PISTOL,LAUNCHER} from '../src/walking/equipment.js';
+import {createEquipment,equipmentInput,stepEquipment,shoulder,targets,weapons,PISTOL,SHOTGUN,LAUNCHER,UZI} from '../src/walking/equipment.js';
 import {createDuel,canSee,stepDuel} from '../src/walking/rival.js';
 import {coverArena,coverSpawn,duelParts,duelDecks,rivalSpawn,yardX as X} from '../src/walking/rivalYard.js';
 
@@ -455,6 +455,56 @@ test('over low cover either hand can raise the pistol while the free palm braces
     }
     assert.equal(kit.shots,1);
     assert.equal(kit.carry.blind,0);
+  }
+});
+
+test('a gun held in both hands goes over low cover beside the head, with the body turned under it',async()=>{
+  const {studio,clips}=await coverRig();
+  const bones=['upperarm_L','forearm_L','upperarm_R','forearm_R'];
+  for(const spec of weapons)for(const facing of [1,-1])for(const side of [1,-1]){
+    if(spec.id===PISTOL)continue;
+    const {c,w,kit,input,advance}=setup();
+    input.slot=spec.id;
+    const model=clone(studio.scene);
+    const actor=createWalkerPose(model,studio.animations,clips);
+    const bone=name=>model.getObjectByName(name);
+    const pos=name=>bone(name).getWorldPosition(new Vector3());
+    const across=(a,b)=>{const v=pos(b+'_R').sub(pos(a+'_L'));return Math.atan2(v.x,v.z);};
+    const last=bones.map(()=>new Quaternion()),q=new Quaternion();
+    const free=side===1?'L':'R', name=[spec.name,facing,side].join(' ');
+    let up=0;
+    for(let i=0;i<285;i++){
+      advance(1,{toggle:!i,side:facing<0 && i>=116 && i<161?-1:0,swap:side<0 && i===168,fire:i>=207 && i<243});
+      actor.pose(w,STEP,duelDecks,kit.carry);
+      const grip=actor.grip,a=kit.carry;
+      const at=(x,y,z)=>new Vector3(x,y,z).applyQuaternion(grip.rotation).add(grip.position);
+      const steps=bones.map((b,j)=>{const step=bone(b).getWorldQuaternion(q).angleTo(last[j]);last[j].copy(q);return step;});
+      if(i<207)continue;
+      assert.equal(c.facing,facing);
+      assert.equal(a.side,side);
+      // The arms swing up and back in one motion, and the gun passes round the
+      // head. A launcher takes its own way back, to be loaded.
+      assert.ok(Math.max(...steps)<.88,'arm jump '+Math.max(...steps).toFixed(2)+' '+name+' at '+i);
+      const head=bone('head'),skull=new Vector3(0,.115,.01).applyQuaternion(head.getWorldQuaternion(q)).add(pos('head'));
+      const stock=at(0,spec.height,spec.id===UZI?.12:.34),barrel=at(0,spec.height,-.35).sub(stock);
+      const along=Math.max(0,Math.min(1,skull.clone().sub(stock).dot(barrel)/barrel.lengthSq()));
+      if(a.blind)assert.ok(stock.addScaledVector(barrel,along).distanceTo(skull)>.12,'gun in the head '+name+' at '+i);
+      if(a.blind<1){up=0;continue;}
+      if(++up<6)continue;
+      // The hips come round with the chest, so the waist never wrings.
+      const waist=across('upperarm','upperarm')-across('thigh','thigh');
+      const twist=Math.abs(Math.atan2(Math.sin(waist),Math.cos(waist)));
+      assert.ok(twist<.95,'wrung waist '+twist.toFixed(2)+' '+name);
+      assert.ok((grip.position.x-skull.x)*side>.14,'gun over the head '+name);
+      if(spec.id===LAUNCHER)continue;
+      // The thumb closes on the near side of the fore-end, the fingers on the far one.
+      const local=grip.rotation.clone().invert();
+      const tip=finger=>pos(finger+'_03_'+free).sub(grip.position).applyQuaternion(local);
+      const thumb=tip('thumb'),middle=tip('middle');
+      assert.ok(thumb.x*side<-.025 && middle.x*side>.025,'open hand '+name);
+      assert.ok(Math.min(thumb.y,middle.y)>spec.height-(spec.id===SHOTGUN?.08:.055),'low hand '+name);
+    }
+    assert.ok(kit.shots>0 && kit.carry.blind===0,name);
   }
 });
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PISTOL } from './equipmentData.js';
 
 const up = new THREE.Vector3(0,1,0);
 const ease = THREE.MathUtils.smoothstep;
@@ -7,6 +8,13 @@ const ease = THREE.MathUtils.smoothstep;
 // gun hand tells us which way the body is turning on a short reversal.
 export function createCoverPose(pelvis, spine, chest, neck, head,
   legs, flatShoes, tip, toeDip = .01) {
+  const lumbar = spine.parent === pelvis ? spine : spine.parent, trunk = [lumbar, spine, chest];
+  const collars = [], ahead = new THREE.Vector3(), across = new THREE.Vector3();
+  const inward = new THREE.Vector3(), gunward = new THREE.Vector3();
+  for (const side of ['L', 'R']) {
+    const collar = chest.getObjectByName('shoulder_' + side);
+    if (collar) collars.push(collar);
+  }
   const along = new THREE.Vector3(), left = new THREE.Vector3(), hinge = new THREE.Vector3();
   const shoes=legs.map(foot=>({
     anchor:new THREE.Vector3(),goal:new THREE.Vector3(),to:new THREE.Vector3(),span:0,
@@ -112,11 +120,16 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     // A blind shot opens the hips again and straightens the back, so the
     // arms can reach while the hips stay down.
     const shot=ease(a.blind,0,1);
+    // With both hands on the gun the whole body turns in from the hips and
+    // leads it up, so the waist never wrings the chest round on its own. A gun
+    // hand on the wall side needs the chest further round, and sooner.
+    const pistol=a.item===PISTOL, cross=ease(-side*a.side,-.6,.6);
+    const both=pistol ? 0 : ease(a.blind,0,.85-.15*cross)*split, wound=1-both;
     pelvis.position.x+=side*(.16-.058*ease(a.blind,0,1))*split;
     pelvis.position.z+=.055*split;
     pelvis.position.y+=(.071-.03*kneel+.05*(1-square))*split;
     const tucked=-side*tuck*(.42+.12*planted);
-    const turn=THREE.MathUtils.lerp(tucked,side*.14,split*(1-shot));
+    const turn=THREE.MathUtils.lerp(tucked,side*(.14+(.5+.52*cross)*both),split*(pistol ? 1-shot : 1));
     tip(pelvis,up,turn);
     tip(spine,along,-side*settled*.19+a.side*.05*settled*planted*calm);
     tip(spine,left,(.21-.41*low+.055*ribs+.022*breath)*bowed+.13*settled*calm);
@@ -124,11 +137,11 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     tip(chest,up,side*bowed*(.14+.32*ribs));
     // Sit upright on the split stance with a slight round, the back to
     // the wall, and the head turned out to watch the open side.
-    tip(spine,up,(tucked-turn)*.3);
-    tip(chest,up,(tucked-turn)*.7-side*(.12+.08*shot)*sat);
-    tip(spine,left,-(.15+.3*shot)*sat);
-    tip(neck,left,(.14+.16*shot)*sat);
-    tip(chest,left,.06*shot*sat);
+    tip(spine,up,(tucked-turn)*.3*wound);
+    tip(chest,up,((tucked-turn)*.7-side*(.12+.08*shot)*sat)*wound);
+    tip(spine,left,-(.15+.3*shot)*sat*wound);
+    tip(neck,left,(.14+.16*shot)*sat*wound);
+    tip(chest,left,.06*shot*sat*wound);
     tip(neck,up,-side*.55*watching);
     tip(head,up,-side*.27*watching);
     tip(neck,along,side*settled*.12);
@@ -148,7 +161,29 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       tip(chest,up,side*.16*bend);
       tip(neck,up,side*.224*bend);
     }
-    const blind=ease(a.blind,0,1);
+    if(both){
+      const twist=side*.6*cross, facing=w.yaw+turn+twist;
+      ahead.set(Math.sin(facing),0,Math.cos(facing));
+      across.set(Math.cos(facing),0,-Math.sin(facing));
+      // Axes that tip the body towards the wall and towards the gun.
+      inward.set(-Math.cos(a.wallYaw),0,Math.sin(a.wallYaw));
+      gunward.set(-Math.sin(a.wallYaw),0,-Math.cos(a.wallYaw)).multiplyScalar(a.side);
+      // Up off the heel, with the hips back to leave the head some room.
+      pelvis.position.y+=.12*both;
+      pelvis.position.x-=side*.13*both;
+      for(const joint of trunk)tip(joint,up,twist*both/3);
+      // Overhead arms take the collarbones up with them.
+      for(let i=0;i<collars.length;i++){
+        const support=.5-(i?.5:-.5)*a.side;
+        tip(collars[i],ahead,(i?1:-1)*(.2+.25*support)*both);
+      }
+      // Duck the head away from the gun and keep it below the lip.
+      tip(neck,inward,-.12*both);
+      tip(neck,gunward,-.6*both);
+      tip(neck,up,a.side*.35*both);
+      tip(head,across,.3*both);
+    }
+    const blind=pistol ? shot : shot*(1-split);
     if(blind){
       // Raise the shoulders without lifting the face into the sightline.
       // Off a kneel the hips barely lift. The arm does the reaching.

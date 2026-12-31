@@ -296,9 +296,9 @@ function blindFire(k,w,c,input,dt,parts,surfaces){
   const a=k.carry,r=weapons[k.selected-1],f=c.faces[c.active];
   const u=(w.x-f.x)*f.nz-(w.z-f.z)*f.nx;
   const pistol=r.id===PISTOL;
-  // Raise the pistol on the firing side. A two-handed grip needs
-  // to stay closer to the supporting shoulder.
-  const lowReach=pistol ? c.facing*.036+a.side*.214 : a.side*.067-c.facing*.05;
+  // Raise the pistol on the firing side. A gun held in both hands goes up
+  // beside the head, never over it, where the arms would have to cross the face.
+  const lowReach=pistol ? c.facing*.036+a.side*.214 : a.side*.23;
   const reach=c.low ? lowReach : c.edge*.54;
   const yaw=input.yaw,pitch=input.pitch;
   const flat=Math.cos(pitch),dx=-Math.sin(yaw)*flat,dz=-Math.cos(yaw)*flat,dy=-Math.sin(pitch);
