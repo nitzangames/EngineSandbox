@@ -2,7 +2,7 @@
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
-from jacket import ink, shell, torso, trim, web
+from jacket import hip_fold, ink, shell, torso, trim, trunk, web
 from mesh import along, cord, ease, mix, oval, patch, ray_caster, rgb, rings, vec
 from numpy import cos, pi, sin
 from physique import build, close_fit
@@ -667,7 +667,8 @@ def new_details(surface):
             thigh = weights('thigh_L' if side > 0 else 'thigh_R')
 
             def rig(p, thigh=thigh):
-                return mix(thigh, torso(p), ease(p[:, 1], 765, 940))
+                # Fold where the trousers under it fold.
+                return mix(thigh, trunk(p), hip_fold(p))
 
             # The opening widens towards the hem.
             start = np.interp(h, [610, 850, 990], [0.34, 0.11, 0.04])
