@@ -1,5 +1,6 @@
 import { createArmHinge } from './armHinge.js';
 import { createArmNet } from './armNet.js';
+import { driveSleeves } from './sleeve.js';
 import { passageHands } from './passageHands.js';
 import { createPassagePose } from './passagePose.js';
 import { PASSAGE } from './passages.js';
@@ -385,6 +386,7 @@ export function placeFoot(foot, crouch = 0, facing = 0, kneeLift = 0) {
 }
 
 export function createWalkerPose(model, clips, motions) {
+  driveSleeves(model);
   return makeActor(model, [...clips, ...motions], studioRig);
 }
 
@@ -2661,6 +2663,7 @@ function createGroundedPose(model, mixer,
   function pose(state, dt, surfaces = flatGround, equipment, hit) {
     if(resting && hit?.fall===SETTLED && !armNet.fading())return;
     resting=hit?.fall===SETTLED;
+    gaze.lift();
     const ascending = state.action === UP && state.wallRise > 0;
     const climb = state.climbFace >= 0 && surfaces.climbs[state.climbFace].platform;
     const wallPull = state.vaultStyle === WALL_PULL;

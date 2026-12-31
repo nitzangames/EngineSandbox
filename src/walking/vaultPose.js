@@ -238,7 +238,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     const seam = grip === 'seam', swing = grip === 'swing';
     if (rung || hold) hand.getWorldPosition(gripPoint);
     const rope=grip==='rope';
-    if(rope)worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(0,0,1),(i?1:-1)*Math.PI/2));
+    if(rope)worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(0,0,1),(i?-1:1)*Math.PI/2));
     const hook = swing ? -.98 : -.46;
     // A corner can put the two palms on perpendicular faces. Use the
     // contact's frame for the knuckles and fingertips until each releases.

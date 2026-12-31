@@ -7,6 +7,7 @@ import { finishRunner } from './runnerMaterial.js';
 import { runners } from './runner.js';
 import { createDummyPose, createWalkerPose } from './pose.js';
 import { contactSamples } from './shoes.js';
+import { addSleeves } from './sleeve.js';
 
 export async function loadWalker(runner) {
   return (await loadWalkerCast(1, { runner }))[0];
@@ -48,6 +49,7 @@ export function runnerSwitcher(roots, hasTraffic = false) {
     const { scene } = await loader.loadAsync(import.meta.env.BASE_URL + 'characters/' + runner.id + '.glb');
     if (signal.aborted) return disposeSkin(scene.getObjectByName('studio-runner'));
     finishRunner(scene);
+    addSleeves(scene);
     replaceRunnerSkin(roots, scene, retainOld);
     retainOld = false;
   };
@@ -80,10 +82,12 @@ export async function loadWalkerCast(count, { runner = runners[0], mannequinNPCs
     loader.loadAsync(assetPath + 'strafe-right.glb'), loader.loadAsync(assetPath + 'backpedal.glb')
   ]);
   finishRunner(gltf.scene);
+  addSleeves(gltf.scene);
   const models = skins ? [gltf.scene] : createWalkerModels(gltf.scene, count, { mannequinNPCs });
   if(skins){
     for(const npc of skins) {
       finishRunner(npc.scene);
+      addSleeves(npc.scene);
       models.push(npc.scene);
     }
     for(const model of models)model.getObjectByName('studio-runner').castShadow=true;

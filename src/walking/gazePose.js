@@ -41,10 +41,16 @@ export function createLandingGaze(spine, chest, neck, head, collars, tip) {
   const eye = new THREE.Vector3(), face = new THREE.Vector3(), point = new THREE.Vector3();
   const right = new THREE.Vector3(), vertical = new THREE.Vector3(0, 1, 0);
   const turned = new THREE.Quaternion();
+  // Every joint the look turns, as the pose left it and as it was shown.
+  const joints = [spine, chest, neck, head, ...collars.filter(joint => joint !== chest)];
+  const bare = joints.map(() => new THREE.Quaternion()), worn = joints.map(() => new THREE.Quaternion());
+  let laid = false;
   // The flight in progress: take-off and highest foot height, and whether it was jumped.
   let from = 0, apex = 0, jumped = false, flying = false;
   // Seconds since the shoes came down from a flight he was watching, or -1.
   let down = -1, freed = -1, kept = 0, pitch = 0, yaw = 0;
+  // The turn of neck and head last shown, and what a new move still owes of it.
+  let bent = 0, owed = 0, lastVault = VAULT_END;
 
   // The first top under the arc from (x, y, z), written to `spot`. Tops above
   // `ceiling` are not floors for it, as with the deck he is running off.
@@ -153,6 +159,14 @@ export function createLandingGaze(spine, chest, neck, head, collars, tip) {
     return w.groundY - spot.y;
   }
 
+  // Take the last frame's look off again. Blends start from the joints as they
+  // were last shown, and would carry the look under the one laid over them.
+  function lift() {
+    if (laid) for (let i = 0; i < joints.length; i++)
+      if (joints[i].quaternion.equals(worn[i])) joints[i].quaternion.copy(bare[i]);
+    laid = false;
+  }
+
   // Lay the look over the finished pose. `aiming` is how far the eyes belong to
   // a sight, and `laden` keeps the back still under carried gear.
   function apply(w, surfaces, dt, aiming, laden) {
@@ -213,20 +227,20 @@ export function createLandingGaze(spine, chest, neck, head, collars, tip) {
         }
       }
     }
-    // A vault that ends below where it began: the far floor, once he is over.
-    if (!w.action && w.vaultTime < VAULT_END && w.vaultTime > .45 * VAULT_END && w.vaultEndY < w.vaultStartY - .6) {
-      want = 1;
-      spot.x = w.vaultEndX; spot.y = w.vaultEndY; spot.z = w.vaultEndZ;
-      aimed = true;
-    }
+    // Every vault lands level or higher, so none of them is a drop to look down.
     want *= 1 - clamp(aiming, 0, 1);
 
     // The head goes first and comes back last. A roll tucks its own chin.
+    const began = w.vaultTime < lastVault;
+    lastVault = w.vaultTime;
     const weight = spring(s, HEAD, want, fast ? 18 : freed >= 0 ? 9 : 15, dt);
     const body = spring(s, BODY, want, fast ? 18 : 10, dt);
     const footing = spring(s, FOOT, airborne ? 0 : 1, 18, dt);
     // Nothing on the body is read until there is a look to lay over it.
-    if (!want && weight < 1e-4 && body < 1e-4) return;
+    if (!want && weight < 1e-4 && body < 1e-4) {
+      bent = owed = 0;
+      return;
+    }
     head.getWorldPosition(eye);
     eye.y += .05;
     if (aimed) {
@@ -254,7 +268,9 @@ export function createLandingGaze(spine, chest, neck, head, collars, tip) {
     // What is still to turn. A face already past it, folded over a landing,
     // is left where it is.
     let turn = s[PITCH] - now;
-    const past = .5 * (turn + Math.sqrt(turn * turn + .0025));
+    // A roll sweeps the head past the look, so it joins that over more frames.
+    const corner = fast ? .25 : .05;
+    const past = .5 * (turn + Math.sqrt(turn * turn + corner * corner));
     turn += (past - turn) * clamp(footing, 0, 1);
     // Upside down in a roll, there is no way left to look.
     turn = clamp(turn, -1.3, 1.3) * (1 - smoothstep(Math.abs(now), 1.6, 2.2));
@@ -266,8 +282,16 @@ export function createLandingGaze(spine, chest, neck, head, collars, tip) {
     const short = turn - room, share = turn * BACK;
     const needed = .5 * (share + short + Math.hypot(short - share, clamp(turn, 0, .06)));
     const lean = laden ? 0 : upTo(needed, LEAN) * body * (1 - clamp(footing, 0, 1));
-    const above = upTo(total - lean, room);
-    const throat = above * NECK * Math.min(1, body / Math.max(1e-6, weight));
+    // A vault out of a landing swings the chest up in one frame. The face stays
+    // where it was and eases to what the chin now allows.
+    const allowed = upTo(total - lean, room);
+    owed = began ? clamp(bent - allowed, 0, .6) : owed * Math.exp(-12 * dt);
+    const above = bent = allowed + owed;
+    // Folded over his hands with the neck arched back, the head alone looks
+    // down. Bending the neck there would hold the head still over a rising chest.
+    const arched = 1 - smoothstep(chin + above, -.6, -.1);
+    const throat = above * NECK * (1 - arched) * Math.min(1, body / Math.max(1e-6, weight));
+    for (let i = 0; i < joints.length; i++) bare[i].copy(joints[i].quaternion);
     if (lean) {
       tip(spine, right, .45 * lean);
       tip(chest, right, .55 * lean);
@@ -279,17 +303,20 @@ export function createLandingGaze(spine, chest, neck, head, collars, tip) {
     const aside = s[YAW] * weight;
     tip(neck, vertical, .45 * aside);
     tip(head, vertical, .55 * aside);
+    for (let i = 0; i < joints.length; i++) worn[i].copy(joints[i].quaternion);
+    laid = true;
   }
 
   return {
-    apply,
+    apply, lift,
     // The head's weight and the trunk's, for tests.
     weights: s,
     reset() {
       s.fill(0);
-      flying = jumped = false;
+      flying = jumped = laid = false;
       down = freed = -1;
-      from = apex = kept = pitch = yaw = 0;
+      from = apex = kept = pitch = yaw = bent = owed = 0;
+      lastVault = VAULT_END;
     }
   };
 }

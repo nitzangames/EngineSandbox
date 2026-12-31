@@ -29,7 +29,7 @@ function read(bone) {
 }
 
 // Every shown frame of a route at `hz`, up to the tick `last`.
-function play(rig, route, { hz = 60, aiming = false, last = Infinity } = {}) {
+function play(rig, route, { hz = 60, aiming = false, last = Infinity, change } = {}) {
   const frames = [], shown = {};
   const sight = aiming ? { ...createCarry(), focus: 1 } : undefined;
   let time = 0, next = 0;
@@ -38,6 +38,7 @@ function play(rig, route, { hz = 60, aiming = false, last = Infinity } = {}) {
     for (time += STEP; next < time - 1e-9; next += 1 / hz) {
       if (hz !== 60) interpolateWalker(previous, current, 1 - (time - next) / STEP, shown);
       const state = hz === 60 ? w : shown;
+      change?.(state);
       rig.actor.pose(state, 1 / hz, surfaces, sight ?? carry);
       rig.actor.model.updateMatrixWorld(true);
       frames.push({
@@ -106,6 +107,16 @@ test('a flight that ends on a hold leaves the head to it', () => {
   }
 });
 
+test('a vault over a rail keeps the eyes up, however high the deck is', () => {
+  for (const rig of actors) {
+    // A rail vault leaves the end height of an earlier move behind.
+    const frames = play(rig, 'vault-run', { last: 100, change: w => { w.vaultEndY = w.vaultStartY - 4.5; } });
+    assert.ok(frames.some(f => f.vault > .1 && f.vault < .9), `${rig.name}: never vaults`);
+    for (const f of frames) if (f.vault < .9599)
+      assert.ok(f.weight < .05, `${rig.name}: looks down over a level vault at tick ${f.tick}`);
+  }
+});
+
 test('a head behind a sight stays with it', () => {
   for (const rig of actors) {
     const free = play(rig, 'drop'), aimed = play(rig, 'drop', { aiming: true });
@@ -129,6 +140,17 @@ test('after a heavy landing the look comes up after the chest', () => {
     assert.ok(frames[down].weight > .9, `${rig.name}: ${route} is not watching the floor at touchdown`);
     assert.ok(chestUp > 0 && headUp > chestUp,
       `${rig.name}: ${route} head up at ${headUp}, chest at ${chestUp}`);
+  }
+});
+
+test('a move that blends out of a landing does not lay the look on twice', () => {
+  for (const rig of actors) {
+    // He takes hold of the wall while his eyes are still coming up.
+    const frames = play(rig, 'climb-top', { last: 170 });
+    const grip = frames.findIndex((f, i) => i > 0 && f.action && !frames[i - 1].action);
+    assert.ok(frames[grip].weight > .2, `${rig.name}: the look is over before the climb`);
+    const step = frames[grip].head.nod - frames[grip - 1].head.nod;
+    assert.ok(Math.abs(step) < 3, `${rig.name}: face jumps ${step.toFixed(1)} degrees as he takes hold`);
   }
 });
 
