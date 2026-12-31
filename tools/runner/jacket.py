@@ -38,8 +38,10 @@ zipper = rgb('161828')
 
 # The hip folds around the joint, not at one height. For the front, outside,
 # back and inside of the leg: the height (mm) where the pelvis takes half and
-# the run of the blend. The back runs longest so the seat stretches in a curve.
-folds = ((950, 110), (930, 150), (870, 230), (852.5, 169))
+# the run of the blend. The front runs longest, so the top of a raised thigh
+# bends in a curve and not a hard corner. The back sits lowest, so a crouch
+# keeps the lower back covered.
+folds = ((920, 260), (930, 150), (840, 200), (852.5, 169))
 
 
 def facing(p):
@@ -56,6 +58,38 @@ def hip_fold(p):
     """Share of the pelvis at p, by height and the way it faces."""
     middle, run = np.array(folds).T @ facing(p)
     return ease(p[:, 1], middle - run / 2, middle + run / 2)
+
+
+# Where the cloth starts to follow the upper arm. For the top, the front and
+# back, and the underside of the arm: the distance (mm) down the arm where it
+# takes half, the run of the blend, and how far the blend reaches past the
+# armhole onto the body. The underside counts from the outfit's own armpit,
+# which lies 77 to 151 mm down the arm.
+armholes = ((-5, 180, 40), (80, 160, 45), (-2, 170, 90))
+
+
+def arm_frame(s):
+    origin = np.array([182 * s, 1437, -11])
+    return origin, np.array([s, -1, 0]) / sqrt(2), np.array([s, 1, 0]) / sqrt(2)
+
+
+def arm_share(p, s, seam, body=False):
+    """Share of the upper arm at p. On the body it fades out past the seam."""
+    origin, axis, out = arm_frame(s)
+    pit = (seam[seam[:, 1].argmin()] - origin) @ axis
+    q = p - origin
+    up, side = q @ out, q[..., 2]
+    reach = np.maximum(1.0e-6, np.hypot(up, side))
+    around = np.stack([np.maximum(0, up / reach) ** 2, (side / reach) ** 2, np.maximum(0, -up / reach) ** 2], -1)
+    middle, run, inside = np.moveaxis(around @ (np.array(armholes) + [[0, 0, 0], [0, 0, 0], [pit, 0, 0]]), -1, 0)
+    share = ease(q @ axis, middle - run / 2, middle + run / 2)
+    if not body:
+        return share
+    a, b = seam[:-1], seam[1:]
+    d = b - a
+    t = np.clip(((p[..., None, :] - a) * d).sum(-1) / np.maximum(1.0e-9, (d * d).sum(-1)), 0, 1)
+    off = np.linalg.norm(p[..., None, :] - (a + t[..., None] * d), axis=-1).min(-1)
+    return share * ease(off, inside, 0)
 
 
 def torso(p):
@@ -241,13 +275,11 @@ def sleeve(s, edges):
     shoulder, upper, lower, hand = [
         weights(name + suffix) for name in ('shoulder', 'upperarm', 'forearm', 'hand')
     ]
-    origin = np.array([182 * s, 1437, -11])
-    axis = np.array([s, -1, 0]) / sqrt(2)
-    out = np.array([s, 1, 0]) / sqrt(2)
+    origin, axis, out = arm_frame(s)
 
     def rig(p):
         h = (p - origin) @ axis
-        b = mix(shoulder, upper, ease(h, -104, 83))
+        b = mix(shoulder, upper, ease(h, -104, 83) if mascot else arm_share(p, s, edges[s]))
         b = mix(b, lower, ease(h, 230, 366))
         return mix(b, hand, ease(h, 510, 590) * 0.67)
 

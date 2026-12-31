@@ -94,9 +94,31 @@ async function bake(id) {
   const ids = [];
   root.extensions={MSFT_lod:{ids}};
   const counts=[];
+  // The inseam is common cloth. Keep it on the pelvis so a long
+  // triangle cannot be pulled across the stride by the opposite thigh.
+  const inseam = i => Math.abs(positions[i*3])<.045 && positions[i*3+1]>.735 && positions[i*3+1]<.88;
+  const leg = i => {
+    const name=bones[data[i*17+9]];
+    return !inseam(i) && /^(thigh|calf|foot|toe)/.test(name) ? (name.endsWith('_L') ? 1 : 2) : 0;
+  };
+  // A triangle from one leg to the other below the crotch shows as webbing.
+  const webbed = faces => {
+    for(let t=0;t<faces.length;t+=3){
+      const corners=[faces[t],faces[t+1],faces[t+2]];
+      if(corners.reduce((sides,i)=>sides|leg(i),0)===3 && corners.some(i=>positions[i*3+1]<=.7))return true;
+    }
+    return false;
+  };
   for (const limit of [2000,520,160]) {
-    const [faces] = MeshoptSimplifier.simplifyWithAttributes(indices,positions,3,features,10,
-      [.003,.003,.003,.014,.014,.014,.07,.04,.04,.03],locks,3*limit,1,['Prune']);
+    let faces;
+    // Hold the thighs apart only as firmly as this outfit needs.
+    for(const thighs of [.07,.1,.14,.2,.28]){
+      [faces] = MeshoptSimplifier.simplifyWithAttributes(indices,positions,3,features,10,
+        [.003,.003,.003,.014,.014,.014,thighs,.04,.04,.03],locks,3*limit,1,['Prune']);
+      if(!webbed(faces))break;
+      console.log(id,limit,'joins the legs at',thighs);
+    }
+    if(webbed(faces))throw Error(id+' '+limit+' joins the legs');
     const [remap,size] = MeshoptSimplifier.compactMesh(faces);
     const p=new Float32Array(size*3), n=new Float32Array(size*3), rgb=new Uint8Array(size*4);
     const joints=new Uint8Array(size*4), weights=new Uint8Array(size*4);
@@ -109,9 +131,7 @@ async function bake(id) {
         min[k]=Math.min(x,min[k]); max[k]=Math.max(x,max[k]);
         n[dst*3+k]=data[src+3+k];
       }
-      // The inseam is common cloth. Keep it on the pelvis so a long
-      // triangle cannot be pulled across the stride by the opposite thigh.
-      if(Math.abs(p[dst*3])<.045 && p[dst*3+1]>.735 && p[dst*3+1]<.88){
+      if(inseam(i)){
         weights[dst*4]=255;
         continue;
       }
