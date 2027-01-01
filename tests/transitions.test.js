@@ -73,14 +73,25 @@ test('an unarmed about-turn brakes on one planted shoe', () => {
   }
 });
 
-test('a sprint stop leans back while the feet are still braking, then comes over them', () => {
+// A runner pulling up hard sits back behind the leading shoe and folds forward
+// over the hips. Footage: docs/MOVEMENT_REFERENCE.md, stops.
+test('a sprint stop folds forward over low hips while the feet are still braking, then stands up', () => {
   for (const rig of actors) {
     const t = trace(rig, 'stops', 130);
-    let back = 60;
-    for (let i = 61; i <= 130; i++) if (lean(t[i]) < lean(t[back])) back = i;
-    assert.ok(t[back].w.speed > .8, `${rig.name} furthest back at t${back}, ${t[back].w.speed.toFixed(1)} m/s`);
-    assert.ok(lean(t[back]) > -5 && lean(t[back]) < 4, `${rig.name} leans ${lean(t[back]).toFixed(1)} deg`);
-    assert.ok(lean(t[91]) - lean(t[back]) > 3, `${rig.name} stays back`);
+    let fold = 66;
+    for (let i = 67; i <= 130; i++) if (lean(t[i]) > lean(t[fold])) fold = i;
+    const f = t[fold], deep = lean(f);
+    assert.ok(f.w.speed > .8, `${rig.name} deepest at t${fold}, ${f.w.speed.toFixed(1)} m/s`);
+    assert.ok(deep > 20 && deep < 30, `${rig.name} folds ${deep.toFixed(1)} deg`);
+    assert.ok(deep - lean(t[60]) > 3, `${rig.name} folds no further than it ran`);
+    assert.ok(t[60].hips.y - f.hips.y > .1, `${rig.name} folds over high hips`);
+    for (let i = 60; i <= 84; i++) {
+      assert.ok(lean(t[i]) > 12, `${rig.name} upright at t${i}, ${lean(t[i]).toFixed(1)} deg`);
+      const ahead = Math.max(...['toeL', 'toeR'].map(toe => (t[i][toe].x - t[i].hips.x) * Math.sin(t[i].w.yaw) +
+        (t[i][toe].z - t[i].hips.z) * Math.cos(t[i].w.yaw)));
+      assert.ok(ahead > .15, `${rig.name} no shoe ahead of the hips at t${i}, ${ahead.toFixed(2)} m`);
+    }
+    for (let i = 96; i <= 130; i++) assert.ok(Math.abs(lean(t[i])) < 4, `${rig.name} leans ${lean(t[i]).toFixed(1)} deg at t${i}`);
     // No arms held out sideways once the feet are down.
     for (let i = 90; i <= 104; i++) for (const side of ['L', 'R']) {
       const f = t[i], out = Math.abs((f['hand' + side].x - f['arm' + side].x) * Math.cos(f.w.yaw) -

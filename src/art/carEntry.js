@@ -31,8 +31,10 @@ export function createEntryRig(source,bodies){
   function pose(body,s,t,roll=0,out=false,steer=0){
     const f=doorFit[body],spec=carTypes[body],half=spec.width/2;
     const ramp=(a,b)=>smoothstep(t,a,b);
-    const reach=ramp(0,.14)*(1-ramp(.18,.34));
-    const back=ramp(.13,.31)*(1-ramp(.32,.57));
+    // Going in, dip for the handle and step back. Coming out there is less to do.
+    const dip=out?.5:1;
+    const reach=dip*ramp(0,.14)*(1-ramp(.18,.34));
+    const back=dip*ramp(.13,.31)*(1-ramp(.32,.57));
     // Duck the head first. The hips only swing round once it is under.
     const enter=ramp(.32,.69),turn=ramp(.34,.66),settle=ramp(.56,.76);
     // Shut the passenger door, plant a hand, lift the hips over the
@@ -54,13 +56,13 @@ export function createEntryRig(source,bodies){
       lerp(f.back-.06+.37*back,f.seatZ+.11,enter)-.11*settle-.045*sit-.038*shift;
     // Carry the hips just above the cushion, drop them onto it and let the
     // weight sink a few centimetres before the seat pushes back.
-    const lift=out?ramp(.25,.50):ramp(.315,.555);
+    const lift=out?ramp(.26,.52):ramp(.315,.555);
     const y=roll?lerp(f.seatY,.64,dive)+.045*Math.sin(dive*Math.PI):
       lerp(.934-.07*reach-.035*back,f.seatY+.05*(1-ramp(.60,.70)),lift)
         -.027*swell(t,.62,.70,.84)+.075*shift;
-    const tuck=out?ramp(.18,.40)*(1-ramp(.61,.77)):ramp(.24,.42)*(1-ramp(.59,.755));
+    const tuck=out?ramp(.27,.44)*(1-ramp(.61,.77)):ramp(.24,.42)*(1-ramp(.59,.755));
     // Standing up, the chest goes out over the feet ahead of the hips.
-    const lead=out?swell(t,.14,.34,.56):0;
+    const lead=out?swell(t,.20,.36,.56):0;
     for(let j=0;j<joints.length;j++)joints[j].quaternion.copy(rest[j]);
     model.position.set(0,0,0);
     model.rotation.set(0,yaw,0);
@@ -159,7 +161,10 @@ export function createEntryRig(source,bodies){
         const handle=f.handleZ-f.front;
         const latch=vec(s*(f.x+.075*cos+sin*handle),f.handleY+.065,f.front+cos*handle-.075*sin);
         const arm=f.pull;
-        const pull=vec(s*(f.x-.26*cos+sin*arm),lerp(f.sill,spec.deck,.74)+.055,f.front+cos*arm+.26*sin);
+        // Getting out, shove the door and let it swing on alone, so the arm
+        // stays bent instead of following it to the end.
+        const shove=out?.8*Math.tanh(door/.8):door,wide=Math.sin(shove),along=Math.cos(shove);
+        const pull=vec(s*(f.x-.26*along+wide*arm),lerp(f.sill,spec.deck,.74)+.055,f.front+along*arm+.26*wide);
         // Held in close, so the elbow stays bent. A moving exit reaches wider.
         const brace=roll?vec(s*(half+.40),spec.deck+.22,.025):vec(s*(half+(out?.22:.24)),spec.deck+(out?.02:.08),.025);
         brace.lerp(pull,ramp(.43,.61));

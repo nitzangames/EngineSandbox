@@ -2,6 +2,8 @@ import { deck } from '../parkour/layout.js';
 
 export const HOIST=1, BEAM=2, WHEEL=3;
 export const STRIPE=1.12, RUNG=.32, STROKE=.20;
+// The rope sways to STROKE. The hands reach further than that at a time.
+export const ROPE_STROKE=.36;
 export const WHEEL_STOP=.48;
 export const WHEEL_RATE=.69, PADDLES=8, ARC=2*Math.PI/PADDLES;
 

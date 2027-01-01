@@ -44,15 +44,16 @@ const stumble=[
   [.36,  -.85, -1.00,  -.45,  .10,    .45,-1.55, -.55,-1.80,   1.20, 1.90, .36,    .65, 1.45, .50,  .45],
   [.48, -1.12, -1.28,  -.55,  .12,   -.55,-1.75, -.95,-1.78,   1.62, 1.95, .50,  -1.00, -.60, .65,  .64],
   [.62, -1.48, -1.54, -1.05,  .08,  -1.15,-1.70,-1.35,-1.68,   1.72, 1.85, .80,  -1.45,-1.42, .45,    1],
-  [.74, -1.55, -1.55, -1.50,  .05,  -1.48,-1.50,-1.52,-1.52,   1.65, 1.60, .80,  -1.45,-1.45, .30,    1],
-  [.9,  -1.50, -1.52, -1.30,  .05,  -1.56,-1.50,-1.56,-1.56,   1.62, 1.58, .80,  -1.52,-1.52, .30,    1],
-  [1.18,-1.54, -1.54, -1.42,  .05,  -1.57,-1.54,-1.57,-1.57,   1.60, 1.57, .80,  -1.54,-1.54, .30,    1]
+  [.74, -1.55, -1.55, -1.50,  .05,  -1.48,-1.50,-1.52,-1.52,   1.60, 1.45, .80,  -1.45,-1.45, .30,    1],
+  [.9,  -1.50, -1.52, -1.30,  .05,  -1.42,-1.50,-1.56,-1.56,   1.36, 1.20, .80,  -1.52,-1.52, .30,    1],
+  [1.18,-1.54, -1.54, -1.42,  .05,  -1.44,-1.54,-1.57,-1.57,   1.32, 1.14, .80,  -1.54,-1.54, .30,    1]
 ];
 // Where the floor turns each limb once the body is down, outward positive.
 // Thigh and shin yaw A, B, then upper and lower arm yaw A, B, then each foot.
+// Lying on the front the legs point back, so there outward is negative.
 const sprawl=[null,
   {knee:[.95,.12],shin:[-.4,.1],upper:[-.45,-.35],lower:[.5,-.55],foot:[.4,1.1]},
-  {knee:[.4,.08],shin:[.7,.05],upper:[.45,.35],lower:[-1,.6],foot:[-2.3,-2.35]}
+  {knee:[-.75,-.14],shin:[.15,-.04],upper:[.45,.35],lower:[-1,.6],foot:[-2.3,-2.35]}
 ];
 
 // Getting up runs on its own progress: roll onto one side, sit on a hip
@@ -194,7 +195,7 @@ export function createFallPose(model,mesh,pelvis,
     for(let j=1;j<down.length;j++)down[j]=curve(table,i,t,j);
     const hand=r.hand,lead=runs ? swing : hand>0 ? 1 : 0;
     const blend=ease(t,0,.15),yaw=w.yaw+r.heading*(runs ? ease(t,0,.36) : ease(t,.04,.69));
-    const hip=down[1],body=down[2],look=down[3],bank=-hand*down[4];
+    const hip=down[1],body=down[2],look=down[3],bank=-hand*down[4]+(runs ? (lead ? -1 : 1)*.14*ease(t,.5,.8) : 0);
     // The struck shoulder is thrown back and the hips follow it down.
     const twist=runs ? -hand*.12*bell(t,.02,.14,.3,.6) : -hand*.5*bell(t,.03,.24,.52,.9);
     const lay=ease(t,.45,.76);
@@ -259,7 +260,7 @@ export function createFallPose(model,mesh,pelvis,
       // A runner plants the free foot ahead once; the other drags off behind.
       // Falling back, the folded leg keeps its shoe where it stood and lets the
       // knee fall outward; the other is pulled straight, off the floor.
-      const free=runs ? ease(t,a ? .03 : .34,a ? .38 : .62) : a ? ease(t,.4,.72) : 0;
+      const free=runs ? ease(t,a ? .03 : .28,a ? .38 : .74) : a ? ease(t,.4,.72) : 0;
       // The knee guide eases in from the stride, and lets go before the legs
       // lie straight out behind, where it has no direction left to give.
       const guide=(1-free)*ease(t,0,.14)*(runs ? 1-ease(t,.2,.42) : 1);
@@ -276,14 +277,14 @@ export function createFallPose(model,mesh,pelvis,
         flatten=ease(t,0,.16);
       }else if(!runs)mark.y+=(floor-mark.y)*ease(t,0,.14);
       mark.y=Math.max(floor,mark.y+rise);
-      f.ankle.getWorldQuaternion(q);
+      f.ankle.getWorldQuaternion(held);
       sole.copy(facing[j]);
       if(flatten){
         limbs[j].foot(0,heading,0,1);
         f.ankle.getWorldQuaternion(level);
         sole.slerp(level,flatten);
       }
-      sole.slerp(q,free);
+      sole.slerp(held,free);
       // The shoe leaves the floor before it travels.
       f.target.lerp(mark,1-ease(free,.15,1));
       f.target.y=Math.max(floor-.02,f.target.y)+.09*Math.sin(Math.PI*free**.6);
@@ -294,7 +295,9 @@ export function createFallPose(model,mesh,pelvis,
       const out=yaw+sign*(a ? .1 : .3+.9*flop),up=runs ? 0 : guide*.5*(1-flop),fold=guide-up;
       place(f,fold,out,up);
       // A shoe left behind rolls onto its toe: lift it until the toe clears.
-      const under=w.groundY+r.lift+.025-f.toe.getWorldPosition(point).y;
+      // The lead shoe swings back a little higher, so its toe does not scrape.
+      const clear=.025+(a ? 0 : .05*ease(free,0,.1)*(1-ease(t,.6,.76)));
+      const under=w.groundY+r.lift+clear-f.toe.getWorldPosition(point).y;
       if(under>0){
         f.target.y+=under;
         place(f,fold,out,up);

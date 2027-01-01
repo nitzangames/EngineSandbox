@@ -50,6 +50,8 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
   const latchAt=legs.map(()=>new Vector3()), latchFeet=legs.map(()=>new Quaternion());
   const latchGap=new Float32Array(2);
   let hopTime=-1, hopMix=0;
+  // The foot that trails on the way into a crawl gives the first knee.
+  let kneelTime=-1, kneelFirst=0;
   const ankleY=legs.map(f=>f.ankle.getWorldPosition(point).y);
   const shoulders=hands.map(h=>h.parent.parent);
   const collars=shoulders.map(j=>j.parent);
@@ -237,7 +239,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     axis.set(0,0,-1);
     tip(spine,axis,(squeeze ? .025 : -.061)*m+.019*breath*m);
     tip(spine,axis.set(1,0,0),(-.075*step+(squeeze ? .046 : .024)*shift)*m);
-    tip(chest,vertical,((squeeze ? -.126 : -.195)*dir+.055*step+.042*shift)*m);
+    tip(chest,vertical,((squeeze ? .14 : -.195)*dir+.055*step+.042*shift)*m);
     // Check the foothold at the open edge before looking ahead again.
     const check=pulse(w.actionTime%5.6,.35,1,1.32,2.01);
     tip(neck,vertical,(glance-.06*step-.13*check*dir)*m);
@@ -259,13 +261,13 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
 
       // In the slot each palm holds one spot on the wall while the body
       // passes, then peels off, travels and plants ahead, one hand and then
-      // the other. Reach ahead with the higher hand and trail the other by
-      // the ribs. Along the open ledge spread the arms low and let both
-      // palms trail on the wall.
+      // the other. Reach ahead with the higher hand and fold the other arm
+      // across the front of the ribs. Along the open ledge spread the arms
+      // low and let both palms trail on the wall.
       const high=squeeze && sign===dir;
       const arm=phase(travel/(squeeze ? HAND_STROKE : .78)+i*.5+.41);
       const peel=(squeeze ? handLift(arm) : lift(arm))*motion;
-      const span=squeeze ? (high ? .445 : .475) : (s.curve ? .444 : .466)+.087*sign*dir;
+      const span=squeeze ? (high ? .37 : .03) : (s.curve ? .444 : .466)+.087*sign*dir;
       const center=w.z-sign*span;
       // The trailing palms go along with the hips, so neither hand is ever
       // drawn in toward them.
@@ -282,8 +284,8 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       normal.set(-side,0,0);
       // The fingers keep one line while a palm is down.
       if(!squeeze)fingers.set(0,-1,-sign*.32);
-      else if(high)fingers.set(0,1,-sign*1.2);
-      else fingers.set(0,-.09,-sign*.31);
+      else if(high)fingers.set(0,1,-sign*.5);
+      else fingers.set(0,.12,sign*.31);
       if(s.curve) {
         // Each hand samples its own contact, including when one is
         // already around a corner and the other is on the straight.
@@ -293,7 +295,7 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
         fingers.set(sign*.32*normal.z,-1,-sign*.32*normal.x);
       }
       // The slot's planted spot varies a little from one hold to the next.
-      point.y=squeeze ? w.groundY+(high ? 1.31 : 1.08)+.014*Math.sin((s.front-z)*2.12+sign)+.04*peel
+      point.y=squeeze ? w.groundY+(high ? 1.33 : 1.08)+.014*Math.sin((s.front-z)*2.12+sign)+.04*peel
         : ledgeHeight(i,w,peel,yaw,along);
       if(squeeze){
         // Fold in front of the chest as the shoulders turn into the gap.
@@ -306,14 +308,15 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
         point.x=Math.min(point.x,plane-setback);
         fingers.x=Math.min(fingers.x,0);
       }
-      // In the slot the elbows stay by the sides, down and a little toward
-      // the wall, which keeps each forearm in line with its hand. On the ledge
+      // In the slot the leading elbow stays by the side, down and a little
+      // toward the wall, and the trailing one points back along it, which
+      // keeps each forearm in line with its hand. On the ledge
       // the arms reach all but straight, down and out from the shoulders.
       // An arm not yet on the wall hangs clear of the thigh stepping under it.
       if(brace<1)tip(shoulders[i],forward.set(Math.sin(w.yaw),0,Math.cos(w.yaw)),sign*(.24*(1-brace)+.3*Math.sin(Math.PI*brace))*m);
       place(i,w,point,m*brace,normal,fingers,(squeeze ? high ? .31 : .26 : .216)-.075*peel,.044+.19*peel,
-        (squeeze ? .83 : .67)-.19*peel,squeeze ? high ? 0 : .06 : 1,squeeze ? high ? 1.06 : 1.2 : -.1,
-        squeeze ? high ? .6 : 1 : -.36,true,false,squeeze ? .4+.41*peel : .81,squeeze ? .055 : .004);
+        (squeeze ? .83 : .67)-.19*peel,squeeze ? high ? 0 : 1 : 1,squeeze ? high ? 1.06 : .7 : -.1,
+        squeeze ? high ? .6 : .2 : -.36,true,squeeze && !high,squeeze ? .4+.41*peel : .81,squeeze ? .055 : .004);
     }
   }
 
@@ -324,6 +327,9 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     axis.set(-dir,0,0);
     forward.set(0,0,-dir);
     startStep(w);
+    const since=w.actionTime-kneelTime;
+    if(!(since>=0 && since<.1) && m<1)kneelFirst=Number(dir*(legs[1].target.z-legs[0].target.z)>0);
+    kneelTime=w.actionTime;
     // Positive while the left palm and right knee carry, a little ahead
     // of the other pair lifting. Both waves build once the knees are down.
     const settled=motion*m*smooth(.1,.6,w.actionTime);
@@ -337,12 +343,13 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     model.position.y+=(w.groundY+.486+.016*rock*rock+.006*breath-point.y)*m;
     model.position.z+=(w.z+(.168-.011*load+.016*shift)*dir-point.z)*m;
     model.position.x+=dir*(.05*load+.013*shift)*m;
-    tip(pelvis,axis,(1.12+.024*(1-motion))*m);
+    // The spine sags flat from the hips up to shoulders a little higher.
+    tip(pelvis,axis,(1.13+.024*(1-motion))*m);
     // The hips swing one way and the ribs the other: an S from above.
     tip(pelvis,vertical,.02*load*m);
     tip(pelvis,forward,.17*load*m);
     tip(spine,forward,-.17*load*m);
-    tip(chest,axis,(.08+.023*breath+.1*give)*m);
+    tip(chest,axis,(-.25+.023*breath+.1*give)*m);
     tip(spine,vertical,(.15*load+.04*shift)*m);
     // The planted shoulder blade stands up as the ribs sag past it.
     for(let i=0;i<2;i++) {
@@ -350,8 +357,8 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       tip(collars[i],forward,side*.32*Math.max(0,side*load)*m);
     }
     tip(chest,forward,(-.11*load+.04*shift)*m);
-    tip(neck,axis,(-.64-.048*breath-.05*give)*m);
-    tip(head,axis,(-.23+.12*glance)*m);
+    tip(neck,axis,(-.5-.048*breath-.05*give)*m);
+    tip(head,axis,(-.2+.12*glance)*m);
     // Keep looking ahead, with a small swing toward the reaching side.
     tip(neck,vertical,(glance-.13*load)*m);
     tip(head,vertical,-.07*load*m);
@@ -385,15 +392,20 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
       point.y=w.groundY+(dummy ? .154 : .163)+.071*up;
       aim(f.knee,f.ankle,point);
       f.ankle.getWorldPosition(point);
-      // Set one knee down before the other, reversing the same transfer
+      // Drop the trailing knee while the front shoe still holds, then bring
+      // that one back beside it, reversing the same transfer
       // when backing out. Preserve the incoming knee plane during the bend.
-      const fold=m+sign*.46*m*(1-m);
+      const fold=m+(i===kneelFirst ? .95 : -.95)*m*(1-m);
       f.knee.quaternion.slerp(oldKnee,1-fold);
       f.hip.quaternion.slerp(oldHip,1-fold);
       groundStep(w,i,fold,(dummy ? .058 : .04)*up,w.yaw+sign*(.10+.16*up),2.14-.15*up,0);
       const rise=lift(hand)*motion, flick=Math.sin(TAU*swing(hand))*rise;
-      point.set(w.x-sign*dir*(.224+.055*rise),w.groundY+pads[i]+.2*rise+.49*m*(1-m),
-        w.z-dir*(.394+length*offset(hand)));
+      point.set(w.x-sign*dir*(.224+.055*rise),w.groundY+pads[i]+.2*rise+(i===kneelFirst ? .49+1.15*m*m : .36)*m*(1-m),
+        w.z-dir*(.43+length*offset(hand)));
+      // An elbow opens in a rush near full length. Ease the reach before it.
+      shoulders[i].getWorldPosition(axis);
+      const most=vault.armReach[i]*.995, far=point.distanceTo(axis), over=far-most+.02;
+      if(over>0)point.sub(axis).setLength(most-.02*Math.exp(-over/.02)).add(axis);
       fingers.set(-dir*sign*(.045+.21*rise),0,-dir);
       // Lift the elbow out first and let the hand follow it through.
       place(i,w,point,m,vertical,fingers,.135+.28*flick,.04+.24*rise,1.12-.45*rise,.29+.3*rise,.08-.5*rise,-1);
@@ -415,10 +427,12 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     // The back starts over with the knees rather than after a squat.
     const hinge=Math.max(lean,.75*smooth(-1.6,-.85,edge));
     pelvis.getWorldPosition(point);
-    model.position.y+=(w.groundY+.575+.255*lean+.026*rock*rock+.007*breath-.017*(1-motion)-point.y)*m;
+    model.position.y+=(w.groundY+.575+.12*lean+.026*rock*rock+.007*breath-.017*(1-motion)-point.y)*m;
     model.position.z+=(w.z+(.08+.11*lean)*dir-point.z)*m;
     model.position.x+=dir*(.036*rock+.018*shift)*m;
-    tip(pelvis,axis,.62*hinge*m);
+    // Sit into bent knees under the beam and let the chest come back up a
+    // little, rather than folding flat over straight legs.
+    tip(pelvis,axis,(.62*hinge-.2*lean)*m);
     const trail=smooth(.04,.56,edge);
     // Draw each sleeve in as it approaches the matching jamb.
     const halfWidth=s.near.x-s.near.w*.5-s.x, offsetX=dir*(w.x-s.x);
@@ -432,9 +446,9 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     // back rounds and the head stays low with the eyes up.
     tip(pelvis,vertical,.09*rock*m);
     tip(chest,vertical,-.06*rock*m);
-    tip(neck,axis,(.03-.39*hinge)*m);
+    tip(neck,axis,(.03-.39*hinge+.1*lean)*m);
     tip(neck,vertical,(.11+glance)*m);
-    tip(head,axis,(-.19-.23*hinge-.035*breath+.028*rock)*m);
+    tip(head,axis,(-.19-.23*hinge+.08*lean-.035*breath+.028*rock)*m);
     for(let i=0;i<2;i++) {
       const sign=i?-1:1;
       const t=phase(cycle+.5*i), up=lift(t)*motion;
@@ -469,7 +483,10 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     const catchFloor=pulse(s.back-w.z,-1.06,.12,.24,1.12);
     const sweep=Math.sin(4.32*t-.38*travel)+.31*Math.sin(8.7*t+.34);
     const ripple=.67*Math.sin(1.64*travel)+.33*Math.sin(2.51*travel+.68);
-    const drag=.24+.17*brake-.14*turn+.069*sweep;
+    // At speed the slope keeps throwing him: the trunk rocks onto the dragging
+    // hand and the free arm flies up overhead to catch it.
+    const thrown=Math.max(0,Math.sin(2.75*t-.9)*.8+.35*Math.sin(4.6*t+1.7))**1.5*smooth(2,5.2,-w.vz)*(1-landing)*(1-.8*brake);
+    const drag=.24+.17*brake-.14*turn+.069*sweep+.26*thrown;
     forward.set(0,0,-1);
     axis.set(-1,0,0);
     const tuck=.17*speed-.18*brake+.16*catchFloor+.051*ripple+.032*breath;
@@ -503,13 +520,14 @@ export function createPassagePose(model,pelvis,spine,chest,neck,head,hands,legs,
     const reach=Math.sin(4.11*t+.26*travel+.61);
     const spread=.423+.097*reach+.067*turn;
     point.set(w.x+spread,w.groundY+.634+.108*sweep+.061*reach+.145*brake-.112*turn
-      +.052*ripple-.12*landing,w.z-.364-.111*speed+.108*reach-.08*brake);
+      +.052*ripple-.12*landing+1.05*thrown,w.z-.364-.111*speed+.108*reach-.08*brake+.3*thrown);
     // Let the elbow remain soft at the outside of a braking turn.
     shoulders[1].getWorldPosition(axis);
     const reachRatio=point.distanceTo(axis)/vault.armReach[1];
     if(reachRatio>.78)point.lerp(axis,1-(.78+.16*Math.tanh((reachRatio-.78)/.16))/reachRatio);
-    normal.set(.46+.24*turn,1,.15).normalize();
-    fingers.set(.67+.27*reach,-.13,-1);
+    // A thrown hand follows its forearm up instead of staying flat.
+    normal.set(.46+.24*turn,1-.5*thrown,.15+.9*thrown).normalize();
+    fingers.set(.67+.27*reach,-.13+1.3*thrown,-1);
     place(1,w,point,m,normal,fingers,-.055+.125*sweep,.24+.12*reach+.09*brake,.96+.22*speed,.53,.91,-.42);
   }
 

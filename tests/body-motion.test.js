@@ -151,6 +151,25 @@ test('a hard stop throws the weight back by the speed it began at; an easy one d
   assert.ok(peak(gentle) < .1, 'gentle ' + peak(gentle));
 });
 
+test('the trunk folds forward in a sprint stop and sits back in a walking or jogging one', () => {
+  const range = pace => {
+    const w = createWalker(0), motion = body.createBodyMotion();
+    let fold = 0, other = 0;
+    for (let i = 0; i < 330; i++) {
+      run(w, 0, i >= 30 && i < 210 ? 1 : 0, pace);
+      body.stepBodyMotion(motion, w, STEP, 1);
+      fold = Math.max(fold, motion.out[body.BRAKE_FOLD] / DEG);
+      // The trunk goes exactly as far back as the hips.
+      other = Math.max(other, Math.abs(motion.out[body.BRAKE_BACK] - motion.out[body.BRAKE]) / DEG);
+    }
+    return { fold, other };
+  };
+  const sprint = range('run'), jog = range('jog'), walk = range('walk');
+  assert.ok(sprint.fold > 10 && sprint.fold < 20, 'sprint folds ' + sprint.fold);
+  for (const [pace, r] of Object.entries({ jog, walk }))
+    assert.ok(r.fold < 1e-9 && r.other < 1e-9, pace + ' folds ' + r.fold + ', off the hips by ' + r.other);
+});
+
 test('a dead stop swings the shoulders the same at every frame rate', () => {
   for (const speed of [2, 4, 6]) {
     const peaks = [30, 60, 144].map(rate => {

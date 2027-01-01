@@ -9,7 +9,7 @@ import { createWalkerPose, createDummyPose } from '../src/walking/pose.js';
 import { createWalker, interpolateWalker, stepWalker, STEP } from '../src/walking/controller.js';
 import { climbParts, drills, practiceParts, practiceSurfaces } from '../src/parkour/layout.js';
 import { cliffsideRuins, stepRuins } from '../src/walking/ruins.js';
-import { STRIPE, STROKE, RUNG, HOIST, BEAM, WHEEL, WHEEL_STOP } from '../src/walking/tideData.js';
+import { STRIPE, ROPE_STROKE, RUNG, HOIST, BEAM, WHEEL, WHEEL_STOP } from '../src/walking/tideData.js';
 import { HARD, SWING } from '../src/walking/traversal.js';
 import { barTop, climbFaces, courseParts, supportsFeet, vaultRail } from '../src/walking/course.js';
 import { climbingWall } from '../src/walking/climbingWall.js';
@@ -279,7 +279,7 @@ test('Tideworks grips keep the supporting fingers on the rope, rungs and rotatin
       actor.model.updateMatrixWorld(true);
       for(const [i,{vertices}] of arms.entries()){
         const rope=w.tideGrip===HOIST;
-        const position=w.gripTravel/(rope?STROKE:RUNG)-i;
+        const position=w.gripTravel/(rope?ROPE_STROKE:RUNG)-i;
         const phase=position-2*Math.floor(position/2);
         // Only the loaded hand is pinned during a stroke. During a slide
         // both hands close around the line, one above the other.

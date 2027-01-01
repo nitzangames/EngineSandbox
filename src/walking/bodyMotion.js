@@ -30,8 +30,8 @@ const hash = x => {
 // Spring channels, each with its natural frequency in Hz and damping ratio.
 export const PELVIS_PITCH = 0, CHEST_PITCH = 1, HEAD_PITCH = 2, PELVIS_ROLL = 3, CHEST_ROLL = 4,
   HEAD_ROLL = 5, PELVIS_YAW = 6, CHEST_YAW = 7, HEAD_YAW = 8, SHOULDER = 9, ELBOW = 10, CARRY = 11,
-  BRAKE = 12, BRAKE_ARM = 13;
-// How far the trunk is thrown back by the hardest stop, from a sprint.
+  BRAKE = 12, BRAKE_ARM = 13, BRAKE_BACK = 14, BRAKE_FOLD = 15;
+// How far the weight is thrown back by the hardest stop, from a sprint.
 export const BRAKE_LEAN = 21 * Math.PI / 180;
 const SPRINGS = [
   [3.2, .8], [2.6, .65], [4, 1],
@@ -42,7 +42,7 @@ const SPRINGS = [
   // Loose enough for the ribs to carry on past upright and rock back once.
   [2.4, .36],
   // The braking brace rocks forward once as it lets go. The arms arrive late.
-  [2.8, .5], [2.1, .55]
+  [2.8, .5], [2.1, .55], [2.8, .5], [2.8, .5]
 ];
 // Extra outputs after the spring channels.
 export const ARM_BOOST = SPRINGS.length, OWNERSHIP = ARM_BOOST + 1;
@@ -121,7 +121,8 @@ export function stepBodyMotion(m, w, dt, free) {
     // The run clip is already pitched forward, so it needs less on top, and
     // stepping off into a walk asks for only half.
     let lean = .6 * Math.atan(a / G);
-    lean = a > 0 ? Math.min(10 * DEG, lean) * (.5 + .5 * smooth(a, 3.5, 7)) * (1 - .35 * smooth(speed, 2, RUN_SPEED))
+    // A sprint start falls forward well past what a jog asks for.
+    lean = a > 0 ? Math.min((10 + 8 * smooth(a, 7, 10)) * DEG, lean) * (.5 + .5 * smooth(a, 3.5, 7)) * (1 - .35 * smooth(speed, 2, RUN_SPEED))
       // A straight stop braces instead, further down.
       : Math.max(-12 * DEG, lean) * (.3 + .7 * stride) * (1 - h0[BRACE]);
     const sprint = 5 * DEG * smooth(speed, CAPTURE_SPEED, RUN_SPEED) * Math.max(0, forward);
@@ -165,6 +166,11 @@ export function stepBodyMotion(m, w, dt, free) {
     const arriving = smooth(e, 1.6, 3) * (1 - smooth(speed / Math.max(e, .1), .08, .55));
     spring(s, BRAKE, BRAKE_LEAN * h0[BRACE] * (1 - arriving), h);
     spring(s, BRAKE_ARM, s[BRAKE*2], h);
+    // The trunk sits back with the hips out of a walk or a jog. Out of a sprint
+    // it folds forward over them, and comes up only as the hips do.
+    const over = smooth(e, 3, 5.4), down = smooth(speed / Math.max(e, .1), 0, .15);
+    spring(s, BRAKE_BACK, BRAKE_LEAN * h0[BRACE] * (1 - arriving) * (1 - over), h);
+    spring(s, BRAKE_FOLD, BRAKE_LEAN * h0[BRACE] * over * down, h);
 
     // Bank with the centripetal pull. A planted reversal has its own lean.
     // A walker is turned far faster than a person walks a corner, so the

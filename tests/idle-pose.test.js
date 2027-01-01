@@ -106,11 +106,14 @@ test('the wrist check looks at the wrist', async () => {
   assert.ok(down > 30, 'head pitched ' + down);
 });
 
-test('a sprinting hand passes the hip behind and drives up toward the chin in front', async () => {
+// From the front a sprinter's elbow is about a third of a shoulder width out
+// from the shoulder, and half of one as the hand comes up to the chin.
+// Footage: docs/MOVEMENT_REFERENCE.md, sprint.
+test('a sprinting hand passes the hip behind and drives up toward the chin in front, the elbow clear of the ribs', async () => {
   const { actor } = await make(false);
   const part = n => actor.model.getObjectByName(n);
   const w = createWalker(Math.PI, { profile: 'adventure' });
-  const high = [-Infinity, -Infinity], back = [Infinity, Infinity], out = [0, 0];
+  const high = [-Infinity, -Infinity], back = [Infinity, Infinity], out = [0, 0], tucked = [Infinity, Infinity];
   for (let tick = 0; tick < 180; tick++) {
     stepWalker(w, 0, -1, STEP, 'run', false, Math.PI, false, [], []);
     actor.pose(w, STEP, []);
@@ -121,12 +124,15 @@ test('a sprinting hand passes the hip behind and drives up toward the chin in fr
       const hand = at(part('hand_' + side)), hip = at(part('thigh_' + side));
       high[i] = Math.max(high[i], hand.y - at(part('head')).y);
       back[i] = Math.min(back[i], hand.sub(hip).dot(ahead));
-      out[i] = Math.max(out[i], Math.abs(at(part('forearm_' + side)).sub(at(part('upperarm_' + side))).dot(across)));
+      const aside = (i ? -1 : 1) * at(part('forearm_' + side)).sub(at(part('upperarm_' + side))).dot(across);
+      out[i] = Math.max(out[i], aside);
+      tucked[i] = Math.min(tucked[i], aside);
     });
   }
   for (let i = 0; i < 2; i++) {
     assert.ok(high[i] > -.18, i + ' hand stays ' + -high[i] + ' m under the head joint');
     assert.ok(back[i] < -.02, i + ' hand only ' + -back[i] + ' m behind the hip');
-    assert.ok(out[i] < .085, i + ' elbow ' + out[i] + ' m out from the ribs');
+    assert.ok(out[i] > .14 && out[i] < .2, i + ' elbow ' + out[i] + ' m out from the shoulder at most');
+    assert.ok(tucked[i] > .08, i + ' elbow only ' + tucked[i] + ' m out from the shoulder at least');
   }
 });
