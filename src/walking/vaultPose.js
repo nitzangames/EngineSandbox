@@ -200,14 +200,17 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     fingers: palms[i].fingers.flatMap(() => [new THREE.Quaternion(), new THREE.Quaternion()]) });
   const railGrip = gripMemory(1, -1);
   railGrip.level = true;
+  // The lazy vault swings its palm about half a turn to the rail. Without a
+  // side to keep to, the hand skips to the other way round on the way there.
+  const lazyGrip = gripMemory(1, -1);
+  lazyGrip.level = lazyGrip.early = true;
   const trailAt = new THREE.Vector3();
   function plantHand(w, plant, elbowY = 0.84, leave = 0) {
     palm.set(w.vaultHandX, w.vaultTop + palms[1].thickness, w.vaultHandZ).addScaledVector(forward, -0.005);
     // Lift a full hand length on release before the fingers turn down.
     const t = w.vaultTime / VAULT_END;
     const lift = w.vaultOnto ? .25 : .20 + (hasKnuckles ? .112 : .08) * ease(t,.50,.60);
-    // The lazy vault keeps the let-go it was tuned with.
-    const peel = !w.vaultOnto && w.vaultStyle !== LAZY_VAULT;
+    const peel = !w.vaultOnto;
     if (peel && w.vaultStyle !== SPRINT_HURDLE)
       palm.addScaledVector(across, -.15 * Math.sin(Math.PI * ease(t,.62,.86)));
     if (leave) {
@@ -232,11 +235,16 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
       const loose = ease(t, .75, .945);
       upperArms[1].quaternion.slerp(freeUpper, loose);
       elbows[1].quaternion.slerp(freeFore, loose);
+    } else if (w.vaultStyle === LAZY_VAULT && !w.safety) {
+      // He may arrive with the elbow out wide. Bring it in over the whole
+      // reach, or it crosses the arm's line in a tick.
+      solveArm(1, palm, plant, lift, elbowY, ease(t, 0, .45), -1, 0);
     } else solveArm(1, palm, plant, lift, elbowY);
     // As the hips pass the rail, the palm lets go and leaves with its forearm.
     const press = w.vaultOnto ? plant : plant * (1 - ease(t, .657, .84));
     if (w.vaultStyle !== SPRINT_HURDLE) {
-      orientPalm(w, 1, press, 'ledge', w.yaw + (w.vaultOnto ? 0 : .34));
+      orientPalm(w, 1, press, 'ledge', w.yaw + (w.vaultOnto ? 0 : .34), 0, 0, w.poleZ,
+        w.vaultStyle === LAZY_VAULT && !w.safety ? lazyGrip : undefined);
       // The palm stays flat until .59. Past it the shoulder has gone by.
       // The stop then closes, spreading the let-go over several frames.
       if (peel) limitWrist(1, THREE.MathUtils.lerp(
@@ -270,7 +278,7 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     parentQ.setFromAxisAngle(pitchAxis, pitch);
     worldQ.premultiply(parentQ);
     if (grip === 'ledge' && w.vaultHandPitch) worldQ.premultiply(parentQ.setFromAxisAngle(axis.set(1, 0, 0), w.vaultHandPitch));
-    arms[i].turn(worldQ, held ? plant : 1 - (1 - plant) ** 2, held, keep);
+    arms[i].turn(worldQ, held && !held.early ? plant : 1 - (1 - plant) ** 2, held, keep);
     // A hand letting go opens ahead of its forearm, from the shape it held
     // rather than toward a surface the palm no longer follows.
     if (keep) {
@@ -1171,7 +1179,8 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     // The panel wall and Explorer end on the same pull-up clock, but
     // their last two footholds have different locations and orientations.
     let summit;
-    if (pulling && surfaces.explorer && t < .34) {
+    // The right shoe stands on its hold until .44.
+    if (pulling && surfaces.explorer && t < .44) {
       for (const h of surfaces.explorer.holds) {
         if (h.part.roof && Math.abs(h.x+h.nx*CLIMB_GRIP_INSET-w.vaultHandX) < .001 &&
             Math.abs(h.z+h.nz*CLIMB_GRIP_INSET-w.vaultHandZ) < .001) {
@@ -2144,15 +2153,13 @@ export function createVaultPose(model, pelvis, spine, neck, upperArms, elbows,
     }
     // The hand that pushed off trails out beside the hip. Only then does it come
     // forward with the stride, instead of whipping there from the rail.
-    const leaves = !lazy && !quick;
+    const leaves = !quick;
     const spread = leaves ? ease(t, .64, .82) : 0;
     palm.copy(across).multiplyScalar(-.46 - .36 * spread).addScaledVector(forward, -.52 + .42 * spread);
     palm.y -= (lazy ? .60 : .34) - (lazy ? 0 : .08) * spread;
     upperArms[1].getWorldPosition(hips);
     trailAt.copy(palm).setLength(armReach[1] * .94).add(hips);
     plantHand(w, ease(t, 0.015, 0.34) * (1 - (leaves ? ease(t, .76, 1) : ease(t, 0.59, 0.84))), .84, leaves ? ease(t, .585, .838) : 0);
-    if (!lazy) return;
-    balance(1, palm.copy(trailAt), ease(t, .59, .73) * (1 - ease(t, .70, 1)), -.7, -.8);
   }
   // In passages the palm plane is independent of facing. Guide the
   // elbow in the torso frame even when the palm is behind the back.

@@ -593,6 +593,7 @@ function createGroundedPose(model, mixer,
   // Hips in the root's own frame, with their height counted from the ground.
   const shownHips = new THREE.Vector3(), chainHips = new THREE.Vector3(), hipsNow = new THREE.Vector3();
   let chainAge = CHAIN_STRIDE, lastJumpTime = JUMP_END, shownPose = false, braced = false;
+  const coverKnee = new Float64Array(2);
   // How far onto the wall the last pose was, and whether it was coming off.
   let lastBrace = 0, unbracing = false, chainLoose = false;
 
@@ -1278,7 +1279,7 @@ function createGroundedPose(model, mixer,
     segment.closestPointToPoint(limbAt, true, nearest);
     return radius - nearest.distanceTo(limbAt);
   }
-  function clearHips(w) {
+  function clearHips(w, weight = 1) {
     model.updateMatrixWorld(true);
     legs[0].hip.getWorldPosition(hipA);
     legs[1].hip.getWorldPosition(hipB);
@@ -1301,7 +1302,7 @@ function createGroundedPose(model, mixer,
       // A light brush is only the jacket.
       if (depth <= .014) continue;
       strideAxis.set(Math.sin(w.yaw), 0, Math.cos(w.yaw));
-      tipAround(upperArms[i], strideAxis, (i ? -1 : 1) * Math.min(.14, (depth - .014) * 2.6));
+      tipAround(upperArms[i], strideAxis, (i ? -1 : 1) * weight * Math.min(.14, (depth - .014) * 2.6));
     }
   }
 
@@ -1328,6 +1329,65 @@ function createGroundedPose(model, mixer,
       foot.ankle.getWorldPosition(foot.target).y += lift;
       placeFoot(foot, 1, w.yaw);
     }
+  }
+
+  // Coming out of it the tuck still carries the shoes along with the body. The
+  // one that takes the weight stays where it came down and peels off its heel.
+  // The one that steps through is picked up by how fast it travels.
+  const rollSteps = legs.map(() => ({ held: false, x: 0, z: 0, atX: 0, atZ: 0, offX: 0, offZ: 0, lift: 0, time: -1 }));
+  const ballAt = new THREE.Vector3(), ankleAt = new THREE.Vector3();
+  function rollSteady(w, dt) {
+    if (w.impact !== ROLL && w.impact !== SHOULDER || w.y > .02 || w.action || w.vaultTime < VAULT_END) return;
+    const t = w.impactTime / w.impactDuration;
+    if (t < .42 || dt < .001) return;
+    const fade = THREE.MathUtils.smoothstep(t, .42, .5) * (1 - THREE.MathUtils.smoothstep(t, .95, 1));
+    const pace = Math.max(1.5, w.speed);
+    strideAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+    for (let i = 0; i < 2; i++) {
+      const foot = legs[i], step = rollSteps[i];
+      foot.toe.getWorldPosition(ballAt);
+      foot.ankle.getWorldPosition(ankleAt);
+      const height = ballAt.y - w.groundY;
+      const fresh = !(w.impactTime > step.time && w.impactTime - step.time < .1);
+      step.time = w.impactTime;
+      if (fresh) { step.held = false; step.offX = step.offZ = step.lift = 0; step.x = ballAt.x; step.z = ballAt.z; continue; }
+      const moved = Math.hypot(ballAt.x - step.x, ballAt.z - step.z) / dt;
+      step.x = ballAt.x; step.z = ballAt.z;
+      // Loaded: low, and slower than the body that is passing over it. With the
+      // other shoe still up this one has to carry him.
+      const other = legs[1 - i].toe.getWorldPosition(to).y - w.groundY, alone = other > .1;
+      const low = height < .075, slow = moved < (alone ? 1.5 : 1.05) * pace;
+      const seenX = ballAt.x + step.offX, seenZ = ballAt.z + step.offZ;
+      if (!step.held && low && slow && t < .9) { step.held = true; step.atX = seenX; step.atZ = seenZ; }
+      if (step.held) {
+        foot.hip.getWorldPosition(to);
+        const span = Math.hypot(to.x - step.atX, to.y - w.groundY - .09, to.z - step.atZ);
+        if (!low || !slow || t >= .9 || span > .97 * (foot.thigh + foot.shin)) step.held = false;
+      }
+      const wasX = step.offX, wasZ = step.offZ;
+      if (step.held) { step.offX = step.atX - ballAt.x; step.offZ = step.atZ - ballAt.z; }
+      else { const k = Math.exp(-dt / .05); step.offX *= k; step.offZ *= k; }
+      const offX = step.offX * fade, offZ = step.offZ * fade;
+      const travel = step.held ? 0 : moved + Math.hypot(step.offX - wasX, step.offZ - wasZ) / dt;
+      // It stays close to the floor while the other is up, or he floats.
+      const clear = step.held ? 0 : .035 + THREE.MathUtils.lerp(.1, .008, THREE.MathUtils.smoothstep(other, .055, .1))
+        * THREE.MathUtils.smoothstep(travel / pace, .3, 1.45);
+      const want = Math.max(0, clear - height);
+      step.lift += (want - step.lift) * (1 - Math.exp(-dt * (want > step.lift ? 32 : 70)));
+      const lift = step.lift * fade;
+      const behind = -(offX * Math.sin(w.yaw) + offZ * Math.cos(w.yaw));
+      const heel = .85 * THREE.MathUtils.smoothstep(behind, .06, .36);
+      if (lift < 1e-5 && Math.abs(offX) + Math.abs(offZ) < 1e-5) continue;
+      // Roll the shoe about its ball, so the heel rises as he goes over it.
+      ankleAt.sub(ballAt).applyAxisAngle(strideAxis, heel).add(ballAt);
+      foot.target.set(ankleAt.x + offX, ankleAt.y + lift, ankleAt.z + offZ);
+      placeFoot(foot, 0, w.yaw);
+      // placeFoot reuses the shared axis.
+      strideAxis.set(Math.cos(w.yaw), 0, -Math.sin(w.yaw));
+      if (heel) { tipAround(foot.ankle, strideAxis, heel); tipAround(foot.toe, strideAxis, -heel); }
+    }
+    // The hands were swung past where the thighs used to be.
+    clearHips(w, fade);
   }
 
   function rememberFeet() {
@@ -1977,11 +2037,12 @@ function createGroundedPose(model, mixer,
     pelvisDrop = hipDrop(state, pelvisDrop, 16, 0.065, dt);
     pelvis.position.y -= pelvisDrop;
     const guideKnee = Math.max(crouch, .36 * state.load, (.2+.32*rise)*state.guard,plant, turning ? .55 : 0, cover?.brace ?? 0, groundedCarry?.dash ?? 0);
-    const splay = .11 * crouch * lowLegs;
+    const splay = .11 * crouch * lowLegs + (cover ? coverPose.splay : 0);
     const leftKnee = state.yaw + open + spread + splay + state.leftYaw * .6 + cutKnee[0];
     // The shoe catching a slide exit steps like any other: knee forward.
     const tucked = slide * (1 - slideGrab);
     const rightKnee = state.yaw + open - spread - splay + state.rightYaw * .6 - .6 * tucked + cutKnee[1];
+    coverKnee[0] = leftKnee; coverKnee[1] = rightKnee;
     placeFoot(left, guideKnee, leftKnee, slide);
     placeFoot(right, Math.max(guideKnee, slideGrab), rightKnee, tucked);
     for (let i = 0; i < 2; i++) turnHeel(legs[i], i);
@@ -2402,7 +2463,8 @@ function createGroundedPose(model, mixer,
     // Avoid pulling the seated hips below the crest for a dangling heel.
     pelvis.position.y -= state.action===PASSAGE ? gradeDrop*(1-slide) : gradeDrop;
     for (let i = 0; i < legs.length; i++) {
-      placeFoot(legs[i], Math.max(0, crouchBlend(state.crouch) - slide), state.yaw - i * 0.6 * slide, slide);
+      // In cover the knees keep the way they were opened.
+      placeFoot(legs[i], Math.max(0, crouchBlend(state.crouch) - slide), braced ? coverKnee[i] : state.yaw - i * 0.6 * slide, slide);
       turnHeel(legs[i], i);
     }
   }
@@ -3002,6 +3064,7 @@ function createGroundedPose(model, mixer,
     if (!state.action && state.vaultTime === VAULT_END && !state.slide && !state.touchSurface
       && state.impact !== ROLL && state.impact !== SHOULDER && !(equipment && carry.onGun)) clearHips(state);
     rollFeet(state);
+    rollSteady(state, dt);
     rememberFeet();
     // Last, so the legs and arms are solved as they were. A head behind a
     // sight stays there, and a shot body has its own to carry.

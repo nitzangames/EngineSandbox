@@ -188,8 +188,12 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     const lean=1-axisA.copy(ribUp).applyQuaternion(chest.getWorldQuaternion(ribQ)).y;
     if(room>0)position.y-=room*ease(lean,.2,.42)*ease(t,0,.3)*(1-ease(t,.7,1))*(1-a.brace);
   }
+  // Where a slung gun comes down behind the hip, and how far down it is.
+  const meet=new THREE.Vector3(), barrel=new THREE.Vector3();
+  let lowered=1;
   function transfer(a,small,belt,tube,yaw){
     sag.identity();
+    lowered=1;
     // The hand meets the gun where it is stowed, then the two travel together.
     // Without a belt a short gun rides on the back, where no wrist can follow:
     // it swings out wide of the ribs on its own.
@@ -228,8 +232,11 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
     const back=fit?.depths[slot] || (detailed ? .14 : .106)+sling.width*slingScale/2;
     // The drop from back to hip is half a metre. It takes all the ticks the
     // reaching hand allows, and longer on the way back.
-    const lift=lerp(ease(drawn,0,.29),ease(drawn,0,.55),stow);
-    const pitch=(fit?.angles[slot] || 0)*(1-lift);
+    // On the draw it waits for the hand to get behind the hip first.
+    const lift=lerp(detailed ? ease(drawn,.12,.378) : ease(drawn,0,.29),ease(drawn,0,.55),stow);
+    lowered=lift;
+    // The muzzle tips off the shoulder as it starts down.
+    const pitch=(fit?.angles[slot] || 0)*(1-lift)+(detailed ? .105 : 0)*(1-stow)*bell(lift,0,.25,.5,1);
     // The hand turns to the grip as it will lie once the sling has dropped.
     lifted.copy(dockRotation)
       .multiply(turn.setFromAxisAngle(localZ,handed*(tube?.906:1.245)))
@@ -239,9 +246,10 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       .multiply(turn.setFromAxisAngle(localZ,handed*lerp(slingAngle,tube?.906:1.245,lift)))
       .multiply(turn.setFromAxisAngle(localX,-Math.PI/2))
       .multiply(turn.setFromAxisAngle(localZ,handed*lerp(Math.PI/2,tube?1.440:1.445,lift)));
+    meet.copy(dock).add(v.set(handed*(tube?.201:.147),tube?-.408:-.303,tube?.262:.227).applyQuaternion(dockRotation));
     dock.add(v.set(handed*lerp(sling.x,tube?.201:.147,lift),
       lerp(sling.y*Math.cos(pitch),tube?-.408:-.303,lift),
-      lerp(back-.002+sling.y*Math.sin(pitch),tube?.262:.227,lift)+.085*lift*(1-lift)).applyQuaternion(dockRotation));
+      lerp(back-.002+sling.y*Math.sin(pitch),tube?.262:.227,lift)+(detailed ? lerp(.262,.085,stow) : .085)*lift*(1-lift)).applyQuaternion(dockRotation));
     const seat=bell(t,.49,.73,.77,1);
     position.lerp(dock,1-t).addScaledVector(right,handed*(tube?.327:.295)*arc)
       .addScaledVector(forward,-(tube?.116:.097)*bell(t,0,.15,.24,.43)+(tube?.022:.125)*seat);
@@ -758,19 +766,33 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         // the fore-end. It cannot follow a gun behind the other shoulder.
         armTarget.copy(target).add(receive);
         armTarget.y-=.086;
-        target.applyQuaternion(turn.copy(handFrame).invert()).multiplyScalar(frame.scale).applyQuaternion(rotation);
+        target.applyQuaternion(turn.copy(handFrame).invert()).multiplyScalar(frame.scale);
+        if(lowered<1)goal.copy(target).applyQuaternion(lifted).add(meet).addScaledVector(right,sign*.024).addScaledVector(forward,.094);
+        target.applyQuaternion(rotation);
       }
       target.add(position);
+      let far=0;
+      // The grip of a slung gun lies behind the far shoulder blade, where no
+      // hand gets to it. Wait beside the hip, catch the fore-end as it swings
+      // past and slide along it to the grip. A hand out in front of a crouch
+      // has further to come and takes longer.
+      if(detailed && !short && support<1 && lowered<1){
+        far=ease(hand.getWorldPosition(v).distanceTo(goal),.373,.578);
+        barrel.set(0,0,-1).applyQuaternion(rotation);
+        const slide=clamp(v.subVectors(goal,target).dot(barrel),0,.46)*(1-ease(lowered,.4,1));
+        target.addScaledVector(barrel,slide*(1-support));
+        target.lerp(goal,(1-support)*(1-ease(lowered,.351,.753)));
+      }
       // A hand at the hip is on the holster at once. One flung out by a
       // slide or a leap has further to come and takes longer about it.
-      let reachBy=lerp(.34,.28,stow)+.27*a.brace;
+      let reachBy=lerp(detailed ? lerp(tube?.233:.26,.34,far) : .34,.28,stow)+lerp(.37,.27,stow)*a.brace;
       if(short){
         // A gun put by in a hurry, for a leap or a ledge, is let go of early.
         // Holding on folds the wrist over.
         const hurried=belt && drawn<was && !a.put;
         reachBy=.575;
         if(belt){
-          const far=ease(knuckles[i].getWorldPosition(goal).distanceTo(target),.25,.55);
+          far=ease(knuckles[i].getWorldPosition(goal).distanceTo(target),.25,.55);
           reachBy=hurried ? .8 : lerp(lerp(.36,.2,stow),.8,far);
         }
       }
@@ -838,8 +860,9 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         // Drop to the belt, raise the new magazine or round and
         // recover the supporting grip. The other wrist remains attached.
         // Shells come from the front of the belt, a hand's width under the port.
-        pocket.copy(shoulder[i]).addScaledVector(right,sign*(pump ? -.02 : .13)).addScaledVector(forward,pump ? .2 : .17);
-        pocket.y-=(pump ? .37 : .42)-.096*low;
+        // A magazine comes out of its pouch at the side of the belt.
+        pocket.copy(shoulder[i]).addScaledVector(right,sign*(pump ? -.02 : tube ? .13 : .08)).addScaledVector(forward,pump ? .2 : tube ? .17 : .04);
+        pocket.y-=(pump ? .37 : tube ? .42 : .50)-.096*low;
         armTarget.set(sign*(tube?.035:.055),
           (tube?.078:heavy?-.114:pump?-.056:compact?-.179:-.102)+.085*press-.04*wind,
           tube?-.216:heavy?-.075:pump?-.081:.089)
@@ -864,6 +887,9 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         +side*support*close*(compact ? -1.6 : heavy || pump ? 1.1 : 0);
       let guideY=-1.92-(tube?.4:1.1)*stance*ease(drawn,.8,1)+.40*free+(tube?1.906:1.485)*back+.84*blind+over*(1.18-.78*support)
         -4.07*brace-3*Math.sin(Math.PI*brace);
+      // Hold the elbow up and out of the way while the barrel sweeps down behind it.
+      const waiting=detailed && !short ? (1-support)*(1-stow)*(1-ease(lowered,.5,1))*(1-a.brace) : 0;
+      guideYaw+=sign*1.336*waiting;guideY+=1.8*waiting;
       const hung=lifting*ease(a.blind,0,.3)*weight;
       if(hung){
         // An arm on its way overhead passes any fixed guide and flips the
@@ -888,6 +914,12 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
       wristFrame.copy(rotation).premultiply(turn.identity().slerp(sag,1-support)).slerp(handFrame,catchUp)
         .multiply(wristTurn.setFromAxisAngle(localX,-.54*free*fetch))
         .multiply(turn.setFromAxisAngle(v.set(0,0,1),sign*.52*free));
+      if(free && fetch && !tube && !pump){
+        // Fingers down and the palm to the hip, as the hand hangs by the pouch.
+        turn.setFromAxisAngle(up,yaw-Math.PI).multiply(wristTurn.setFromAxisAngle(localX,-1.3))
+          .multiply(wristTurn.setFromAxisAngle(v.set(0,0,1),.5*sign));
+        wristFrame.slerp(turn,fetch*free);
+      }
       palm.copy(wristBend[i]);
       if(free)palm.slerp(turn.identity(),free);
       palm.premultiply(wristFrame).multiply(fingerBasis[i]);
@@ -903,9 +935,12 @@ export function createCarryLayer(pelvis, spine, chest, neck, upper, hands,
         // pistol's roll here can reverse the arc halfway to the wall.
         palm.copy(tucked).multiply(fingerBasis[i]).slerp(turn,brace);
       }
-      grip[i](arms,i,guideYaw,target,contact,guideY,palm,Math.max(recent,stow));
+      grip[i](arms,i,guideYaw,target,contact,guideY,palm,Math.max(recent,stow),
+        // The hand gets to a slung gun before it has turned all the way to it.
+        detailed && !short ? Math.min(contact,lerp(ease(drawn,.018*(1-stow),lerp(.42,.28,stow)+.27*a.brace),contact,support)) : contact);
       if(support>.5 && free>0 && !busy){
-        frame.tokenSize=free*bell(t,.28,.355,.635,.735);
+        // It leaves the pouch whole, behind the palm that has closed on it.
+        frame.tokenSize=tube ? free*bell(t,.28,.355,.635,.735) : free*Number(t>=.33 && t<.735);
         frame.tokenRotation.copy(wristFrame);
         frame.token.set(-sign*.036,.015,-.075).applyQuaternion(wristFrame).add(target);
       }
