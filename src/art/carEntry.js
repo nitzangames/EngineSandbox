@@ -159,7 +159,10 @@ export function createEntryRig(source,bodies){
         // Follow the moving latch during the pull. Release as it swings
         // beyond reach, then use the inside armrest to pull it closed.
         const handle=f.handleZ-f.front;
-        const latch=vec(s*(f.x+.075*cos+sin*handle),f.handleY+.065,f.front+cos*handle-.075*sin);
+        // A point on the swinging door: how far outside it, how high and how
+        // far back from the hinge.
+        const onDoor=(off,y,along)=>vec(s*(f.x+off*cos+sin*along),y,f.front+cos*along-off*sin);
+        const latch=onDoor(.149,f.handleY+.12,handle);
         const arm=f.pull;
         // Getting out, shove the door and let it swing on alone, so the arm
         // stays bent instead of following it to the end.
@@ -168,7 +171,15 @@ export function createEntryRig(source,bodies){
         // Held in close, so the elbow stays bent. A moving exit reaches wider.
         const brace=roll?vec(s*(half+.40),spec.deck+.22,.025):vec(s*(half+(out?.22:.24)),spec.deck+(out?.02:.08),.025);
         brace.lerp(pull,ramp(.43,.61));
-        hand.lerp(latch.lerp(brace,ramp(.22,.37)),ramp(.01,.125));
+        // Between the handle and the inside the hand goes round the rear edge
+        // of the door. The window fills everything ahead of it. Getting out,
+        // he takes the edge, brings the door with it and then shuts it from
+        // the outside.
+        const edge=f.back-f.front+(out?.124:.129),high=spec.deck+(out?0:.054);
+        latch.lerp(onDoor(out?.11:.08,high,edge),out?ramp(.14,.216):ramp(.213,.307))
+          .lerp(onDoor(out?-.226:-.117,high,edge),out?ramp(.216,.246):ramp(.307,.337))
+          .lerp(brace,out?ramp(.246,.365):ramp(.337,.528));
+        hand.lerp(latch,ramp(.01,.125));
       }else if(roll){
         // A moving exit braces forward, where the car gives it room.
         hand.lerp(vec(lerp(s*(half-.15),seatedX+sign*.20,enter),spec.deck+.09,f.front+.20),ramp(.16,.425));

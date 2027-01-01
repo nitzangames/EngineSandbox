@@ -14,7 +14,7 @@ export function createGripArm(hand) {
   const turn=new Quaternion(), twist=new Quaternion();
 
   // `fresh` is how lately the hands were busy elsewhere, from 1 down to 0.
-  return (arms,i,yaw,target,weight,guide,palm,fresh=0)=>{
+  return (arms,i,yaw,target,weight,guide,palm,fresh=0,turned=weight)=>{
     if(!weight)return;
     shoulderQ.copy(shoulder.quaternion);
     elbowQ.copy(elbow.quaternion);
@@ -37,7 +37,7 @@ export function createGripArm(hand) {
       arms.reach(i,yaw,target,weight,guide);
     }
     arm.align();
-    arm.turn(palm,weight);
+    arm.turn(palm,turned);
     // align() drops the forearm's own roll however faint the grip. A draw
     // that follows a climb fades it out, or the arm twists in one frame.
     const k=Math.min(weight/.35,1), faint=fresh*(1-k*k*(3-2*k));

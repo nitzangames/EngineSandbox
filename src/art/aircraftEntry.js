@@ -9,7 +9,7 @@ const swell=(t,a,b,c)=>smoothstep(t,a,b)*(1-smoothstep(t,b,c));
 // Door travel is shared by the visible panel and the hand targets in the
 // baked motion. The plane swings forward, the helicopter slides aft.
 export function doorTravel(t){
-  return smoothstep(t,.155,.34)*(1-smoothstep(t,.705,.875));
+  return smoothstep(t,.155,.37)*(1-smoothstep(t,.705,.875));
 }
 
 export function positionDoor(door,e,side,open){
@@ -30,11 +30,11 @@ export function createPilotRig(source){
     const turn=ramp(.405,.695),duck=ramp(.33,.49)*(1-ramp(.61,.74));
     const close=ramp(.615,.71)*(1-ramp(.795,.896));
     const yaw=-s*Math.PI/2*(1+turn);
-    const stand=lerp(a.doorX,e.x+.74,gather)+(plane?.31:.06)*back;
+    const stand=lerp(a.doorX,e.x+.74,gather)+(plane?.4:.06)*back;
     const x=lerp(lerp(stand,e.stepX+.02,step),0,sit);
-    const z=lerp(a.doorZ,plane?-1.02:-1.22,gather)+(plane?.18:.05)*back;
+    const z=lerp(a.doorZ,plane?-1.02:-1.22,gather)+(plane?.3:.05)*back;
     // The hips drop into the cushion, then ride back up a little.
-    const y=lerp(.934-.05*reach-.075*step,1.29,lift)-.07*ramp(.55,.72)-.028*swell(t,.66,.73,.86);
+    const y=lerp(.934-.05*reach-.075*step,1.29,lift)-(plane?.03*back:0)-.07*ramp(.55,.72)-.028*swell(t,.66,.73,.86);
     for(let j=0;j<joints.length;j++)joints[j].quaternion.copy(rest[j]);
     model.position.set(0,0,0);
     model.rotation.set(0,yaw,0);
@@ -55,7 +55,7 @@ export function createPilotRig(source){
       const side=-l.sign,outer=side===s;
       const foot=vec(s*a.doorX,.085,a.doorZ+(outer?-.10:.10)),hand=pos(l.hand);
       const plant=outer?ramp(.04,.165):ramp(.155,.29);
-      const landing=vec(s*(e.x+.74+(outer?0:plane?.22:.05)),.085,(plane?-1.02:-1.22)+(outer?-.11:.11));
+      const landing=vec(s*(e.x+.74+(outer?(plane?.06:0):plane?.30:.05)),.085,(plane?-.97:-1.22)+(outer?-.11:.11));
       foot.lerp(landing,plant);
       foot.y+=.087*Math.sin(Math.PI*plant);
       // Plant on the gear step or skid before lifting the hips. The
@@ -74,8 +74,14 @@ export function createPilotRig(source){
 
       const handle=e.latchZ-e.front,cos=Math.cos(angle),sin=Math.sin(angle);
       const track=e.x+(plane?0:.12*open),front=e.front+open*e.slide;
-      const latch=vec(s*(track+.097*cos+handle*sin),e.sill-.065,front+handle*cos-.097*sin);
-      const pull=vec(s*(track-.10*cos+.34*sin),e.sill-.07,front+.34*cos+.1*sin);
+      // A point on the moving door: along it from the hinge, and off its outer face.
+      const onDoor=(along,y,off)=>vec(s*(track+off*cos+along*sin),y,front+along*cos-off*sin);
+      const pull=onDoor(.34,e.sill-.07,-.10);
+      // The plane's handle is mid-panel. Once the door swings, the open hand
+      // slides to the free edge, goes round it and sends the door on from inside.
+      const slip=plane?ramp(.198,.267):0,within=plane?ramp(.247,.284):0,inward=plane?ramp(.296,.364):0;
+      const latch=onDoor(handle+(1.092-handle)*slip-.437*inward,
+        e.sill-.113-.123*slip*(1-inward),.172-.272*within);
       // One hand hauls from high on the front post. The other follows,
       // pushes off the rear frame and then finds the seat beside him.
       const brace=outer?vec(s*(e.x+.095),1.45+.17*lift,e.front+.045):
@@ -90,12 +96,7 @@ export function createPilotRig(source){
       const controls=vec(side*.145,a.seatY+.285,a.seatZ-.40);
       if(outer){
         hand.lerp(latch,ramp(0,.145));
-        hand.lerp(brace,ramp(.22,.36));
-        // Let go of a door that swings at him low and wide, clear of the face.
-        if(plane){
-          const clear=swell(t,.17,.26,.37);
-          hand.y-=.22*clear;hand.x-=s*.1*clear;
-        }
+        hand.lerp(brace,plane?ramp(.27,.396):ramp(.22,.36));
         if(plane){
           hand.lerp(pull,ramp(.535,.702));
           hand.lerp(controls,ramp(.845,.975));
@@ -122,14 +123,14 @@ export function createPilotRig(source){
       // Behind the body the fingers trail after the forearm.
       if(!outer)fingers.lerp(vec(0,-.45,1),swell(t,.42,.6,.82));
       // Close on whatever takes the weight: the post, then the seat.
-      const braced=outer?ramp(.27,.35)*(1-ramp(.5,.58)):ramp(.38,.45)*(1-ramp(.72,.8));
-      const latchGrip=outer?ramp(.08,.15)*(1-ramp(.24,.33)):0;
+      const braced=outer?(plane?ramp(.36,.42):ramp(.27,.35))*(1-ramp(.5,.58)):ramp(.38,.45)*(1-ramp(.72,.8));
+      const latchGrip=outer?ramp(.08,.15)*(1-(plane?ramp(.19,.235):ramp(.24,.33))):0;
       const grab=outer&&plane?close:0;
       const hold=outer&&plane?ramp(.88,.98):ramp(.55,.72);
       // Elbows stay under a high grip instead of winging out beside the head.
       // Reaching back to the seat, the free elbow goes out to the side.
       grasp(l,hand,fingers,Math.min(1,.53*latchGrip+.45*grab+.67*hold+.62*braced),ramp(0,.12),
-        .55*swell(t,.16,.38,.66),outer?0:1.2*swell(t,.3,.5,.95));
+        .55*swell(t,.16,.38,.66),outer?(plane?-1.39*swell(t,.22,.42,.62):0):1.2*swell(t,.3,.5,.95));
     }
     const start=ramp(0,.1);
     if(start<1)for(let j=1;j<joints.length;j++)joints[j].quaternion.slerp(rest[j],1-start);

@@ -165,7 +165,7 @@ Watched on December 31, 2026 for the pass that compared every review route with 
 | jump | [standing jump, person](https://www.youtube.com/watch?v=BBQBu-hQ5ec&t=100s) | Arms wind back, legs straighten, both hands go overhead. |
 | jump-run, tilt, rebound | [Epic sample](https://www.youtube.com/watch?v=JQII1ELqIss&t=128s) · [person](https://www.youtube.com/watch?v=xmOoOVM0doo&t=5s) | The leading hand goes up, the trailing arm opens for the landing. |
 | precision | [person](https://www.youtube.com/watch?v=X4on3IJaD7U&t=14s) · [person](https://www.youtube.com/watch?v=98Do-hTsCrI&t=34s) | Feet reach the block first. |
-| roll | [person](https://www.youtube.com/watch?v=uELwLS8h5XM&t=307s) | Comes out low with both hands ahead. |
+| roll | [person](https://www.youtube.com/watch?v=uELwLS8h5XM&t=307s) | Comes out low with both hands ahead. The loaded shoe stays put and the other steps through. |
 | drop, deep-landing | [person](https://www.youtube.com/watch?v=Gl0EnAaPxxY&t=18s) | Longer legs in the fall and at contact. |
 | beam-jump, balance | [person](https://www.youtube.com/watch?v=Cn7ZkNpED1I&t=63s) · [person](https://www.youtube.com/watch?v=muPuB17Ekeg&t=4s) | Arms are out before the shoe arrives. |
 | trampoline | [person](https://www.youtube.com/watch?v=8WlJQ2FisI0&t=19s) | Legs hang long on the way up. |
@@ -188,17 +188,17 @@ Watched on December 31, 2026 for the pass that compared every review route with 
 | squeeze | [Star Wars Jedi: Survivor](https://www.youtube.com/watch?v=PPc_0MVoVEE&t=100s) | The trailing hand folds across the chest. |
 | crawl | [person](https://www.youtube.com/watch?v=kGIQ4szkb4c&t=85s) · [getting down, person](https://www.youtube.com/watch?v=7J3Ldwr_Kgw&t=123s) | Flat back, straighter arms. The trailing knee goes down first while the front shoe holds. |
 | duck | [Fortnite crouch, right half](https://www.youtube.com/watch?v=kRkRYtbUaUI&t=17s) | Hips lower on bent knees, chest higher. |
-| cover | [Uncharted 4](https://www.youtube.com/watch?v=RPQFdM_C0fM&t=3s) · [The Division](https://www.youtube.com/watch?v=TThb0Z5W-Vg&t=7s) | Feet no longer cross. |
+| cover | [Uncharted 4](https://www.youtube.com/watch?v=RPQFdM_C0fM&t=3s) · [The Division](https://www.youtube.com/watch?v=TThb0Z5W-Vg&t=7s) | Feet no longer cross. Turning about, he brings each foot in under his hips, comes round on them and steps out again. |
 | rifle, ready, shotgun | [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=244s) · [The Division 2](https://www.youtube.com/watch?v=5s8T7uzIzUE&t=47s) | The muzzle stays low at a jog, and the stance is taller. |
 | shotgun (reload) | [Fortnite, slow motion](https://www.youtube.com/watch?v=8J5qtkIBdXY&t=126s) | The barrel stays lower and shells come from the front of the belt. |
 | jump-armed | [Fortnite](https://www.youtube.com/watch?v=PBrum-6o_NE&t=481s) | The muzzle comes up to level in a standing jump, and rises from the low jog carry in a running one. |
-| pistol | [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=318s) · [Modern Warfare](https://www.youtube.com/watch?v=ficHo_F1-q8&t=41s) | Reloads in front of the chest. |
+| pistol | [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=318s) · [Modern Warfare](https://www.youtube.com/watch?v=ficHo_F1-q8&t=41s) | Reloads in front of the chest. The free hand fetches the magazine from the hip. |
 | sling | [person](https://www.youtube.com/watch?v=KfJ4AVErt4s&t=76s) | The shoulder rolls the gun on to the back. |
 | rocket | [person](https://www.youtube.com/watch?v=WVeBiJnKs0o&t=8s) · [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=368s) | Taller stance. |
 | rival-fall | [Red Dead Redemption 2](https://www.youtube.com/watch?v=MkeHtbQ4FI8&t=472s) | One knee stays bent on the ground. |
 | doors | [person](https://www.youtube.com/watch?v=iNiR7GQvClU&t=3s) | Already close. |
-| cars | [GTA V, getting in](https://www.youtube.com/watch?v=ALWdvAjKkLI&t=20s) · [GTA V, getting out](https://www.youtube.com/watch?v=ALWdvAjKkLI&t=187s) | Straightens as they leave the seat. |
-| airplane | [Cessna 150, person](https://www.youtube.com/watch?v=MkBDdTbOnmk&t=1s) | The door hand clears the face. |
+| cars | [GTA V, getting in](https://www.youtube.com/watch?v=ALWdvAjKkLI&t=20s) · [GTA V, getting out](https://www.youtube.com/watch?v=ALWdvAjKkLI&t=187s) | Straightens as they leave the seat. The hand goes round the rear edge of the door, not through its window. |
+| airplane | [Cessna 150, person](https://www.youtube.com/watch?v=MkBDdTbOnmk&t=1s) | The door hand clears the face and goes round the free edge of the door. |
 | bailout | [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=10s) | Already close. |
 
 No good footage turned up for the sidle along a shelf, stumble, sideways jump, small hit flinch or pulling double doors shut. Fortnite opens a door with one shove and shows no closing move. Check these by eye first.

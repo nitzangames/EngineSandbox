@@ -4,6 +4,12 @@ import { PISTOL } from './equipmentData.js';
 const up = new THREE.Vector3(0,1,0);
 const ease = THREE.MathUtils.smoothstep;
 
+// Turning about behind a low wall: each shoe comes in under the hips on its
+// own side, then goes out to the new stance. First value for the shoe that
+// will lead there, second for the one that ends up behind.
+const IN={time:[.091,.142],side:[.12,.111],back:[-.178,-.108],arc:[-.05,.187]};
+const OUT={time:[.149,.121],arc:[.162,.148]};
+
 // Work in the attached face's frame. Neither the nearest corner nor the
 // gun hand tells us which way the body is turning on a short reversal.
 export function createCoverPose(pelvis, spine, chest, neck, head,
@@ -15,9 +21,11 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     const collar = chest.getObjectByName('shoulder_' + side);
     if (collar) collars.push(collar);
   }
+  const ending = new THREE.Vector3();
   const along = new THREE.Vector3(), left = new THREE.Vector3(), hinge = new THREE.Vector3();
   const shoes=legs.map(foot=>({
     anchor:new THREE.Vector3(),goal:new THREE.Vector3(),to:new THREE.Vector3(),span:0,
+    aim:new THREE.Vector3(),at:new THREE.Vector3(),atYaw:0,inward:true,
     height:foot.ankle.getWorldPosition(new THREE.Vector3()).y,
     yaw:0,heading:0
   }));
@@ -27,6 +35,17 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
   let free=-1, last=-1, jumped=-1, start=0, duration=1, lastTime=NaN, lastYaw=0;
   // How far the low stance has settled from a split step into a kneel.
   let kneel=0, stance=0, held=0, exiting=false;
+  // How far a turn about has taken over the steps, the side it ends on, and
+  // whether the shoe in the air is only being set down out of its way.
+  let about=0, next90=1, turning=false, settling=false, arrived=false;
+  // The shoe the turn is about to leave furthest on the wrong side of the hips.
+  function astray(w,a,rate){
+    const soon=w.yaw+THREE.MathUtils.clamp(rate*.118,-1,1), c=Math.cos(soon), s=Math.sin(soon);
+    const ahead=.27*Math.sin(soon-a.wallYaw), out=.2*Math.cos(soon-a.wallYaw);
+    const x=w.x+c*ahead-s*out, z=w.z-s*ahead-c*out;
+    const l=shoes[0].anchor, r=shoes[1].anchor;
+    return (l.x-x)*c-(l.z-z)*s < (r.z-z)*s-(r.x-x)*c ? 0 : 1;
+  }
   // Critically damped followers for the trunk and the watching head, so
   // neither turns any faster than the body does into a peek.
   const eased=new Float64Array(2), speeds=new Float64Array(2);
@@ -36,7 +55,7 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     speeds[i]=(speeds[i]-rate*b*dt)*k;
     return eased[i]=target+(e+b*dt)*k;
   }
-  function reset(){lastTime=NaN;free=last=jumped=-1;kneel=stance=held=0;exiting=false;}
+  function reset(){lastTime=NaN;free=last=jumped=-1;kneel=stance=held=about=0;exiting=turning=settling=arrived=false;}
 
   const slideTarget=new THREE.Vector3();
   function rush(w,a,low){
@@ -111,6 +130,26 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     const still=(1-ease(w.speed,.12,.8))*(1-aim)*square;
     const dt=a.time-lastTime;
     const fresh=!(dt>=0 && dt<.15);
+    const rate=dt>0 && !fresh ? delta(w.yaw,lastYaw)/dt : 0;
+    lastTime=a.time;lastYaw=w.yaw;
+    // Coming in to the wall has its own steps. This is for turns made there.
+    if(split>.95 && Math.abs(rate)<.5)arrived=true;
+    const swapping=!arrived || a.corner || a.focus || a.peek ? 0 : weight*ease(low,.1,.9)*exposed*(1-aim)*(1-ease(a.blind,0,.3))*ease(Math.abs(rate),.9,3);
+    about=fresh ? 0 : about+(swapping-about)*(1-Math.exp(-(swapping>about?40:9)*dt));
+    const spun=Math.abs(rate)>.9 && Math.sign(rate)!==next90;
+    if(spun)next90=Math.sign(rate);
+    if(swapping>.3 && (!turning || spun)){
+      turning=true;
+      if(free>=0){
+        // The shoe to move may be in the air already. It changes course there.
+        // The other one is set straight down, out of its way.
+        const shoe=shoes[free];
+        shoe.anchor.copy(shoe.at);shoe.yaw=shoe.atYaw;
+        if(free===astray(w,a,rate))free=-1;
+        else{settling=true;shoe.aim.copy(shoe.at).y=shoe.height;start=a.time-dt;duration=dt;}
+      }
+    }
+    if(about<.05)turning=false;
     kneel=fresh ? still : kneel+(still-kneel)*(1-Math.exp(-(still>kneel?8:13)*dt));
     const sat=weight*follow(0,ease(low,.1,.9)*open*(.4+.6*square),dt,fresh,14);
     const watching=weight*follow(1,ease(low,.1,.9)*open*(1-eyes)*(1-.5*ease(a.blind,0,1)),dt,fresh,11);
@@ -127,7 +166,7 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     const both=pistol ? 0 : ease(a.blind,0,.85-.15*cross)*split, wound=1-both;
     pelvis.position.x+=side*(.16-.058*ease(a.blind,0,1))*split;
     pelvis.position.z+=.055*split;
-    pelvis.position.y+=(.071-.03*kneel+.05*(1-square))*split;
+    pelvis.position.y+=(.071-.03*kneel+.05*(1-square))*split+.16*about*(1-side**4);
     const tucked=-side*tuck*(.42+.12*planted);
     const turn=THREE.MathUtils.lerp(tucked,side*(.14+(.5+.52*cross)*both),split*(pistol ? 1-shot : 1));
     tip(pelvis,up,turn);
@@ -201,8 +240,6 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     // Keep one shoe planted in world space. Step the other one toward
     // its next support point, including a half step of travel so the
     // leg passes under the body during the next weight transfer.
-    const rate=dt>0 && !fresh ? delta(w.yaw,lastYaw)/dt : 0;
-    lastTime=a.time;lastYaw=w.yaw;
     const pace=ease(w.speed,.05,1.65);
     const time=THREE.MathUtils.lerp(.24-.077*pace,.115,ease(Math.abs(rate),.5,6));
     if(fresh)free=last=jumped=-1;
@@ -226,6 +263,19 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       shoe.goal.set(w.x+sc*x+ss*z+w.vx*time*.50,shoe.height,
         w.z-ss*x+sc*z+w.vz*time*.50);
       shoe.heading=facingSoon+THREE.MathUtils.lerp(turn+sign*.19*open,sign*.07,split);
+      if(about){
+        const k=sign*next90<0 ? 0 : 1, rest=free===i ? Math.max(0,start+duration-a.time) : IN.time[k];
+        const landing=w.yaw+THREE.MathUtils.clamp(rate*rest,-1.2,1.2), across=Math.sin(landing-a.wallYaw);
+        if(free!==i)shoe.inward=across*next90<.76 || side*next90<.1;
+        const way=shoe.inward ? landing : a.wallYaw+next90*Math.PI/2, c=Math.cos(way), s=Math.sin(way);
+        const ex=shoe.inward ? across*.27+sign*IN.side[k] : next90*.27+sign*.1;
+        const ez=shoe.inward ? IN.back[k]-.2*Math.cos(landing-a.wallYaw) : k ? -.42-.23*still : .3+.08*still;
+        const drift=shoe.inward ? rest : time*.5;
+        ending.set(w.x+c*ex+s*ez+w.vx*drift,shoe.height,w.z-s*ex+c*ez+w.vz*drift);
+        shoe.goal.lerp(ending,about);
+        // Set it down turned past the hips, for them to come round over it.
+        shoe.heading+=delta(way+(shoe.inward ? .6*Math.sign(rate) : 0)+sign*.07,shoe.heading)*about;
+      }
       if(fresh){shoe.anchor.copy(shoe.goal);shoe.yaw=shoe.heading;}
       const error=shoe.anchor.distanceTo(shoe.goal)+.108*Math.abs(delta(shoe.yaw,shoe.heading));
       errors[i]=error;
@@ -241,9 +291,17 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       rising=Math.abs(soon)<Math.abs(side)-.05 && errors[next]>errors[turnOf]+.18;
       if(errors[turnOf]>.025 && !rising)next=turnOf;
     }
+    if(turning && free<0){
+      next=astray(w,a,rate);
+      if(errors[next]<.136)next=errors[1-next]>.136 ? 1-next : -1;
+    }
     if(free<0 && next>=0){
       // The shoe that jumps the queue has the furthest to travel.
       free=next;start=a.time;duration=rising ? .2 : time;
+      if(turning){
+        duration=(shoes[next].inward ? IN : OUT).time[(next ? -1 : 1)*next90<0 ? 0 : 1];
+        rising=settling=false;
+      }
       // The order of the pair after it stays as if nobody had jumped the queue.
       last=jumped>=0 && next!==jumped ? jumped : next;
       jumped=rising ? next : -1;
@@ -260,12 +318,19 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       else shoe.to.copy(shoe.goal);
     }
     const t=ease((a.time-start)/duration,0,1);
+    // While the body whips round, the spot moves. Follow it without a jerk.
+    if(free>=0){
+      const shoe=shoes[free];
+      if(settling){shoe.goal.copy(shoe.aim);shoe.heading=shoe.yaw;}
+      else if(start===a.time || !about)shoe.aim.copy(shoe.goal);
+      else shoe.goal.copy(shoe.aim.lerp(shoe.goal,1-Math.exp(-35*dt)));
+    }
     // Never set a shoe down on the other one, or across it. It lands beside
     // it, on its own side of the body.
     if(free>=0 && split>.02 && !exiting){
       const shoe=shoes[free], sign=free ? -1 : 1, gap=ahead.subVectors(shoe.goal,shoes[1-free].anchor);
       const fore=Math.abs(gap.x*ss+gap.z*sc), beside=sign*(gap.x*sc-gap.z*ss);
-      const push=Math.max(0,.3-beside)*(1-ease(fore,.2,.55))*ease(split,.02,.3);
+      const push=Math.max(0,.3-beside)*(1-ease(fore,.2,.55))*ease(split,.02,.3)*(1-about);
       shoe.goal.x+=sign*sc*push;shoe.goal.z-=sign*ss*push;
       // Stepping round takes longer, or the leg would be thrown there.
       if(start===a.time && push>.05)duration=Math.max(duration,.24*shoe.anchor.distanceTo(shoe.goal));
@@ -276,7 +341,14 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       const yaw=shoe.yaw+delta(shoe.heading,shoe.yaw)*swing;
       const lift=Math.sin(Math.PI*swing)*ease(shoe.anchor.distanceTo(shoe.goal),0,.14);
       const goal=shoe.goal.lerp(shoe.anchor,1-swing);
-      goal.y+=lift*(.051+.024*pace);
+      goal.y+=lift*(.051+.024*pace+.02*about);
+      if(about && swing){
+        // Round the standing leg, not through it.
+        const sign=i ? -1 : 1, arc=(shoe.inward ? IN : OUT).arc[sign*next90<0 ? 0 : 1];
+        goal.x+=cos*sign*arc*about*Math.sin(Math.PI*swing);
+        goal.z-=sin*sign*arc*about*Math.sin(Math.PI*swing);
+      }
+      shoe.at.copy(goal);shoe.atYaw=yaw;
       // Leaving, the shoes belong to the way out, and the pose fade carries
       // them there. A step's goal would turn and jump with the body.
       const hold=exiting ? 0 : weight;
@@ -303,11 +375,13 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
         tip(foot.ankle,hinge.set(Math.cos(yaw),0,-Math.sin(yaw)),heel*hold);
         foot.toe.quaternion.copy(foot.ankle.getWorldQuaternion(local).invert()).multiply(flatToe);
       }
-      if(swing===1){shoe.anchor.copy(goal);shoe.yaw=yaw;free=-1;}
+      if(swing===1){shoe.anchor.copy(goal);shoe.yaw=yaw;free=-1;settling=false;}
     }
     // The knees follow the stance, so the old open turn leaves with it.
     stance=split;
     return turn*(1-split);
   }
-  return {brace,rush,reset,get split(){return stance;}};
+  return {brace,rush,reset,get split(){return stance;},
+    // How far the knees open to let the shoes pass under him.
+    get splay(){return .574*about;}};
 }
