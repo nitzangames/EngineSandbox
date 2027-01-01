@@ -20,7 +20,7 @@ import { FIDGET_TIME, createBodyMotion, createIdle, createStance, resetBodyMotio
   standingStance, caughtStance, settleStance, STANCE_X, STANCE_Z, STANCE_YAW, STANCE_LIFT, STANCE_STEP,
   PELVIS_PITCH, CHEST_PITCH, HEAD_PITCH, PELVIS_ROLL, CHEST_ROLL, HEAD_ROLL, PELVIS_YAW, CHEST_YAW, HEAD_YAW,
   SHOULDER as SWING_ON, ELBOW, CARRY, ARM_BOOST, OWNERSHIP,
-  BRAKE, BRAKE_ARM, BRAKE_LEAN,
+  BRAKE, BRAKE_ARM, BRAKE_LEAN, BRAKE_BACK, BRAKE_FOLD,
   IDLE_SHIFT, IDLE_CHEST, IDLE_DIP, IDLE_BREATH, IDLE_FIDGET, IDLE_FIDGET_TIME, IDLE_FIDGET_WEIGHT, IDLE_FIDGET_SIDE,
   NECK_STRETCH, SHOULDER_ROLL, WRIST_CHECK, LOOK_BACK } from './bodyMotion.js';
 import { createCarryLayer } from './carryPose.js';
@@ -1385,16 +1385,18 @@ function createGroundedPose(model, mixer,
     tipAround(neck, strideAxis, .5 * m[HEAD_ROLL] + .6 * tip);
     tipAround(neck, vertical, eyes);
     tipAround(head, vertical, eyes);
-    // Braking: the trunk goes back over the hips and the chin stays down.
-    const brake = m[BRAKE];
-    tipAround(spine, rightAxis, -.2 * brake);
-    tipAround(chest, rightAxis, -.1 * brake);
-    tipAround(neck, rightAxis, .3 * brake);
-    tipAround(head, rightAxis, .2 * brake);
+    // Braking: the trunk goes back over the hips and the chin stays down. Out
+    // of a sprint it folds forward instead and the eyes stay up.
+    const back = m[BRAKE_BACK], fold = m[BRAKE_FOLD];
+    tipAround(spine, rightAxis, .45 * fold - .2 * back);
+    tipAround(chest, rightAxis, .25 * fold - .1 * back);
+    tipAround(neck, rightAxis, .3 * back - .45 * fold);
+    tipAround(head, rightAxis, .2 * back - .3 * fold);
     // Seen from behind, a jogger's elbow swings out and up as it goes back and
-    // comes in again on the way forward. A sprint keeps it by the ribs, and
-    // walking arms only swing a little wider.
-    const flare = own * gaitWeight * w.weight * (1 - directional) * (.75 * jog + .1 * run) * (1 - armed);
+    // comes in again on the way forward. A sprinter's is furthest out in front
+    // as the hand drives up, and behind the hand hangs under it. Walking arms
+    // only swing a little wider.
+    const wide = own * gaitWeight * w.weight * (1 - directional) * (1 - armed), flare = .75 * jog * wide, sprinting = pump * (1 - directional);
     const stroll = own * gaitWeight * w.weight * (1 - directional) * Math.max(0, 1 - jog - run) * (1 - armed);
     // Turning on the spot the ribs go round ahead of the hips, and the hanging
     // arms drift out and trail the turn.
@@ -1410,16 +1412,17 @@ function createGroundedPose(model, mixer,
       const stride = Math.cos(2 * Math.PI * (i ? leftSince : rightSince));
       // A weapon in hand, or just put away, keeps these arms to itself.
       const loose = 1 - armed;
-      const swing = (m[SWING_ON] * (i ? .5 : .62) + (.24 * m[ARM_BOOST] + .42 * drive) * stride) * loose + .1 * pump;
+      const swing = (m[SWING_ON] * (i ? .5 : .62) + (.24 * m[ARM_BOOST] + .42 * drive) * stride) * loose + (.12 + .12 * stride) * pump;
       // The arms hang toward gravity while the ribs tip under them.
-      tipAround(upperArms[i], rightAxis, -.4 * m[CHEST_PITCH] * loose - swing);
+      tipAround(upperArms[i], rightAxis, (-.4 * m[CHEST_PITCH] - 1.6 * fold) * loose - swing);
       // Bent arms come forward to check the weight, a little off the ribs.
       // The right one leads and settles first; the left trails it.
       const reach = m[i ? BRAKE : BRAKE_ARM] / BRAKE_LEAN * loose;
       tipAround(upperArms[i], rightAxis, (i ? .06 : -.1) * reach - .11 * stride * stroll);
       const behindBack = .5 - .5 * stride;
       tipAround(upperArms[i], strideAxis, side * ((i ? .4 : .32) * reach
-        + (.19 + .33 * behindBack * behindBack) * flare + .13 * sidle + .2 * whirl * whirl));
+        + (.19 + .33 * behindBack * behindBack) * flare + (.42 - .24 * behindBack) * sprinting + .13 * sidle + .2 * whirl * whirl));
+      tipAround(upperArms[i], vertical, side * .2 * stride * sprinting);
       tipAround(upperArms[i], rightAxis, -side * .24 * whirl);
       flexElbow(i, (Math.max(-.03, m[ELBOW] * (i ? 1.7 : 1.45)) + .12 * m[ARM_BOOST] + .85 * drive) * loose + (i ? .75 : .95) * Math.max(0, reach)
         + .38 * sidle + .22 * whirl * whirl
@@ -1442,7 +1445,7 @@ function createGroundedPose(model, mixer,
     const sit = Math.max(0, m[BRAKE] / BRAKE_LEAN);
     pelvis.position.y -= .125 * sit;
     pelvis.position.z -= .1 * sit;
-    tipAround(pelvis, rightAxis, -.15 * m[BRAKE]);
+    tipAround(pelvis, rightAxis, .75 * m[BRAKE_FOLD] - .15 * m[BRAKE_BACK]);
     // Load the standing leg before the other shoe leaves the floor.
     if (w.pivotFoot) pelvis.position.x -= .018 * w.pivotFoot * bell(w.pivotClock, 0, .045, .13, .18) * m[OWNERSHIP];
     tipAround(pelvis, rightAxis, .45 * m[PELVIS_PITCH]);

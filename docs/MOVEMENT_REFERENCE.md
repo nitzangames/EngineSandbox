@@ -153,8 +153,8 @@ Watched on December 31, 2026 for the pass that compared every review route with 
 | --- | --- | --- |
 | walk | [walk cycle, person](https://www.youtube.com/watch?v=vq9A5FD8G5w) | Already close. |
 | jog | [side view, person](https://www.youtube.com/watch?v=w_g1i6tzNGk) | The elbow swings out as it goes back. |
-| sprint | [slow-motion run, person](https://www.youtube.com/watch?v=Jd8Jijb7jZY) · [Epic sample](https://www.youtube.com/watch?v=JQII1ELqIss&t=82s) | The start falls further forward. |
-| stops | [deceleration, person](https://www.youtube.com/watch?v=fIDxkqWeTpA) · [deceleration drill, person](https://www.youtube.com/watch?v=k0E0QhndJy8&t=196s) | Deeper seat, arms out ahead for balance. |
+| sprint | [slow-motion run, person](https://www.youtube.com/watch?v=Jd8Jijb7jZY) · [running at the camera, person](https://www.youtube.com/watch?v=_HKrUhkpW6M&t=15s) · [Epic sample](https://www.youtube.com/watch?v=JQII1ELqIss&t=82s) | The start falls further forward. The elbows stay a third of a shoulder width out from the shoulders, and half of one as the hand comes up to the chin. |
+| stops | [deceleration, person](https://www.youtube.com/watch?v=fIDxkqWeTpA) · [deceleration drill, person](https://www.youtube.com/watch?v=k0E0QhndJy8&t=196s) | Deeper seat, arms out ahead for balance. Out of a sprint the trunk folds forward over the hips instead of leaning back. |
 | cut | [180 degree turn, person](https://www.youtube.com/watch?v=TMgzbgnTv-c) | The braking shoe lands further out and the hips sink behind it. |
 | turns | [turning on the spot, person](https://www.youtube.com/watch?v=q3rl3P_qGUw&t=113s) | Head and chest lead, arms trail. |
 | backpedal | [walking backwards, person](https://www.youtube.com/watch?v=MP_71FNV0v8) | Already close. |
