@@ -121,7 +121,8 @@ export function stepBodyMotion(m, w, dt, free) {
     // The run clip is already pitched forward, so it needs less on top, and
     // stepping off into a walk asks for only half.
     let lean = .6 * Math.atan(a / G);
-    lean = a > 0 ? Math.min(10 * DEG, lean) * (.5 + .5 * smooth(a, 3.5, 7)) * (1 - .35 * smooth(speed, 2, RUN_SPEED))
+    // A sprint start falls forward well past what a jog asks for.
+    lean = a > 0 ? Math.min((10 + 8 * smooth(a, 7, 10)) * DEG, lean) * (.5 + .5 * smooth(a, 3.5, 7)) * (1 - .35 * smooth(speed, 2, RUN_SPEED))
       // A straight stop braces instead, further down.
       : Math.max(-12 * DEG, lean) * (.3 + .7 * stride) * (1 - h0[BRACE]);
     const sprint = 5 * DEG * smooth(speed, CAPTURE_SPEED, RUN_SPEED) * Math.max(0, forward);

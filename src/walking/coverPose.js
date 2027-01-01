@@ -187,12 +187,14 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
     if(blind){
       // Raise the shoulders without lifting the face into the sightline.
       // Off a kneel the hips barely lift. The arm does the reaching.
-      pelvis.position.y+=(.092*low*(1-split)-.02*split)*blind;
+      pelvis.position.y+=(.092*low*(1-split)-.03*split)*blind;
       pelvis.position.z+=.076*blind*(1-low);
       tip(spine,up,side*blind*(.39+.75*low));
       tip(chest,up,side*blind*(.25+.22*low));
-      tip(spine,left,blind*(.12-.35*low));
-      tip(neck,left,blind*(.36+.26*low));
+      tip(spine,left,blind*(.12-.2*low));
+      // Duck the head between the arms. Lower hips would sink the knee.
+      tip(neck,left,blind*(.36+.36*low));
+      tip(head,left,.2*blind*low);
       tip(neck,up,-side*blind*(.54+.15*low)-a.side*blind*.16);
     }
 
@@ -258,6 +260,16 @@ export function createCoverPose(pelvis, spine, chest, neck, head,
       else shoe.to.copy(shoe.goal);
     }
     const t=ease((a.time-start)/duration,0,1);
+    // Never set a shoe down on the other one, or across it. It lands beside
+    // it, on its own side of the body.
+    if(free>=0 && split>.02 && !exiting){
+      const shoe=shoes[free], sign=free ? -1 : 1, gap=ahead.subVectors(shoe.goal,shoes[1-free].anchor);
+      const fore=Math.abs(gap.x*ss+gap.z*sc), beside=sign*(gap.x*sc-gap.z*ss);
+      const push=Math.max(0,.3-beside)*(1-ease(fore,.2,.55))*ease(split,.02,.3);
+      shoe.goal.x+=sign*sc*push;shoe.goal.z-=sign*ss*push;
+      // Stepping round takes longer, or the leg would be thrown there.
+      if(start===a.time && push>.05)duration=Math.max(duration,.24*shoe.anchor.distanceTo(shoe.goal));
+    }
     for(let i=0;i<legs.length;i++){
       const shoe=shoes[i], foot=legs[i];
       const swing=free===i ? t : 0;

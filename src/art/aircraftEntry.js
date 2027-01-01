@@ -34,14 +34,14 @@ export function createPilotRig(source){
     const x=lerp(lerp(stand,e.stepX+.02,step),0,sit);
     const z=lerp(a.doorZ,plane?-1.02:-1.22,gather)+(plane?.18:.05)*back;
     // The hips drop into the cushion, then ride back up a little.
-    const y=lerp(.934-.095*reach-.075*step,1.29,lift)-.07*ramp(.55,.72)-.028*swell(t,.66,.73,.86);
+    const y=lerp(.934-.05*reach-.075*step,1.29,lift)-.07*ramp(.55,.72)-.028*swell(t,.66,.73,.86);
     for(let j=0;j<joints.length;j++)joints[j].quaternion.copy(rest[j]);
     model.position.set(0,0,0);
     model.rotation.set(0,yaw,0);
     model.position.copy(vec(s*x,y,lerp(z,a.seatZ,sit)).sub(pos(hips)));
 
     // The chest leads up over the step, then settles back into the seat.
-    const fold=.5*reach+.13*back+(plane?.85:.66)*duck+.12*turn+.17*swell(t,.24,.4,.58);
+    const fold=.4*reach+.13*back+(plane?.85:.66)*duck+.12*turn+.17*swell(t,.24,.4,.58);
     const look=swell(t,.17,.31,.46);
     bend(spine,.65*fold-.3*sit);bend(chest,.35*fold+.04*sit);
     bend(neck,-.58*fold+.22*look+.2*sit);
@@ -91,6 +91,11 @@ export function createPilotRig(source){
       if(outer){
         hand.lerp(latch,ramp(0,.145));
         hand.lerp(brace,ramp(.22,.36));
+        // Let go of a door that swings at him low and wide, clear of the face.
+        if(plane){
+          const clear=swell(t,.17,.26,.37);
+          hand.y-=.22*clear;hand.x-=s*.1*clear;
+        }
         if(plane){
           hand.lerp(pull,ramp(.535,.702));
           hand.lerp(controls,ramp(.845,.975));

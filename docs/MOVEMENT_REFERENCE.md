@@ -144,3 +144,61 @@ npm run test:browser
 ```
 
 Check the first unsupported frame, hand contact, support on top and the first running step. For a sprint, require a single Jump press, no hanging frame, a full-speed exit and more than 1.1 m of travel over the next 12 frames at 60 Hz. Repeat with movement released, a ceiling over the landing and an unreachable lip.
+
+## Reference footage by route
+
+Watched on December 31, 2026 for the pass that compared every review route with a person or a big-budget game. Only the movement was studied. No footage, motion data or artwork from these videos is in the project. Each link opens near the moment that was compared.
+
+| Review route | Footage | What it changed here |
+| --- | --- | --- |
+| walk | [walk cycle, person](https://www.youtube.com/watch?v=vq9A5FD8G5w) | Already close. |
+| jog | [side view, person](https://www.youtube.com/watch?v=w_g1i6tzNGk) | The elbow swings out as it goes back. |
+| sprint | [slow-motion run, person](https://www.youtube.com/watch?v=Jd8Jijb7jZY) · [Epic sample](https://www.youtube.com/watch?v=JQII1ELqIss&t=82s) | The start falls further forward. |
+| stops | [deceleration, person](https://www.youtube.com/watch?v=fIDxkqWeTpA) · [deceleration drill, person](https://www.youtube.com/watch?v=k0E0QhndJy8&t=196s) | Deeper seat, arms out ahead for balance. |
+| cut | [180 degree turn, person](https://www.youtube.com/watch?v=TMgzbgnTv-c) | The braking shoe lands further out and the hips sink behind it. |
+| turns | [turning on the spot, person](https://www.youtube.com/watch?v=q3rl3P_qGUw&t=113s) | Head and chest lead, arms trail. |
+| backpedal | [walking backwards, person](https://www.youtube.com/watch?v=MP_71FNV0v8) | Already close. |
+| crouch | [Epic crouch locomotion](https://www.youtube.com/watch?v=iAGXYmtcdVU&t=5s) | Arms hang lower and swing. |
+| slide | [Fortnite](https://www.youtube.com/watch?v=O34cMf1Gm2w&t=18s) | The free arm reaches forward on the way in, not straight up. |
+| downhill | [Uncharted 4](https://www.youtube.com/watch?v=O1FUoKC7gRk&t=64s) | The free arm flies up over the dragging hand. |
+| stairs | [running up, person](https://www.youtube.com/watch?v=Gmu0v0RUphY&t=2s) · [gait lab](https://www.youtube.com/watch?v=Ieqk9q6Pq-E&t=15s) · [walking down, person](https://www.youtube.com/watch?v=YpLHb3LIGmA&t=84s) | Already close. |
+| jump | [standing jump, person](https://www.youtube.com/watch?v=BBQBu-hQ5ec&t=100s) | Arms wind back, legs straighten, both hands go overhead. |
+| jump-run, tilt, rebound | [Epic sample](https://www.youtube.com/watch?v=JQII1ELqIss&t=128s) · [person](https://www.youtube.com/watch?v=xmOoOVM0doo&t=5s) | The leading hand goes up, the trailing arm opens for the landing. |
+| precision | [person](https://www.youtube.com/watch?v=X4on3IJaD7U&t=14s) · [person](https://www.youtube.com/watch?v=98Do-hTsCrI&t=34s) | Feet reach the block first. |
+| roll | [person](https://www.youtube.com/watch?v=uELwLS8h5XM&t=307s) | Comes out low with both hands ahead. |
+| drop, deep-landing | [person](https://www.youtube.com/watch?v=Gl0EnAaPxxY&t=18s) | Longer legs in the fall and at contact. |
+| beam-jump, balance | [person](https://www.youtube.com/watch?v=Cn7ZkNpED1I&t=63s) · [person](https://www.youtube.com/watch?v=muPuB17Ekeg&t=4s) | Arms are out before the shoe arrives. |
+| trampoline | [person](https://www.youtube.com/watch?v=8WlJQ2FisI0&t=19s) | Legs hang long on the way up. |
+| vault, vault-run, vault-angle | [speed vault, person](https://www.youtube.com/watch?v=hqkfyrp5KZU&t=3s) · [Epic sample](https://www.youtube.com/watch?v=i5bBA1AYxM4&t=19s) | The lead leg kicks first, the other opens out behind. |
+| vault-safety | [person](https://www.youtube.com/watch?v=OZFnbIOmmIY&t=110s) | Squats over the rail with the head above the hips. |
+| vault-kong | [person](https://www.youtube.com/watch?v=24wYKf8aJxw&t=511s) | Legs stay long until the hands are down. |
+| vault-window | [Fortnite, over an open rail](https://www.youtube.com/watch?v=EzEgSxgnCz4&t=7s) | Legs already close. The clip has no window frame, so the tuck through it is unchecked. |
+| hurdle | [person](https://www.youtube.com/watch?v=e_5_rbqX9cQ&t=50s) | Already close. |
+| step | [person](https://www.youtube.com/watch?v=wb9_EUWOZXk&t=3s) | The opposite arm drives up with each knee. |
+| platform, climb-over, gap-catch, momentum | [Epic sample](https://www.youtube.com/watch?v=i5bBA1AYxM4&t=35s) | Both hands press and the trunk rounds over them. |
+| wall-pull | [person](https://www.youtube.com/watch?v=iZo1t0c__eU&t=198s) | No stall on top. |
+| climb, climb-top, ledges, high-wall | [Uncharted 4](https://www.youtube.com/watch?v=DxACrq3n3tE&t=24s) | The trunk leans into sideways reaches and the hips hang low between them. |
+| hang, ledge-lower | [person](https://www.youtube.com/watch?v=lqBIQiAWFxo&t=58s) · [Uncharted 4](https://www.youtube.com/watch?v=DxACrq3n3tE&t=45s) · [shimmy, person](https://www.youtube.com/watch?v=bUTD1olJR_c&t=18s) | Legs fold up under the hips and the shoes step along. |
+| ladder | [Tomb Raider](https://www.youtube.com/watch?v=RxTjw2yFp1k&t=17s) · [person](https://www.youtube.com/watch?v=L1mdc291xjE&t=7s) | Already close. |
+| swing, rope | [bar, person](https://www.youtube.com/watch?v=zs_Pk0-hneI&t=11s) · [rope, person](https://www.youtube.com/watch?v=58Hi02ERaok&t=8s) · [Uncharted 4](https://www.youtube.com/watch?v=rMQKDp4Inw8&t=8s) | Legs trail on the way back, arms are nearly straight at the bottom. |
+| wallrun, wall-jumps | [Star Wars Jedi](https://www.youtube.com/watch?v=aNf9gLwQT-w&t=8s) · [person](https://www.youtube.com/watch?v=Ce60DLVQNAQ&t=2s) | More bank, and the tucked leg opens in flight. |
+| zip | [Tomb Raider](https://www.youtube.com/watch?v=5Zk0Om0yMUI&t=39s) | Legs fold smaller and swing. |
+| wheel | [Australian Ninja Warrior, person](https://www.youtube.com/watch?v=F4DTJyqpVUg&t=128s) | Already close. |
+| hoist | [person](https://www.youtube.com/watch?v=fllp6EBAk9g&t=8s) | Long pulls off a straight arm, legs tucking in time with them. |
+| squeeze | [Star Wars Jedi: Survivor](https://www.youtube.com/watch?v=PPc_0MVoVEE&t=100s) | The trailing hand folds across the chest. |
+| crawl | [person](https://www.youtube.com/watch?v=kGIQ4szkb4c&t=85s) · [getting down, person](https://www.youtube.com/watch?v=7J3Ldwr_Kgw&t=123s) | Flat back, straighter arms. The trailing knee goes down first while the front shoe holds. |
+| duck | [Fortnite crouch, right half](https://www.youtube.com/watch?v=kRkRYtbUaUI&t=17s) | Hips lower on bent knees, chest higher. |
+| cover | [Uncharted 4](https://www.youtube.com/watch?v=RPQFdM_C0fM&t=3s) · [The Division](https://www.youtube.com/watch?v=TThb0Z5W-Vg&t=7s) | Feet no longer cross. |
+| rifle, ready, shotgun | [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=244s) · [The Division 2](https://www.youtube.com/watch?v=5s8T7uzIzUE&t=47s) | The muzzle stays low at a jog, and the stance is taller. |
+| shotgun (reload) | [Fortnite, slow motion](https://www.youtube.com/watch?v=8J5qtkIBdXY&t=126s) | The barrel stays lower and shells come from the front of the belt. |
+| jump-armed | [Fortnite](https://www.youtube.com/watch?v=PBrum-6o_NE&t=481s) | The muzzle comes up to level in a standing jump, and rises from the low jog carry in a running one. |
+| pistol | [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=318s) · [Modern Warfare](https://www.youtube.com/watch?v=ficHo_F1-q8&t=41s) | Reloads in front of the chest. |
+| sling | [person](https://www.youtube.com/watch?v=KfJ4AVErt4s&t=76s) | The shoulder rolls the gun on to the back. |
+| rocket | [person](https://www.youtube.com/watch?v=WVeBiJnKs0o&t=8s) · [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=368s) | Taller stance. |
+| rival-fall | [Red Dead Redemption 2](https://www.youtube.com/watch?v=MkeHtbQ4FI8&t=472s) | One knee stays bent on the ground. |
+| doors | [person](https://www.youtube.com/watch?v=iNiR7GQvClU&t=3s) | Already close. |
+| cars | [GTA V, getting in](https://www.youtube.com/watch?v=ALWdvAjKkLI&t=20s) · [GTA V, getting out](https://www.youtube.com/watch?v=ALWdvAjKkLI&t=187s) | Straightens as they leave the seat. |
+| airplane | [Cessna 150, person](https://www.youtube.com/watch?v=MkBDdTbOnmk&t=1s) | The door hand clears the face. |
+| bailout | [GTA V](https://www.youtube.com/watch?v=DhgtjNd-Q50&t=10s) | Already close. |
+
+No good footage turned up for the sidle along a shelf, stumble, sideways jump, small hit flinch or pulling double doors shut. Fortnite opens a door with one shove and shows no closing move. Check these by eye first.

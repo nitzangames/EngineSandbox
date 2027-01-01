@@ -152,18 +152,19 @@ export function createLandingPose({ legs, pelvis, spine, chest, neck, head, arms
     }
     if (stumbling) {
       // The chest goes over the feet first, the head follows it and the eyes
-      // come back up.
-      const over = bell(s, -.04, .15, .2, .52) * shown, late = bell(s, .02, .2, .24, .56) * shown;
-      dip = .045 * over;
+      // come back up. He rises in two goes, one off each catching foot.
+      const over = (.72 * bell(s, -.04, .15, .19, .42) + .28 * bell(s, 0, .16, .33, .66)) * shown;
+      const late = bell(s, .02, .2, .24, .56) * shown;
+      dip = .1 * over;
       pelvis.position.z += .06 * over;
-      tip(pelvis, right, .2 * over);
-      tip(spine, right, .25 * over);
-      tip(chest, right, .17 * over);
-      tip(neck, right, -.36 * over + .08 * late);
-      tip(head, right, -.14 * over + .16 * late);
+      tip(pelvis, right, .32 * over);
+      tip(spine, right, .39 * over);
+      tip(chest, right, .27 * over);
+      tip(neck, right, -.56 * over + .08 * late);
+      tip(head, right, -.22 * over + .16 * late);
       // One arm throws down and ahead, the other flings out and back.
       const throwing = bell(s, -.02, .14, .2, .48) * shown, flung = bell(s, .05, .21, .29, .58) * shown;
-      tip(arms[0], right, -1.05 * throwing);
+      tip(arms[0], right, -1.25 * throwing);
       tip(arms[0], forward, .25 * throwing);
       tip(arms[1], forward, -1.15 * flung);
       tip(arms[1], right, .55 * flung);
